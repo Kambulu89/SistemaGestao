@@ -1,6 +1,6 @@
 # Relatório — Prompt 10 (vendas e facturação)
 
-Estado: **Prompt 10 em curso** — 10.1 a 10.11 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-059 a D-069. Antes de começar
+Estado: **Prompt 10 em curso** — 10.1 a 10.12 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-059 a D-070. Antes de começar
 foi feita a revisão dos Prompts 01–09 (`docs/reports/revisao-prompts-01-09.md`).
 
 ## Diagnóstico AS-IS → TO-BE e dependências
@@ -1204,3 +1204,101 @@ Também cobertos:
 - Emissão em lote por quem tem autorização, se for pedida.
 - Rateio de períodos parciais e indexação automática de preços.
 - Agendar `sales:recurring` (cron) quando houver ambiente de produção.
+
+## 10.12 Integração (contabilidade, inventário, finanças)
+
+Um evento por facto, enviado ao motor de contabilização; os falhados repetem-se sem duplicar. O custo das vendas é do
+Inventário e as Finanças são servidas por contrato (D-070).
+
+### Modelo
+
+Migração `0065_create_sales_accounting_events` — `sales_accounting_events`:
+
+- entidade, tipo e id do facto, evento, referência e data;
+- montantes e total, calculados no envio;
+- terceiro (código do cliente) e chave idempotente única;
+- estado (pendente, lançado, em rascunho, falhou), evento do motor, erro e tentativas.
+
+Gatilho: a chave, o facto e o evento não mudam; lançado não volta atrás nem muda de montantes; nada se apaga.
+
+### Backend e API
+
+- `recordSalesEvent` é chamado:
+  - na emissão da factura e da factura-recibo (`issueDraft`);
+  - na emissão das notas;
+  - na confirmação do recebimento;
+  - no uso do adiantamento;
+  - na confirmação do reembolso.
+- `salesAccountingOf` (as fichas) e `salesSettlements` (contrato para as Finanças).
+- Rotas (`/api/v1/sales/integration`):
+  - `GET events` (filtros estado, facto, documento; contagens por estado);
+  - `POST events/:id/retry`;
+  - `POST events/retry-failed`;
+  - `GET document/:documentId`;
+  - `GET settlements?legalEntityId&from&to`.
+- Permissões novas `sales.integration.read|manage`. Auditoria `sales_integration.*`.
+
+### Ecrãs
+
+- **Integração contabilística** (`/vendas/integracao`):
+  - eventos com o documento de origem, facto, data, valor, estado (e erro) e lançamento;
+  - "Repetir" por evento e "Repetir falhados".
+- **Factura, nota e recebimento** — secção "Contabilização": estado, valor, número do lançamento (ligação à
+  contabilidade) e erro.
+
+### Testes e evidências
+
+**Backend**
+
+`tests/unit/sales_integration_domain.spec.ts` (2 testes):
+
+- documento: receita por tipo, imposto por código (incluindo 0), retenção só aplicada, a receber equilibrado ao
+  câmbio;
+- recebimento com ganho cambial, adiantamento com perda, reembolso com perda.
+
+`tests/functional/sales_integration.spec.ts` (2 testes):
+
+- **Factos com contabilização:**
+  - factura sem regra: emitida na mesma, evento `FAILED` com o motivo; quem só consulta não repete (403);
+  - com as regras: repetida, `POSTED` (1 100, serviços 1 000, IVA 100) com o lançamento; repetir de novo:
+    `INVALID_STATE`;
+  - recibo de 1 500: recebido 1 500 (numerário), a receber 1 100, adiantamento 400;
+  - adiantamento de 400 noutra factura;
+  - nota de crédito de 110 e reembolso de 110, todos `POSTED`;
+  - razão: clientes 150 (= em dívida), IVA −140, adiantamentos 0, caixa 1 390;
+  - 6 eventos com 6 chaves e 6 eventos no motor;
+  - contagens na lista;
+  - liquidações (entrada 1 500 e saída 110);
+  - a base recusa alterar, voltar atrás e apagar.
+- **Mercadoria:**
+  - expedição repetida com a mesma chave: um só `ISSUE_SALE` do Inventário (custo 180);
+  - a factura da encomenda: receita de mercadorias 300 (sem custo) e a receber 330;
+  - razão: custo 180 e vendas −300.
+
+Também cobertos:
+
+- `isolation_matrix`: repetir o evento de outra empresa dá 404; a lista não o mostra; o documento alheio não tem
+  eventos visíveis; liquidações de uma entidade alheia dão 404; "repetir falhados" de B não toca no de A.
+  O teste detectou um caso: uma entidade de outra empresa devolvia 200 vazio. Foi corrigido para 404.
+- `routes_protection`.
+- Os testes de facturas, recibos, notas e cobranças continuam a passar com os eventos falhados (sem regras).
+
+**Frontend:** `integration-model.spec.ts`.
+
+**Browser (`p1012`):** 5 passos.
+
+- preparação: uma entidade nova por corrida, com plano, exercício, diário e séries;
+- factura sem regra: "Emitida", com "Contabilização: Falhou";
+- regras criadas; "Repetir" na integração: "Evento lançado", "Lançado", sem mais repetição; 1 evento de 1 100;
+- recebimento confirmado: "Lançado" com 1 200,00; a ligação abre o lançamento equilibrado na contabilidade;
+- telemóvel sem deslocamento horizontal.
+
+**Correcção lateral.** Na corrida completa do backend, dois testes de RH falharam por dependerem da data, sem relação
+com este bloco: o código do lote de liquidação esperava "202611" e uma sessão de formação "futura" estava marcada para
+1/12/2026. A regra do serviço está certa: a liquidação usa o mês do último dia ou o corrente, se for posterior. Os dois
+testes passaram a usar datas relativas, sem alterar regras.
+
+### Pendências
+
+- O módulo Finanças (Prompt 11) consome `salesSettlements`, para a tesouraria e a conciliação.
+- PDF e QR dos documentos (10.13, sem inventar o QR oficial).

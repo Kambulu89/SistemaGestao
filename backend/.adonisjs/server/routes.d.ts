@@ -676,6 +676,11 @@ export type ScannedRoutes = {
     'sales_receipts.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'sales_receipts.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'sales_receipts.apply_advance': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_integration.index': { paramsTuple?: []; params?: {} }
+    'sales_integration.retry_failed': { paramsTuple?: []; params?: {} }
+    'sales_integration.retry': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_integration.for_document': { paramsTuple: [ParamValue]; params: {'documentId': ParamValue} }
+    'sales_integration.settlements': { paramsTuple?: []; params?: {} }
     'recurring.index': { paramsTuple?: []; params?: {} }
     'recurring.options': { paramsTuple?: []; params?: {} }
     'recurring.search_customers': { paramsTuple?: []; params?: {} }
@@ -1022,6 +1027,9 @@ export type ScannedRoutes = {
     'sales_receipts.search_customers': { paramsTuple?: []; params?: {} }
     'sales_receipts.open_items': { paramsTuple: [ParamValue,ParamValue]; params: {'legalEntityId': ParamValue,'customerId': ParamValue} }
     'sales_receipts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_integration.index': { paramsTuple?: []; params?: {} }
+    'sales_integration.for_document': { paramsTuple: [ParamValue]; params: {'documentId': ParamValue} }
+    'sales_integration.settlements': { paramsTuple?: []; params?: {} }
     'recurring.index': { paramsTuple?: []; params?: {} }
     'recurring.options': { paramsTuple?: []; params?: {} }
     'recurring.search_customers': { paramsTuple?: []; params?: {} }
@@ -1310,6 +1318,9 @@ export type ScannedRoutes = {
     'sales_receipts.search_customers': { paramsTuple?: []; params?: {} }
     'sales_receipts.open_items': { paramsTuple: [ParamValue,ParamValue]; params: {'legalEntityId': ParamValue,'customerId': ParamValue} }
     'sales_receipts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_integration.index': { paramsTuple?: []; params?: {} }
+    'sales_integration.for_document': { paramsTuple: [ParamValue]; params: {'documentId': ParamValue} }
+    'sales_integration.settlements': { paramsTuple?: []; params?: {} }
     'recurring.index': { paramsTuple?: []; params?: {} }
     'recurring.options': { paramsTuple?: []; params?: {} }
     'recurring.search_customers': { paramsTuple?: []; params?: {} }
@@ -1656,6 +1667,8 @@ export type ScannedRoutes = {
     'sales_receipts.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'sales_receipts.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'sales_receipts.apply_advance': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_integration.retry_failed': { paramsTuple?: []; params?: {} }
+    'sales_integration.retry': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'recurring.generate_all': { paramsTuple?: []; params?: {} }
     'recurring.store': { paramsTuple?: []; params?: {} }
     'recurring.add_version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

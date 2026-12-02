@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Api, ApiError } from '../core/api';
 import { Breadcrumbs } from '../core/breadcrumbs';
 import { Attachments } from '../ui/attachments';
+import { SalesAccounting } from './sales-accounting';
 import { AuditHistory } from '../ui/audit-history';
 import { type Column, DataTable } from '../ui/data-table';
 import { formatDateTime } from '../ui/dates';
@@ -41,6 +42,7 @@ type Dialog =
 @Component({
   selector: 'app-note-detail',
   imports: [
+    SalesAccounting,
     FormsModule,
     RouterLink,
     EntityFormPage,
@@ -339,6 +341,7 @@ type Dialog =
           </section>
         }
 
+        <app-sales-accounting [documentId]="n.id" [refreshKey]="n.version" />
         <app-attachments
           subjectType="sales_note"
           [subjectId]="n.id"

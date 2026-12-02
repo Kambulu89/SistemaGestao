@@ -6691,6 +6691,53 @@ export class RoleSchema extends BaseModel {
   declare version: number
 }
 
+export class SalesAccountingEventSchema extends BaseModel {
+  static $columns = ['amounts', 'attempts', 'createdAt', 'createdBy', 'documentId', 'documentType', 'error', 'event', 'id', 'idempotencyKey', 'legalEntityId', 'occurredOn', 'postingEventId', 'sourceRef', 'status', 'tenantId', 'thirdPartyRef', 'total', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = SalesAccountingEventSchema.$columns
+  @column()
+  declare amounts: any | null
+  @column()
+  declare attempts: number
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column()
+  declare documentId: string
+  @column()
+  declare documentType: string
+  @column()
+  declare error: string | null
+  @column()
+  declare event: string
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare idempotencyKey: string
+  @column()
+  declare legalEntityId: string
+  @column.date()
+  declare occurredOn: DateTime
+  @column()
+  declare postingEventId: string | null
+  @column()
+  declare sourceRef: string
+  @column()
+  declare status: string
+  @column()
+  declare tenantId: string
+  @column()
+  declare thirdPartyRef: string | null
+  @column()
+  declare total: string | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
 export class SalesAdvanceApplicationSchema extends BaseModel {
   static $columns = ['amount', 'createdAt', 'createdBy', 'id', 'invoiceId', 'receiptId', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
   $columns = SalesAdvanceApplicationSchema.$columns

@@ -12,6 +12,7 @@ import {
   lockDraftInvoice,
 } from '#modules/sales/application/invoice_service'
 import { searchSalesRefs } from '#modules/sales/application/pricing_service'
+import { recordSalesEvent } from '#modules/sales/application/sales_integration_service'
 import { dbScaled, parseScaled, scaledText } from '#modules/sales/domain/pricing'
 
 /*
@@ -766,6 +767,14 @@ export class ReceiptService {
         })
       }
       await setReceipt(scope, id, fields)
+      await recordSalesEvent(scope, {
+        documentType: 'RECEIPT',
+        documentId: id,
+        legalEntityId: r.legal_entity_id,
+        ref: documentRef,
+        occurredOn: r.rdate,
+        customerId: r.customer_id,
+      })
       await audit(scope, {
         action: 'sales_receipt.confirmed',
         entityType: 'sales_receipt',
@@ -841,8 +850,8 @@ export class ReceiptService {
       if (inv!.currency !== String(r.currency).trim())
         fail([{ path: 'invoiceId', code: 'CURRENCY_MISMATCH', message: 'Factura noutra moeda.' }])
       await applyInvoicePayment(scope, inv!.id, scaledText(amount!, 2))
-      await scope.trx.rawQuery(
-        `insert into sales_advance_applications (tenant_id, receipt_id, invoice_id, amount, created_by, updated_by) values (?, ?, ?, ?, ?, ?)`,
+      const app = await scope.trx.rawQuery(
+        `insert into sales_advance_applications (tenant_id, receipt_id, invoice_id, amount, created_by, updated_by) values (?, ?, ?, ?, ?, ?) returning id`,
         [
           context.tenantId,
           id,
@@ -853,6 +862,14 @@ export class ReceiptService {
         ] as never[]
       )
       await setReceipt(scope, id, { advance_used: scaledText(cents(r.advance_used) + amount!, 2) })
+      await recordSalesEvent(scope, {
+        documentType: 'ADVANCE',
+        documentId: (app.rows[0] as any).id,
+        legalEntityId: r.legal_entity_id,
+        ref: `${r.number} → ${inv!.number}`,
+        occurredOn: new Date().toISOString().slice(0, 10),
+        customerId: r.customer_id,
+      })
       await audit(scope, {
         action: 'sales_receipt.advance_applied',
         entityType: 'sales_receipt',

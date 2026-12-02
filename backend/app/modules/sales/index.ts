@@ -63,3 +63,9 @@ export {
   RecurringService,
   type RecurringView,
 } from '#modules/sales/application/recurring_service'
+export {
+  recordSalesEvent,
+  salesAccountingOf,
+  SalesIntegrationService,
+  salesSettlements,
+} from '#modules/sales/application/sales_integration_service'

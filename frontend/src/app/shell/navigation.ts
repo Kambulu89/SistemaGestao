@@ -848,6 +848,15 @@ export const NAVIGATION: NavGroup[] = [
         section: 'Vendas',
       },
       {
+        label: 'Integração contabilística',
+        path: '/vendas/integracao',
+        icon: 'flow',
+        anyOf: ['sales.integration.read', 'sales.integration.manage'],
+        feature: 'sales',
+        anyScope: true,
+        section: 'Vendas',
+      },
+      {
         label: 'Integração fiscal',
         path: '/vendas/fiscal/integracao',
         icon: 'globe',

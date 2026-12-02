@@ -499,7 +499,7 @@ por período no âmbito do membro; publicação no âmbito da empresa como fotog
 
 ## Vendas e facturação (módulo `sales`, Prompt 10)
 
-Prompt 10 em curso (ver `docs/reports/prompt-10.md`, D-059 a D-069). Clientes (10.1): o cliente é o papel de venda de um
+Prompt 10 em curso (ver `docs/reports/prompt-10.md`, D-059 a D-070). Clientes (10.1): o cliente é o papel de venda de um
 terceiro do módulo `partners` (um por terceiro, partilhado com o fornecedor), com moeda, prazo, segmento, limite de
 crédito (permissão própria, com motivo) e estado (activo, bloqueado ou inactivo com motivo); moradas de facturação e
 entrega (uma por omissão de cada tipo, índice único parcial); contactos no terceiro; versões só de acréscimo da
@@ -556,5 +556,10 @@ contactos de cobrança só de acréscimo; permissões `sales.collections.read|ma
 preço/linhas datadas, aprovadas por outra pessoa e imutáveis; períodos calculados do início (sem deriva); geração por
 período numa transacção própria com o contrato bloqueado (`SKIP LOCKED`), um só período gerado por índice, falhas
 registadas; cria só rascunhos de factura (origem de preço `CONTRACT`), a emissão é sempre manual; comando
-`sales:recurring`.
+`sales:recurring`. Integração (10.12): cada facto de vendas que mexe em valores (emissão de factura/FR,
+nota, recebimento e reembolso confirmados, uso de adiantamento) grava um evento com chave única em
+`sales_accounting_events` na transacção do documento e envia-o ao motor de contabilização (origem `SALES`) num
+savepoint; montantes na moeda funcional calculados do documento, equilibrados por construção; falhados repetem-se sem
+duplicar e sem bloquear o documento; o custo das vendas é sempre do Inventário; `salesSettlements` é o contrato para o
+futuro módulo Finanças; permissões `sales.integration.read|manage`.
 

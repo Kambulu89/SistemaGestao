@@ -11,6 +11,7 @@ import { customerActive, customerRow } from '#modules/sales/application/quote_se
 import { invoiceableOrder, recordInvoiced } from '#modules/sales/application/order_service'
 import { allocateFiscalNumber, resolveTaxes } from '#modules/sales/application/fiscal_service'
 import { enqueueFiscalDocument } from '#modules/sales/application/fiscal_integration_service'
+import { recordSalesEvent } from '#modules/sales/application/sales_integration_service'
 import {
   dbScaled,
   PCT_SCALE,
@@ -706,6 +707,15 @@ export async function issueDraft(scope: TenantScope, i: any, seriesInput: unknow
   })
   // Comunicação fiscal (10.9): fila na mesma transacção, só em simulação.
   await enqueueFiscalDocument(scope, { documentType: 'SALES_INVOICE', documentId: id })
+  // Integração (10.12): receita, impostos e a receber, no motor de contabilização (idempotente).
+  await recordSalesEvent(scope, {
+    documentType: 'INVOICE',
+    documentId: id,
+    legalEntityId: i.legal_entity_id,
+    ref: fiscalNo.formatted,
+    occurredOn: i.idate,
+    customerId: i.customer_id,
+  })
   await event(scope, id, 'ISSUED', null, {
     number: fiscalNo.formatted,
     mode: fiscalNo.mode,

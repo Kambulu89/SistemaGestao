@@ -800,6 +800,18 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
       'Confirmar ou recusar recebimentos registados por outra pessoa (confirmação financeira): só então contam.',
   },
   {
+    code: 'sales.integration.read',
+    module: 'sales',
+    description:
+      'Consultar a integração de vendas: eventos contabilísticos (estado, lançamento, erro) e liquidações para as finanças.',
+  },
+  {
+    code: 'sales.integration.manage',
+    module: 'sales',
+    description:
+      'Repetir eventos contabilísticos de vendas falhados (depois de configurar regras ou câmbios).',
+  },
+  {
     code: 'sales.recurring.read',
     module: 'sales',
     description:

@@ -924,6 +924,16 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
   'POST /api/v1/sales/recurring-versions/:id/discard':
     'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'GET /api/v1/sales/integration/events':
+    'âmbito RBAC de sales.integration.read/manage por entidade legal, verificado no serviço (eventos idempotentes; liquidações para as finanças)',
+  'POST /api/v1/sales/integration/events/retry-failed':
+    'âmbito RBAC de sales.integration.read/manage por entidade legal, verificado no serviço (eventos idempotentes; liquidações para as finanças)',
+  'POST /api/v1/sales/integration/events/:id/retry':
+    'âmbito RBAC de sales.integration.read/manage por entidade legal, verificado no serviço (eventos idempotentes; liquidações para as finanças)',
+  'GET /api/v1/sales/integration/document/:documentId':
+    'âmbito RBAC de sales.integration.read/manage por entidade legal, verificado no serviço (eventos idempotentes; liquidações para as finanças)',
+  'GET /api/v1/sales/integration/settlements':
+    'âmbito RBAC de sales.integration.read/manage por entidade legal, verificado no serviço (eventos idempotentes; liquidações para as finanças)',
   'GET /api/v1/sales/segments':
     'segmentos de clientes: só configuração; ler com sales.customers.* ou sales.settings, verificado no serviço',
   'GET /api/v1/procurement/tolerances':

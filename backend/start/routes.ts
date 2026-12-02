@@ -71,6 +71,7 @@ const SalesReceiptsController = () => import('#modules/sales/http/sales_receipts
 const SalesNotesController = () => import('#modules/sales/http/sales_notes_controller')
 const CollectionsController = () => import('#modules/sales/http/collections_controller')
 const RecurringController = () => import('#modules/sales/http/recurring_controller')
+const SalesIntegrationController = () => import('#modules/sales/http/sales_integration_controller')
 const FiscalIntegrationController = () =>
   import('#modules/sales/http/fiscal_integration_controller')
 const IntegrationsController = () => import('#modules/inventory/http/integrations_controller')
@@ -1258,6 +1259,17 @@ router
                 router.post('receipts/:id/reject', [SalesReceiptsController, 'reject'])
                 router.post('receipts/:id/cancel', [SalesReceiptsController, 'cancel'])
                 router.post('receipts/:id/apply-advance', [SalesReceiptsController, 'applyAdvance'])
+                router.get('integration/events', [SalesIntegrationController, 'index'])
+                router.post('integration/events/retry-failed', [
+                  SalesIntegrationController,
+                  'retryFailed',
+                ])
+                router.post('integration/events/:id/retry', [SalesIntegrationController, 'retry'])
+                router.get('integration/document/:documentId', [
+                  SalesIntegrationController,
+                  'forDocument',
+                ])
+                router.get('integration/settlements', [SalesIntegrationController, 'settlements'])
                 router.get('recurring', [RecurringController, 'index'])
                 router.get('recurring/options', [RecurringController, 'options'])
                 router.get('recurring/search/customers', [RecurringController, 'searchCustomers'])

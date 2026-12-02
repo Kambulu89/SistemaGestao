@@ -443,4 +443,11 @@ export const SALES_ROUTES: Routes = [
       },
     ],
   },
+  {
+    path: 'integracao',
+    title: 'Integração contabilística',
+    canActivate: [accessGuard],
+    data: { anyOf: ['sales.integration.read', 'sales.integration.manage'], anyScope: true },
+    loadComponent: () => import('./sales-integration').then((m) => m.SalesIntegration),
+  },
 ];

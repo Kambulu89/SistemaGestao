@@ -1513,3 +1513,57 @@ emissão automática definitiva sem autorização.
 - Um rascunho descartado não regenera o período: fica registado como não facturado.
 - Rateio de períodos parciais e indexação automática de preços ficam por fazer, se pedidos.
 
+## D-070 Integração de Vendas: um evento por facto, contabilizado pelo motor; custo pelo Inventário; Finanças por contrato (aceite)
+
+**Contexto.** O 10.12 pede:
+- eventos de emissão, crédito e recebimento;
+- o Inventário para as entregas;
+- as Finanças para a liquidação;
+- a Contabilidade para vendas, IVA e obrigações;
+- idempotência ponta a ponta.
+
+O módulo Finanças (Prompt 11) ainda não existe.
+
+**Decisão.**
+- **Factos e eventos.** Cada facto que mexe em valores grava **um** evento em `sales_accounting_events`:
+  - emissão de factura ou factura-recibo: `INVOICE`;
+  - nota de crédito e nota de débito: `CREDIT_NOTE` e `DEBIT_NOTE`;
+  - recebimento confirmado: `RECEIPT`;
+  - uso de adiantamento: `ADVANCE`;
+  - reembolso confirmado: `REFUND`.
+
+  A chave é o tipo mais o id do facto, única. O evento fica na mesma transacção do documento e é enviado ao motor de
+  contabilização (origem `SALES`) num savepoint.
+- **Falhas.** Sem regra, sem câmbio ou com período fechado, o documento fica emitido e o evento fica `FAILED` com o
+  motivo. Repete-se à mão ou em lote, sem duplicar: o motor também é idempotente pela chave `sales:<chave>`. Depois de
+  lançado, o evento é imutável (gatilho).
+- **Montantes.** São calculados do documento no momento do envio, na moeda funcional. A conversão usa:
+  - o câmbio da factura ou da nota, fixado na emissão;
+  - o câmbio do dia, nos recebimentos e reembolsos.
+
+  O lançamento fica sempre equilibrado: o valor a receber é a soma das partes convertidas, e nas liquidações a
+  diferença de câmbio fecha o lançamento.
+- **Chaves dos montantes**, que as regras da empresa mapeiam para contas (nada é pré-configurado):
+  - **factura e notas:**
+    - `revenue_goods`, `revenue_services`, `revenue`;
+    - `tax`, e `tax_<código>` para cada imposto do país, mesmo a 0, para servir as obrigações de IVA por código;
+    - `withholding`, e `wht_<código>` (só as retenções aplicadas);
+    - `receivable`;
+  - **recebimento:** `received`, `received_<meio>`, `receivable`, `advance`, `fx_gain`, `fx_loss`;
+  - **uso de adiantamento:** `advance`, `receivable`, `fx_gain`, `fx_loss`;
+  - **reembolso:** `receivable`, `paid`, `paid_<meio>`, `fx_gain`, `fx_loss`.
+
+  O crédito de notas usado noutra factura não gera lançamento: o crédito e a dívida estão ambos em clientes.
+- **Inventário.** A expedição e a devolução de venda continuam a ser lançadas pelo Inventário (`ISSUE_SALE` e
+  `RECEIPT_RETURN`, ao custo, 8.10), com idempotência própria. As Vendas nunca lançam stock nem custo.
+- **Finanças.** O contrato de leitura `salesSettlements(entidade, período)` devolve os recebimentos e reembolsos
+  confirmados, com conta, meio, referência, moeda e sentido, para a tesouraria e a conciliação bancária. Não se cria
+  um módulo provisório.
+- **Permissões** `sales.integration.read|manage`.
+
+**Consequências.**
+- Nenhum documento de vendas fica preso por falta de configuração contabilística.
+- A empresa vê e repete os eventos falhados.
+- O razão de clientes e o IVA a pagar batem com as vendas, como mostram os testes.
+- Quando existir, o módulo Finanças passa a consumir `salesSettlements`.
+

@@ -5,6 +5,7 @@ import { Api, ApiError } from '../core/api';
 import { Breadcrumbs } from '../core/breadcrumbs';
 import { Workspace } from '../core/workspace';
 import { Attachments } from '../ui/attachments';
+import { SalesAccounting } from './sales-accounting';
 import { AuditHistory } from '../ui/audit-history';
 import { type Column, DataTable } from '../ui/data-table';
 import { formatDateTime } from '../ui/dates';
@@ -37,6 +38,7 @@ import {
 @Component({
   selector: 'app-invoice-detail',
   imports: [
+    SalesAccounting,
     FormsModule,
     RouterLink,
     EntityFormPage,
@@ -355,6 +357,7 @@ import {
             </dl>
           </section>
         }
+        <app-sales-accounting [documentId]="v.id" [refreshKey]="v.version" />
         <app-attachments
           subjectType="sales_invoice"
           [subjectId]="v.id"

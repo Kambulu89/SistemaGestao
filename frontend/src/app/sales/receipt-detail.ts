@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Api, ApiError } from '../core/api';
 import { Breadcrumbs } from '../core/breadcrumbs';
 import { Attachments } from '../ui/attachments';
+import { SalesAccounting } from './sales-accounting';
 import { AuditHistory } from '../ui/audit-history';
 import { formatDateTime } from '../ui/dates';
 import { ErrorAlert } from '../ui/error-alert';
@@ -33,6 +34,7 @@ type Dialog = 'confirm' | 'reject' | 'cancel' | 'advance' | null;
 @Component({
   selector: 'app-receipt-detail',
   imports: [
+    SalesAccounting,
     FormsModule,
     RouterLink,
     EntityFormPage,
@@ -188,6 +190,7 @@ type Dialog = 'confirm' | 'reject' | 'cancel' | 'advance' | null;
           }
         </section>
 
+        <app-sales-accounting [documentId]="r.id" [refreshKey]="r.version" />
         <app-attachments
           subjectType="sales_receipt"
           [subjectId]="r.id"

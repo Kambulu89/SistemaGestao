@@ -9,6 +9,7 @@ import {
   tenantWithAdmin,
   type Session,
 } from '#tests/support/fixtures'
+const future = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
 
 const H = '/api/v1/hr'
 const T = `${H}/training`
@@ -294,8 +295,9 @@ test.group('RH | formação (7.10)', (group) => {
     const s = ok(
       await o.api.post(`${T}/sessions`, {
         courseId: o.course.id,
-        startsOn: '2026-12-01',
-        endsOn: '2026-12-02',
+        // Sessão futura (relativa a hoje): os resultados só se registam depois de começar.
+        startsOn: future(30),
+        endsOn: future(31),
       })
     )
     const m2 = await roleMember(

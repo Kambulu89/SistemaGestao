@@ -1045,8 +1045,18 @@ async function populate(client: any) {
       [tenant.id, recurringContract.id]
     )
   ).rows[0] as { id: string }
+  // Evento contabilístico de vendas da empresa A (10.12), falhado, inserido directamente.
+  const salesEvent = (
+    await owner.rawQuery(
+      `insert into sales_accounting_events (tenant_id, legal_entity_id, document_type, document_id, event, source_ref, occurred_on,
+         idempotency_key, status, error) values (?, ?, 'INVOICE', ?, 'INVOICE', 'FT A/1', '2026-06-01', 'isolamento-a', 'FAILED', 'x')
+       returning id`,
+      [tenant.id, le.id, salesInvoice.id]
+    )
+  ).rows[0] as { id: string }
   const audit = (await as(client, s).get('/api/v1/audit-events?limit=1')).body().data[0]
   return {
+    salesEvent,
     recurringContract,
     recurringVersion,
     collectionPromise,
@@ -2021,6 +2031,10 @@ test.group('isolamento | matriz entre empresas', (group) => {
           active: true,
           reason: 'xxx',
         }),
+      ],
+      [
+        'repetir evento de vendas alheio',
+        B.post(`/api/v1/sales/integration/events/${a.salesEvent.id}/retry`, v),
       ],
       [
         'GET contrato recorrente alheio',
@@ -3017,6 +3031,27 @@ test.group('isolamento | matriz entre empresas', (group) => {
       (await B.get('/api/v1/sales/fiscal/submissions')).body().data.map((x: any) => x.id),
       a.fiscalSubmission.id
     )
+    assert.notInclude(
+      (await B.get('/api/v1/sales/integration/events')).body().data.map((x: any) => x.id),
+      a.salesEvent.id
+    )
+    assert.deepEqual(
+      (await B.get(`/api/v1/sales/integration/document/${a.salesInvoice.id}`)).body().data,
+      []
+    )
+    assert.include(
+      [403, 404],
+      (
+        await B.get(
+          `/api/v1/sales/integration/settlements?legalEntityId=${a.le.id}&from=2026-01-01&to=2026-12-31`
+        )
+      ).status()
+    )
+    await B.post('/api/v1/sales/integration/events/retry-failed', {})
+    const aEv = await db
+      .connection('owner')
+      .rawQuery(`select attempts from sales_accounting_events where id = ?`, [a.salesEvent.id])
+    assert.equal(aEv.rows[0].attempts, 0)
     // A fila de B nunca processa a submissão de A.
     await B.post('/api/v1/sales/fiscal/submissions/process', {})
     const aSub = await db

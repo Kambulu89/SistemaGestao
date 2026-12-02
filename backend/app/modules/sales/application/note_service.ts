@@ -6,6 +6,7 @@ import { audit } from '#modules/audit/index'
 import { permissionScope, type PermissionScope } from '#modules/rbac/index'
 import { allocateFiscalNumber } from '#modules/sales/application/fiscal_service'
 import { enqueueFiscalDocument } from '#modules/sales/application/fiscal_integration_service'
+import { recordSalesEvent } from '#modules/sales/application/sales_integration_service'
 import {
   adjustInvoice,
   applyInvoicePayment,
@@ -908,6 +909,14 @@ export class NoteService {
       } else await adjustInvoice(scope, n.invoice_id, { debit: payable, note: no.formatted })
       await setNote(scope, id, fields)
       await enqueueFiscalDocument(scope, { documentType: 'SALES_NOTE', documentId: id })
+      await recordSalesEvent(scope, {
+        documentType: n.kind === 'CREDIT' ? 'CREDIT_NOTE' : 'DEBIT_NOTE',
+        documentId: id,
+        legalEntityId: n.legal_entity_id,
+        ref: no.formatted,
+        occurredOn: n.ndate,
+        customerId: n.customer_id,
+      })
       if (n.return_id && inv.i.order_id)
         await recordReturnCredit(
           scope,
@@ -1161,7 +1170,7 @@ export class NoteService {
       if (!isUuid(refundId)) throw ApiError.notFound()
       const f = (
         await scope.trx.rawQuery(
-          `select * from sales_refunds where tenant_id = ? and id = ? for update`,
+          `select *, refund_date::text as fd from sales_refunds where tenant_id = ? and id = ? for update`,
           [context.tenantId, refundId]
         )
       ).rows[0] as any
@@ -1201,6 +1210,15 @@ export class NoteService {
           where tenant_id = ? and id = ?`,
         [...cols.map((c) => fields[c]), context.userId, context.tenantId, refundId] as never[]
       )
+      if (action === 'confirm')
+        await recordSalesEvent(scope, {
+          documentType: 'REFUND',
+          documentId: refundId,
+          legalEntityId: f.legal_entity_id,
+          ref: `${n.number} reembolso`,
+          occurredOn: f.fd,
+          customerId: f.customer_id,
+        })
       await audit(scope, {
         action: `sales_refund.${action === 'confirm' ? 'confirmed' : action === 'reject' ? 'rejected' : 'cancelled'}`,
         entityType: 'sales_note',
