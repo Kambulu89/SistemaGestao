@@ -1,3 +1,5 @@
+import type { PdfImage } from '#shared/pdf/images'
+
 /**
  * Gerador mínimo de PDF 1.4 (texto e linhas, fontes padrão Helvetica/Helvetica-Bold em WinAnsi). Sem dependências: o
  * suficiente para documentos administrativos (recibos, declarações). Coordenadas em pontos, origem no canto superior
@@ -76,6 +78,7 @@ export class SimplePdf {
   readonly width = 595.28
   readonly height = 841.89
   private pages: Buffer[][] = []
+  private images: PdfImage[] = []
 
   constructor(private readonly title: string) {
     this.addPage()
@@ -105,6 +108,22 @@ export class SimplePdf {
     this.op(') Tj ET\n')
   }
 
+  /** Rectângulo preenchido a cinzento (0 preto … 1 branco), para cabeçalhos de tabela e avisos. */
+  rect(x: number, y: number, w: number, h: number, gray = 0.93) {
+    this.op(
+      `q ${gray} g ${x.toFixed(2)} ${(this.height - y - h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f Q\n`
+    )
+  }
+
+  /** Imagem (logótipo) com o canto superior esquerdo em (x, y), largura w e altura h em pontos. */
+  image(x: number, y: number, w: number, h: number, img: PdfImage) {
+    let n = this.images.indexOf(img)
+    if (n < 0) n = this.images.push(img) - 1
+    this.op(
+      `q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${(this.height - y - h).toFixed(2)} cm /Im${n + 1} Do Q\n`
+    )
+  }
+
   line(x1: number, y1: number, x2: number, y2: number, width = 0.5) {
     this.op(
       `${width} w 0.6 G ${x1.toFixed(2)} ${(this.height - y1).toFixed(2)} m ${x2.toFixed(2)} ${(this.height - y2).toFixed(2)} l S\n`
@@ -125,6 +144,29 @@ export class SimplePdf {
     const f2 = add(
       '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'
     )
+    const imageIds = this.images.map((img) => {
+      const stream = (dict: string, data: Buffer) =>
+        add(
+          Buffer.concat([
+            Buffer.from(`${dict.replace('>>', ` /Length ${data.length} >>`)}\nstream\n`, 'latin1'),
+            data,
+            Buffer.from('\nendstream', 'latin1'),
+          ])
+        )
+      const smask = img.smask
+        ? stream(
+            `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode >>`,
+            img.smask
+          )
+        : null
+      return stream(
+        `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /${img.colorSpace} /BitsPerComponent 8 /Filter /${img.filter}${smask ? ` /SMask ${smask} 0 R` : ''} >>`,
+        img.data
+      )
+    })
+    const xobjects = imageIds.length
+      ? ` /XObject << ${imageIds.map((id, k) => `/Im${k + 1} ${id} 0 R`).join(' ')} >>`
+      : ''
     const kids: number[] = []
     for (const ops of this.pages) {
       const content = Buffer.concat(ops)
@@ -138,7 +180,7 @@ export class SimplePdf {
       kids.push(
         add(
           `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${this.width} ${this.height}] ` +
-            `/Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${contentId} 0 R >>`
+            `/Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >>${xobjects} >> /Contents ${contentId} 0 R >>`
         )
       )
     }

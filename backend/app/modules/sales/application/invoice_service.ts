@@ -1,3 +1,4 @@
+import { invoicePdf } from '#modules/sales/application/document_pdf_service'
 import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { isUuid } from '#shared/db/sql'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
@@ -819,6 +820,14 @@ export class InvoiceService {
     return runInTenant(context, async (scope) => {
       const { g } = await authorized(scope, id, 'read')
       return detail(scope, id, g)
+    })
+  }
+
+  /** PDF do documento finalizado (10.13), com a mesma permissão de leitura. */
+  pdf(context: TenantContext, id: string) {
+    return runInTenant(context, async (scope) => {
+      const { g } = await authorized(scope, id, 'read')
+      return invoicePdf(scope, await detail(scope, id, g))
     })
   }
 

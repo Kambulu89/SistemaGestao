@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import vine from '@vinejs/vine'
 import { ApiError } from '#shared/http/api_error'
-import { created, ok } from '#shared/http/respond'
+import { created, ok, sendFile } from '#shared/http/respond'
 import { isUuid } from '#shared/db/sql'
 import { RECEIPT_STATUSES, ReceiptService } from '#modules/sales/application/receipt_service'
 
@@ -82,5 +82,9 @@ export default class SalesReceiptsController {
   }
   async applyAdvance(ctx: HttpContext) {
     return ok(ctx, await receipts.applyAdvance(ctx.tenantContext!, param(ctx), await vbody(ctx)))
+  }
+  async pdf(ctx: HttpContext) {
+    const file = await receipts.pdf(ctx.tenantContext!, param(ctx))
+    return sendFile(ctx, { ...file, contentType: 'application/pdf' })
   }
 }

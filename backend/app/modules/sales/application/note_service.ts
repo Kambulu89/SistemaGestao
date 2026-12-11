@@ -1,3 +1,4 @@
+import { notePdf } from '#modules/sales/application/document_pdf_service'
 import { createHash } from 'node:crypto'
 import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { isUuid } from '#shared/db/sql'
@@ -592,6 +593,14 @@ export class NoteService {
     return runInTenant(context, async (scope) => {
       const { g } = await authorized(scope, id, 'read')
       return detail(scope, id, g)
+    })
+  }
+
+  /** PDF do documento finalizado (10.13), com a mesma permissão de leitura. */
+  pdf(context: TenantContext, id: string) {
+    return runInTenant(context, async (scope) => {
+      const { g } = await authorized(scope, id, 'read')
+      return notePdf(scope, await detail(scope, id, g))
     })
   }
 

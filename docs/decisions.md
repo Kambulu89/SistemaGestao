@@ -1567,3 +1567,40 @@ O módulo Finanças (Prompt 11) ainda não existe.
 - O razão de clientes e o IVA a pagar batem com as vendas, como mostram os testes.
 - Quando existir, o módulo Finanças passa a consumir `salesSettlements`.
 
+## D-071 Documentos de venda em PDF sem elementos fiscais oficiais; relatórios calculados com exportação no servidor (aceite)
+
+**Contexto.** O 10.13 pede o PDF dos documentos (logótipo, NIF, série, número, linhas, impostos e elementos fiscais
+oficialmente aplicáveis) e relatórios de vendas, dívidas, IVA, notas, recibos e comunicação fiscal em Excel/CSV. A
+especificação oficial da AGT (assinatura, código de controlo, QR, menções do software certificado) continua por obter
+e verificar (o portal não é acessível a partir deste ambiente), e as séries estão em simulação (D-063, D-067).
+
+**Decisão.**
+- **Só documentos finalizados.** Factura/FR emitida ou corrigida, nota emitida e recibo confirmado; um rascunho ou
+  pendente responde `409 NOT_ISSUED`. A permissão é a de leitura do próprio documento, no âmbito da entidade legal
+  (fora do âmbito: 404).
+- **Conteúdo gravado, não actual.** O emitente vem da entidade legal; o cliente da fotografia da emissão; linhas,
+  impostos (código, taxa, base, valor), isenções (código, descrição e fonte legal confirmada), totais, retenção,
+  câmbio, referência ao documento de origem e a impressão digital interna (dita como "não é a assinatura fiscal"). O
+  recibo não fotografa o cliente: usa os dados actuais e di-lo no PDF.
+- **Elementos fiscais oficiais.** Não são incluídos nem imitados. Cada página diz que é simulação, que o documento não
+  tem validade fiscal e não foi comunicado à AGT, e que a assinatura/código, o QR e as menções oficiais não estão
+  incluídos por a especificação estar por verificar. Quando existir a especificação, entram pelo adaptador fiscal
+  (D-067), não por texto fixo.
+- **Gerador próprio.** `SimplePdf` ganhou rectângulos e imagens (JPEG tal como está; PNG de 8 bits descodificado, com
+  transparência em SMask). Outros formatos de logótipo ficam de fora (o PDF sai sem logótipo, nunca com uma imagem
+  errada). Sem dependências novas.
+- **Relatórios** calculados na hora a partir dos documentos finalizados, permissão `sales.reports.read` por entidade
+  legal, período até 1096 dias e 5 000 linhas (acima disso o resultado diz que foi cortado). O IVA soma os resumos de
+  impostos de cada documento convertidos à moeda funcional com o câmbio do documento (notas de crédito a subtrair).
+  As dívidas são o saldo actual, com antiguidade à data de fim (mesmos escalões das cobranças).
+- **Exportação no servidor**, igual ao que se vê: CSV UTF-8 com BOM, `;` e vírgula decimal (Excel em português),
+  fórmulas neutralizadas; XLSX mínimo escrito sem dependências (números exactos a partir do texto decimal). Cada
+  exportação fica na auditoria (tipo, formato, período, entidade, linhas), sem o conteúdo. Os ficheiros saem por
+  `sendFile` (sem cache, `nosniff`, nome ASCII e UTF-8).
+
+**Consequências.**
+- Os documentos podem ser impressos e enviados para teste, sem nunca se passarem por documentos fiscais válidos.
+- A certificação continua bloqueada pela especificação oficial; o PDF não precisa de mudar de estrutura quando ela
+  chegar, só de receber os elementos do adaptador.
+- Os relatórios não guardam nada; para volumes grandes filtra-se o período ou a entidade.
+

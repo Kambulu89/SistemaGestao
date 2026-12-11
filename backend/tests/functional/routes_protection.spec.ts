@@ -804,6 +804,8 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de sales.invoices.read/manage/issue por entidade legal, verificado no serviço',
   'POST /api/v1/sales/invoices':
     'âmbito RBAC de sales.invoices.read/manage/issue por entidade legal, verificado no serviço',
+  'GET /api/v1/sales/invoices/:id/pdf':
+    'âmbito RBAC de sales.invoices.read/manage/issue por entidade legal, verificado no serviço (só facturas emitidas)',
   'GET /api/v1/sales/invoices/:id':
     'âmbito RBAC de sales.invoices.read/manage/issue por entidade legal, verificado no serviço',
   'PATCH /api/v1/sales/invoices/:id':
@@ -822,6 +824,8 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
   'POST /api/v1/sales/receipts':
     'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
+  'GET /api/v1/sales/receipts/:id/pdf':
+    'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (só recibos confirmados)',
   'GET /api/v1/sales/receipts/:id':
     'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
   'POST /api/v1/sales/receipts/:id/confirm':
@@ -842,6 +846,8 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
   'POST /api/v1/sales/notes':
     'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
+  'GET /api/v1/sales/notes/:id/pdf':
+    'âmbito RBAC de sales.notes.read/manage/issue por entidade legal, verificado no serviço (só notas emitidas)',
   'GET /api/v1/sales/notes/:id':
     'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
   'PATCH /api/v1/sales/notes/:id':
@@ -932,6 +938,10 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de sales.integration.read/manage por entidade legal, verificado no serviço (eventos idempotentes; liquidações para as finanças)',
   'GET /api/v1/sales/integration/document/:documentId':
     'âmbito RBAC de sales.integration.read/manage por entidade legal, verificado no serviço (eventos idempotentes; liquidações para as finanças)',
+  'GET /api/v1/sales/reports/options':
+    'âmbito RBAC de sales.reports.read por entidade legal, verificado no serviço',
+  'GET /api/v1/sales/reports/:kind':
+    'âmbito RBAC de sales.reports.read por entidade legal, verificado no serviço (exportações auditadas)',
   'GET /api/v1/sales/integration/settlements':
     'âmbito RBAC de sales.integration.read/manage por entidade legal, verificado no serviço (eventos idempotentes; liquidações para as finanças)',
   'GET /api/v1/sales/segments':

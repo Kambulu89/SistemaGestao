@@ -812,6 +812,12 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
       'Repetir eventos contabilísticos de vendas falhados (depois de configurar regras ou câmbios).',
   },
   {
+    code: 'sales.reports.read',
+    module: 'sales',
+    description:
+      'Consultar e exportar (CSV/Excel) os relatórios de vendas: vendas, dívidas, impostos, notas, recebimentos e comunicação fiscal (por entidade legal).',
+  },
+  {
     code: 'sales.recurring.read',
     module: 'sales',
     description:

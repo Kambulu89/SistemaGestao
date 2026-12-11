@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { isUuid } from '#shared/db/sql'
 import { ApiError } from '#shared/http/api_error'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
 import { effectivePermissions } from '#modules/rbac/index'
@@ -450,4 +451,21 @@ export async function storageUsedBytes(scope: TenantScope) {
     [scope.context.tenantId]
   )
   return Number((r.rows[0] as { used: string }).used)
+}
+
+/**
+ * Conteúdo de um anexo activo da empresa (contrato interno, sem verificação de permissões: quem chama já decidiu, p.
+ * ex. o logótipo da empresa nos documentos). Null se não existir, estiver removido ou o ficheiro faltar.
+ */
+export async function attachmentContent(scope: TenantScope, id: string) {
+  if (!isUuid(id)) return null
+  const r = (
+    await scope.trx.rawQuery(
+      `select content_type, storage_key from attachments where tenant_id = ? and id = ? and status = 'ACTIVE'`,
+      [scope.context.tenantId, id]
+    )
+  ).rows[0] as { content_type: string; storage_key: string } | undefined
+  if (!r) return null
+  const content = await storage.get(r.storage_key)
+  return content ? { contentType: r.content_type, content } : null
 }

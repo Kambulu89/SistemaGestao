@@ -13,6 +13,7 @@ import { Action } from '../ui/load';
 import { Modal } from '../ui/modal';
 import { EntityFormPage } from '../ui/templates';
 import { ToastService } from '../ui/toasts';
+import { saveFile } from '../ui/save-file';
 import { money } from '../inventory/valuation-model';
 import { SIMULATION_NOTICE } from './fiscal-model';
 import {
@@ -116,6 +117,17 @@ type Dialog = 'confirm' | 'reject' | 'cancel' | 'advance' | null;
             <app-error-alert [error]="err" [showDetails]="true" />
           }
           <div class="flex flex-wrap gap-2">
+            @if (r.status === 'CONFIRMED') {
+              <button
+                type="button"
+                class="btn-secondary"
+                data-testid="rcd-pdf"
+                [disabled]="downloading()"
+                (click)="pdf(r.id, r.number)"
+              >
+                {{ downloading() ? 'A gerar…' : 'Descarregar PDF' }}
+              </button>
+            }
             @if (r.can.confirm) {
               <button
                 type="button"
@@ -407,5 +419,19 @@ export class ReceiptDetail {
         advance: 'Adiantamento aplicado.',
       }[d],
     );
+  }
+
+  protected readonly downloading = signal(false);
+  /** PDF do documento finalizado (sem elementos fiscais oficiais: série em simulação). */
+  protected async pdf(id: string, number: string | null) {
+    this.downloading.set(true);
+    try {
+      const { blob, fileName } = await this.api.download(`sales/receipts/${id}/pdf`);
+      saveFile(blob, fileName ?? `${(number ?? id).replace(/[^A-Za-z0-9_-]+/g, '_')}.pdf`);
+    } catch (e) {
+      this.toasts.show(ApiError.from(e).message, 'error');
+    } finally {
+      this.downloading.set(false);
+    }
   }
 }

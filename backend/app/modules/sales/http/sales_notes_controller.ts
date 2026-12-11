@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import vine from '@vinejs/vine'
 import { ApiError } from '#shared/http/api_error'
-import { created, ok } from '#shared/http/respond'
+import { created, ok, sendFile } from '#shared/http/respond'
 import { isUuid } from '#shared/db/sql'
 import { NoteService } from '#modules/sales/application/note_service'
 import { NOTE_KINDS, NOTE_STATUSES } from '#modules/sales/domain/notes'
@@ -93,5 +93,9 @@ export default class SalesNotesController {
       ctx,
       await notes.decideRefund(ctx.tenantContext!, param(ctx), await vbody(ctx), 'cancel')
     )
+  }
+  async pdf(ctx: HttpContext) {
+    const file = await notes.pdf(ctx.tenantContext!, param(ctx))
+    return sendFile(ctx, { ...file, contentType: 'application/pdf' })
   }
 }

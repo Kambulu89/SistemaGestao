@@ -15,6 +15,7 @@ import { Action } from '../ui/load';
 import { Modal } from '../ui/modal';
 import { EntityFormPage } from '../ui/templates';
 import { ToastService } from '../ui/toasts';
+import { saveFile } from '../ui/save-file';
 import { money } from '../inventory/valuation-model';
 import { ratePct, SIMULATION_NOTICE } from './fiscal-model';
 import { SUBMISSION_STATUS } from './fiscal-integration-model';
@@ -179,6 +180,17 @@ import {
             <app-error-alert [error]="err" [showDetails]="true" />
           }
           <div class="flex flex-wrap gap-2">
+            @if (v.status === 'ISSUED' || v.status === 'CORRECTED') {
+              <button
+                type="button"
+                class="btn-secondary"
+                data-testid="id-pdf"
+                [disabled]="downloading()"
+                (click)="pdf(v.id, v.number)"
+              >
+                {{ downloading() ? 'A gerar…' : 'Descarregar PDF' }}
+              </button>
+            }
             @if (v.can.edit) {
               <a
                 class="btn-secondary"
@@ -561,5 +573,19 @@ export class InvoiceDetail {
     this.toasts.show(
       d === 'issue' ? `Factura ${r.number} emitida (simulação).` : 'Rascunho descartado.',
     );
+  }
+
+  protected readonly downloading = signal(false);
+  /** PDF do documento finalizado (sem elementos fiscais oficiais: série em simulação). */
+  protected async pdf(id: string, number: string | null) {
+    this.downloading.set(true);
+    try {
+      const { blob, fileName } = await this.api.download(`sales/invoices/${id}/pdf`);
+      saveFile(blob, fileName ?? `${(number ?? id).replace(/[^A-Za-z0-9_-]+/g, '_')}.pdf`);
+    } catch (e) {
+      this.toasts.show(ApiError.from(e).message, 'error');
+    } finally {
+      this.downloading.set(false);
+    }
   }
 }

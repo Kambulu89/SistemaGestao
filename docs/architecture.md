@@ -499,7 +499,7 @@ por período no âmbito do membro; publicação no âmbito da empresa como fotog
 
 ## Vendas e facturação (módulo `sales`, Prompt 10)
 
-Prompt 10 em curso (ver `docs/reports/prompt-10.md`, D-059 a D-070). Clientes (10.1): o cliente é o papel de venda de um
+Prompt 10 em curso (ver `docs/reports/prompt-10.md`, D-059 a D-071). Clientes (10.1): o cliente é o papel de venda de um
 terceiro do módulo `partners` (um por terceiro, partilhado com o fornecedor), com moeda, prazo, segmento, limite de
 crédito (permissão própria, com motivo) e estado (activo, bloqueado ou inactivo com motivo); moradas de facturação e
 entrega (uma por omissão de cada tipo, índice único parcial); contactos no terceiro; versões só de acréscimo da
@@ -561,5 +561,13 @@ nota, recebimento e reembolso confirmados, uso de adiantamento) grava um evento 
 `sales_accounting_events` na transacção do documento e envia-o ao motor de contabilização (origem `SALES`) num
 savepoint; montantes na moeda funcional calculados do documento, equilibrados por construção; falhados repetem-se sem
 duplicar e sem bloquear o documento; o custo das vendas é sempre do Inventário; `salesSettlements` é o contrato para o
-futuro módulo Finanças; permissões `sales.integration.read|manage`.
+futuro módulo Finanças; permissões `sales.integration.read|manage`. Documentos e relatórios (10.13): PDF
+da factura/FR, da nota e do recibo só depois de finalizados, com a permissão de leitura do documento, gerado por
+`SimplePdf` (agora com imagens JPEG/PNG para o logótipo da empresa) a partir do que ficou gravado (fotografia do cliente,
+linhas, resumo de impostos, isenções com fonte, impressão digital interna); série em simulação diz-o em cada página e
+os elementos fiscais oficiais (assinatura/código AGT, QR, menções de certificação) não são incluídos nem imitados.
+Relatórios calculados na hora (`sales.reports.read` por entidade legal): vendas, dívidas, impostos por código à moeda
+funcional (facturas e notas de débito menos notas de crédito), notas, recebimentos e reembolsos, comunicação fiscal;
+exportação CSV (`;`, vírgula decimal, fórmulas neutralizadas) e Excel (XLSX escrito sem dependências) auditada sem o
+conteúdo; `sendFile` é a resposta comum dos ficheiros privados.
 

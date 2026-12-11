@@ -2032,6 +2032,17 @@ test.group('isolamento | matriz entre empresas', (group) => {
           reason: 'xxx',
         }),
       ],
+      ['PDF de factura alheia', B.get(`/api/v1/sales/invoices/${a.salesInvoice.id}/pdf`)],
+      ['PDF de nota alheia', B.get(`/api/v1/sales/notes/${a.salesNote.id}/pdf`)],
+      ['PDF de recibo alheio', B.get(`/api/v1/sales/receipts/${a.salesReceipt.id}/pdf`)],
+      [
+        'relatório de entidade alheia',
+        B.get(`/api/v1/sales/reports/sales?legalEntityId=${a.le.id}`),
+      ],
+      [
+        'exportação de entidade alheia',
+        B.get(`/api/v1/sales/reports/vat?legalEntityId=${a.le.id}&format=csv`),
+      ],
       [
         'repetir evento de vendas alheio',
         B.post(`/api/v1/sales/integration/events/${a.salesEvent.id}/retry`, v),

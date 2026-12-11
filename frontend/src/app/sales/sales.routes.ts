@@ -444,6 +444,13 @@ export const SALES_ROUTES: Routes = [
     ],
   },
   {
+    path: 'relatorios',
+    title: 'Relatórios de vendas',
+    canActivate: [accessGuard],
+    data: { permission: 'sales.reports.read', anyScope: true },
+    loadComponent: () => import('./sales-reports').then((m) => m.SalesReports),
+  },
+  {
     path: 'integracao',
     title: 'Integração contabilística',
     canActivate: [accessGuard],

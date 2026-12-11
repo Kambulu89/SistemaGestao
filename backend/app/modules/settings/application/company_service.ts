@@ -13,6 +13,7 @@ import {
   type TenantSettings,
 } from '#modules/settings/domain/settings'
 import { isActiveWorkflowFor } from '#modules/approvals/index'
+import { attachmentContent } from '#modules/attachments/index'
 
 const tenants = new TenantRepository()
 
@@ -295,4 +296,14 @@ export async function tenantSettings(scope: TenantScope): Promise<TenantSettings
     bankAccountWorkflowId: row.bank_account_workflow_id,
     version: row.version,
   }
+}
+
+/** Logótipo da empresa (perfil) para documentos impressos: o conteúdo do anexo, ou null se não houver. */
+export async function companyLogo(scope: TenantScope) {
+  const r = (
+    await scope.trx.rawQuery(`select logo_attachment_id from tenant_profiles where tenant_id = ?`, [
+      scope.context.tenantId,
+    ])
+  ).rows[0] as { logo_attachment_id: string | null } | undefined
+  return r?.logo_attachment_id ? attachmentContent(scope, r.logo_attachment_id) : null
 }

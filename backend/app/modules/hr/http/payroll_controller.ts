@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import vine from '@vinejs/vine'
 import { ApiError } from '#shared/http/api_error'
-import { created, ok } from '#shared/http/respond'
+import { created, ok, sendFile } from '#shared/http/respond'
 import { isUuid } from '#shared/db/sql'
 import { PayrollRuleService, PayrollRunService } from '#modules/hr/application/payroll_service'
 import { PayrollPaymentService } from '#modules/hr/application/payroll_payment_service'
@@ -190,15 +190,7 @@ export default class PayrollController {
   }
 
   async payslip(ctx: HttpContext) {
-    const { buffer, fileName } = await payments.payslip(ctx.tenantContext!, param(ctx))
-    ctx.response.header('content-type', 'application/pdf')
-    ctx.response.header('content-length', String(buffer.length))
-    ctx.response.header(
-      'content-disposition',
-      `attachment; filename="${fileName.replace(/[^\x20-\x7e]|["\\]/g, '_')}"`
-    )
-    ctx.response.header('x-content-type-options', 'nosniff')
-    ctx.response.header('cache-control', 'private, no-store')
-    return ctx.response.send(buffer)
+    const file = await payments.payslip(ctx.tenantContext!, param(ctx))
+    return sendFile(ctx, { ...file, contentType: 'application/pdf' })
   }
 }

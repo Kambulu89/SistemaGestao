@@ -247,6 +247,7 @@ export class AuditHistory {
       'sales_recurring.period_generated': 'Período gerado (rascunho)',
       'sales_integration.retried': 'Evento contabilístico repetido',
       'sales_integration.retried_failed': 'Eventos falhados repetidos',
+      'sales.report.exported': 'Relatório de vendas exportado',
       'sales_note.created': 'Nota preparada',
       'sales_note.updated': 'Nota alterada',
       'sales_note.issued': 'Nota emitida',

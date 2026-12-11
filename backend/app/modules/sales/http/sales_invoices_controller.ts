@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import vine from '@vinejs/vine'
 import { ApiError } from '#shared/http/api_error'
-import { created, ok } from '#shared/http/respond'
+import { created, ok, sendFile } from '#shared/http/respond'
 import { isUuid } from '#shared/db/sql'
 import { InvoiceService } from '#modules/sales/application/invoice_service'
 import { INVOICE_STATUSES } from '#modules/sales/domain/invoices'
@@ -73,5 +73,9 @@ export default class SalesInvoicesController {
   }
   async discard(ctx: HttpContext) {
     return ok(ctx, await invoices.discard(ctx.tenantContext!, param(ctx), await vbody(ctx)))
+  }
+  async pdf(ctx: HttpContext) {
+    const file = await invoices.pdf(ctx.tenantContext!, param(ctx))
+    return sendFile(ctx, { ...file, contentType: 'application/pdf' })
   }
 }

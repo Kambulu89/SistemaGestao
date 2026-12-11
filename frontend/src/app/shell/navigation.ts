@@ -848,6 +848,15 @@ export const NAVIGATION: NavGroup[] = [
         section: 'Vendas',
       },
       {
+        label: 'Relatórios de vendas',
+        path: '/vendas/relatorios',
+        icon: 'file',
+        permission: 'sales.reports.read',
+        feature: 'sales',
+        anyScope: true,
+        section: 'Vendas',
+      },
+      {
         label: 'Integração contabilística',
         path: '/vendas/integracao',
         icon: 'flow',

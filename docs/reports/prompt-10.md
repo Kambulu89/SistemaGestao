@@ -1,6 +1,6 @@
 # Relatório — Prompt 10 (vendas e facturação)
 
-Estado: **Prompt 10 em curso** — 10.1 a 10.12 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-059 a D-070. Antes de começar
+Estado: **Prompt 10 em curso** — 10.1 a 10.13 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-059 a D-071. Antes de começar
 foi feita a revisão dos Prompts 01–09 (`docs/reports/revisao-prompts-01-09.md`).
 
 ## Diagnóstico AS-IS → TO-BE e dependências
@@ -1301,4 +1301,82 @@ testes passaram a usar datas relativas, sem alterar regras.
 ### Pendências
 
 - O módulo Finanças (Prompt 11) consome `salesSettlements`, para a tesouraria e a conciliação.
-- PDF e QR dos documentos (10.13, sem inventar o QR oficial).
+- PDF dos documentos: feito no 10.13, sem o QR nem a assinatura oficiais (especificação por verificar).
+
+## 10.13 Documentos em PDF e relatórios
+
+Plano: "PDF documento com logo, NIF, série, número, linhas, impostos e elementos fiscais oficialmente aplicáveis;
+relatórios vendas, dívidas, IVA, notas, recibos, comunicação fiscal, Excel/CSV." Decisão D-071.
+
+### Diagnóstico
+
+- Já existia: o gerador `SimplePdf` (recibos de vencimento, 7.9), sem imagens; o logótipo da empresa como anexo
+  (`tenant_profiles.logo_attachment_id`); documentos emitidos com fotografia do cliente, resumo de impostos e impressão
+  digital; envios fiscais em simulação (10.9).
+- Não existia: imagens no PDF, exportação Excel (sem biblioteca instalada), relatórios de vendas.
+- **Elementos fiscais oficiais:** a especificação da AGT continua por verificar (o portal não é acessível daqui). Por
+  isso o PDF não inclui nem imita assinatura/código de controlo, QR ou menções de software certificado, e diz-o.
+
+### Modelo
+
+Sem migração: os PDF e os relatórios são calculados a partir do que está gravado. Permissão nova
+`sales.reports.read` (por entidade legal).
+
+### Backend
+
+- `shared/pdf/images.ts`: JPEG tal como está (DCTDecode); PNG de 8 bits sem entrelaçamento descodificado (filtros por
+  linha), com a transparência num SMask. Outros formatos: sem logótipo.
+- `SimplePdf`: `rect` e `image` (XObjects por página).
+- `shared/export/tabular.ts`: CSV (BOM, `;`, vírgula decimal, fórmulas `= + - @` neutralizadas) e XLSX mínimo (ZIP
+  escrito com `zlib`, textos inline, números exactos, cabeçalho a negrito).
+- Contratos: `attachmentContent` (anexos) e `companyLogo` (configurações).
+- `sales/domain/document_pdf.ts`: o desenho do documento — aviso de simulação no topo de cada página; emitente com
+  logótipo, NIF e morada; título, número, série, data e vencimento; cliente (nome, NIF, morada); moeda e câmbio;
+  referência e motivo; linhas (descrição, quantidade, preço, desconto, imposto, líquido) com quebra de página e
+  cabeçalho de continuação; resumo de impostos; isenções; totais, retenção e a pagar; impressão digital interna; rodapé
+  com a nota sobre os elementos oficiais e a paginação.
+- `document_pdf_service.ts`: dados de cada documento. Factura/FR emitida ou corrigida, nota emitida, recibo confirmado;
+  de outro estado, `409 NOT_ISSUED`. O recibo usa os dados actuais do cliente e di-lo.
+- Rotas `GET sales/invoices/:id/pdf`, `sales/notes/:id/pdf`, `sales/receipts/:id/pdf`, com a leitura do documento.
+- `report_service.ts` e `GET sales/reports/options`, `GET sales/reports/:kind?from&to&legalEntityId&format`:
+  - `sales`: facturas emitidas, com o total à moeda funcional;
+  - `debts`: saldo actual por factura, dias de atraso e antiguidade à data de fim;
+  - `vat`: base e imposto por entidade, código, natureza, taxa e isenção, à moeda funcional pelo câmbio de cada
+    documento; notas de crédito a subtrair; totais por moeda;
+  - `notes`, `receipts` (recibos, FR, adiantamentos e reembolsos a subtrair), `fiscal` (envios em simulação);
+  - período até 1096 dias, 5 000 linhas (resultado marcado como cortado acima disso);
+  - `format=csv|xlsx` devolve o ficheiro e grava `sales.report.exported` na auditoria (sem o conteúdo).
+- `sendFile`: resposta comum dos ficheiros privados (sem cache, `nosniff`, nome ASCII e `filename*` UTF-8). O recibo
+  de vencimento passou a usá-la.
+
+### Interface
+
+- Botão "Descarregar PDF" no detalhe da factura, da nota e do recibo, só quando o documento está finalizado.
+- `/vendas/relatorios` (menu Vendas): escolha do relatório, período e entidade; aviso de simulação; tabela com as
+  colunas do servidor e totais; "Exportar CSV" e "Exportar Excel"; aviso quando o resultado é cortado.
+- `saveFile` passou de `hr/` para `ui/` (partilhado).
+
+### Testes e evidências
+
+- Unitários `sales_documents_export.spec.ts` (9): PNG com filtros e transparência, JPEG, formatos recusados, PDF com
+  imagem e referências coerentes, formatação, aviso de simulação sem alegações de certificação, várias páginas, CSV e
+  XLSX (ZIP lido e CRC verificados), definições dos relatórios.
+- Funcionais `sales_reports.spec.ts` (3):
+  - PDF da factura (número, NIFs, simulação, nome do ficheiro), com logótipo PNG embebido depois de configurado;
+    rascunho `409`; sem leitura `404`; nota e recibo (pendente `409`, confirmado com afectação e adiantamento);
+  - relatórios com valores exactos (vendas 1 650; dívida 550 depois do crédito; IVA 1 000/100 com três documentos;
+    notas; recebimentos), período vazio, filtro de entidade, CSV e XLSX, auditoria de duas exportações, validações;
+  - âmbito: só a entidade B não vê a A (404 ao pedir a A, mesmo em CSV); sem a permissão, 403.
+- `isolation_matrix`: PDF de factura, nota e recibo de outra empresa e relatório/exportação de uma entidade alheia
+  dão 404. `routes_protection` actualizado.
+- Frontend: `reports-model.spec.ts`.
+- Browser `p1013` (5 passos, 3 corridas seguidas): PDF da factura (conteúdo verificado no ficheiro), sem botão no
+  rascunho; PDF da nota e do recibo; relatório de impostos com 1 000,00/100,00 e totais, CSV com a linha exacta e Excel;
+  vendas e dívidas; telemóvel sem deslocamento horizontal. Regressão p1001–p1012.
+
+### Pendências
+
+- Elementos fiscais oficiais (assinatura/código, QR, menções) e qualquer conteúdo obrigatório adicional: só com a
+  especificação oficial verificada, pelo adaptador fiscal.
+- Logótipos noutros formatos (WebP, PNG de 16 bits ou entrelaçado) não entram no PDF.
+- 10.14: QA do Prompt 10.
