@@ -76,6 +76,13 @@ export const FEATURES: readonly FeatureDefinition[] = [
     description:
       'Vendas e facturação: clientes, preços, propostas, encomendas, documentos fiscais e cobranças.',
   },
+  {
+    code: 'finance',
+    module: 'finance',
+    kind: 'BOOLEAN',
+    description:
+      'Finanças e tesouraria: contas bancárias e caixas, movimentos, transferências, pagamentos e conciliação.',
+  },
 ]
 
 export const FEATURE_KINDS: ReadonlyMap<string, FeatureKind> = new Map(

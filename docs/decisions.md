@@ -1621,3 +1621,41 @@ A resposta é a vista da configuração, nunca a linha da base.
 - A versão inicial continua a ser 1.
 - O teste `sales_lifecycle` exercita o caso com pedidos em paralelo, ao lado das unicidades de D-058.
 
+## D-073 Tesouraria: contas sobre bancos aprovados, registo ≠ confirmação, saldo derivado e correcção por contra-movimento (aceite)
+
+**Contexto.** O Prompt 11 põe as Finanças como fonte de verdade das disponibilidades e liquidações. Pede movimentação
+confirmada só de acréscimo e revertida por contra-movimento, idempotência por referência e chave, identificadores
+bancários restritos e mascarados, segregação de funções e eventos para a Contabilidade sem lançamentos duplicados. As
+contas bancárias já existem nas configurações, com aprovação (Prompt 05).
+
+**Decisão.**
+- **Contas financeiras** sobre as contas bancárias **aprovadas** (uma conta financeira por conta bancária, na moeda
+  dela) e **caixas** (moeda escolhida). Não se duplica o cadastro bancário.
+- **Saldo derivado.** Só os movimentos confirmados contam, por gatilho da base; o saldo nunca se edita. Não fica
+  negativo salvo se a conta o permitir (verificação na base e no serviço, sob bloqueio das contas por ordem fixa).
+- **Registo ≠ confirmação.** Movimentos manuais, saldo inicial e transferências nascem pendentes e contam quando
+  **outra pessoa** com `finance.treasury.confirm` os confirma; a base recusa a mesma pessoa. Duas excepções, ambas
+  registadas e auditadas:
+  - o movimento do operador na sessão de caixa que ele próprio abriu (controlado pela contagem no fecho);
+  - a diferença de contagem ao abrir ou fechar a caixa (com motivo obrigatório).
+- **Caixa.** O dinheiro só entra ou sai com a sessão aberta; uma sessão aberta por caixa; não fecha com pendentes;
+  sessão fechada é fixa.
+- **Correcção.** Pendente cancela-se com motivo. Confirmado é fixo (gatilho): corrige-se com um **estorno**, um
+  contra-movimento confirmado com motivo, um por movimento; a transferência estorna as duas pernas.
+- **Idempotência.** Cada pedido de registo traz uma chave; a mesma chave devolve o mesmo movimento, e com outro
+  conteúdo é recusada.
+- **Contabilidade** como nas vendas (D-070): um evento por facto confirmado (origem `FINANCE`), enviado num savepoint;
+  falhado repete-se sem duplicar e sem bloquear. Como o motor recusa uma linha de regra cuja chave falte, cada evento
+  traz o conjunto completo de chaves da entidade (as que não se aplicam a 0): `amount`, `cash`/`bank`,
+  `account_<código>` por conta, `category_<código>` por categoria; nas transferências `out_*`, `in_*` e
+  `fx_gain`/`fx_loss`. O estorno usa o evento `<evento>_REVERSAL` com os mesmos montantes (a regra inverte os lados).
+- **Mascaramento.** As respostas só mostram os últimos 4 caracteres do IBAN ou do número de conta.
+- **Âmbito.** Permissões por entidade legal; categorias são da empresa (gerir exige âmbito de empresa).
+- **Pagamentos e recebimentos** das Vendas, Compras e RH continuam nos módulos até à 11.3, que os passa para as
+  Finanças pelos contratos existentes sem criar um duplicado provisório.
+
+**Consequências.**
+- O saldo de cada conta é sempre a soma dos movimentos confirmados, e não há caminho para o alterar sem um movimento.
+- Os blocos seguintes (pagamentos, extractos, conciliação, previsão) assentam em movimentos confirmados e em
+  `financialBalances`.
+

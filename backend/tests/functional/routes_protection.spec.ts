@@ -938,6 +938,46 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de sales.integration.read/manage por entidade legal, verificado no serviço (eventos idempotentes; liquidações para as finanças)',
   'GET /api/v1/sales/integration/document/:documentId':
     'âmbito RBAC de sales.integration.read/manage por entidade legal, verificado no serviço (eventos idempotentes; liquidações para as finanças)',
+  'GET /api/v1/finance/options':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/categories':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/categories':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço (categorias: só com finance.accounts.manage em toda a empresa)',
+  'PATCH /api/v1/finance/categories/:id':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço (categorias: só com finance.accounts.manage em toda a empresa)',
+  'GET /api/v1/finance/accounts':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/accounts':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/accounts/:id':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'PATCH /api/v1/finance/accounts/:id':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/accounts/:id/sessions':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/accounts/:id/sessions':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/cash-sessions/:id/close':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/transactions':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/transactions':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/transfers':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/transactions/:id':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/transactions/:id/confirm':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/finance/transactions/:id/cancel':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/transactions/:id/reverse':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/events':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/events/:id/retry':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
   'GET /api/v1/sales/reports/options':
     'âmbito RBAC de sales.reports.read por entidade legal, verificado no serviço',
   'GET /api/v1/sales/reports/:kind':

@@ -89,6 +89,7 @@ describe('navegação por domínios', () => {
   it('secções pela ordem de aparição e filtradas com o resto', () => {
     const finance = NAVIGATION.find((g) => g.label === 'Gestão Financeira')!;
     expect(sectionsOf(finance).map((s) => s.title)).toEqual([
+      'Tesouraria',
       'Contabilidade',
       'Relatórios financeiros',
       'Activos e regularizações',

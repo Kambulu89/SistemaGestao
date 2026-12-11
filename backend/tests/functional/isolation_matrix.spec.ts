@@ -1054,8 +1054,49 @@ async function populate(client: any) {
       [tenant.id, le.id, salesInvoice.id]
     )
   ).rows[0] as { id: string }
+  // Tesouraria da empresa A (11.1): categoria, caixa com sessão aberta, movimento pendente e evento falhado.
+  const treasuryCategory = (
+    await owner.rawQuery(
+      `insert into treasury_categories (tenant_id, code, name, direction) values (?, 'CAT_A', 'Categoria A', 'BOTH') returning id`,
+      [tenant.id]
+    )
+  ).rows[0] as { id: string }
+  const financialAccount = (
+    await owner.rawQuery(
+      `insert into financial_accounts (tenant_id, legal_entity_id, kind, code, name, currency) values (?, ?, 'CASH', 'CXA', 'Caixa A', 'AOA')
+       returning id`,
+      [tenant.id, le.id]
+    )
+  ).rows[0] as { id: string }
+  const cashSession = (
+    await owner.rawQuery(
+      `insert into cash_sessions (tenant_id, legal_entity_id, financial_account_id, opened_by, opening_expected, opening_counted)
+       values (?, ?, ?, (select user_id from tenant_memberships where tenant_id = ? limit 1), 0, 0) returning id`,
+      [tenant.id, le.id, financialAccount.id, tenant.id]
+    )
+  ).rows[0] as { id: string }
+  const treasuryTx = (
+    await owner.rawQuery(
+      `insert into treasury_transactions (tenant_id, legal_entity_id, financial_account_id, direction, kind, category_id, amount,
+         currency, value_date, description) values (?, ?, ?, 'IN', 'MANUAL', ?, 10, 'AOA', '2026-06-01', 'Movimento A') returning id`,
+      [tenant.id, le.id, financialAccount.id, treasuryCategory.id]
+    )
+  ).rows[0] as { id: string }
+  const financeEvent = (
+    await owner.rawQuery(
+      `insert into finance_accounting_events (tenant_id, legal_entity_id, transaction_id, event, source_ref, occurred_on,
+         idempotency_key, status, error) values (?, ?, ?, 'MANUAL_IN', 'CXA', '2026-06-01', 'isolamento-fin-a', 'FAILED', 'x')
+       returning id`,
+      [tenant.id, le.id, treasuryTx.id]
+    )
+  ).rows[0] as { id: string }
   const audit = (await as(client, s).get('/api/v1/audit-events?limit=1')).body().data[0]
   return {
+    treasuryCategory,
+    financialAccount,
+    cashSession,
+    treasuryTx,
+    financeEvent,
     salesEvent,
     recurringContract,
     recurringVersion,
@@ -2042,6 +2083,82 @@ test.group('isolamento | matriz entre empresas', (group) => {
       [
         'exportação de entidade alheia',
         B.get(`/api/v1/sales/reports/vat?legalEntityId=${a.le.id}&format=csv`),
+      ],
+      ['GET conta financeira alheia', B.get(`/api/v1/finance/accounts/${a.financialAccount.id}`)],
+      [
+        'alterar conta financeira alheia',
+        B.patch(`/api/v1/finance/accounts/${a.financialAccount.id}`, { ...v, name: 'xxxx' }),
+      ],
+      [
+        'sessões de caixa alheia',
+        B.get(`/api/v1/finance/accounts/${a.financialAccount.id}/sessions`),
+      ],
+      [
+        'abrir caixa alheia',
+        B.post(`/api/v1/finance/accounts/${a.financialAccount.id}/sessions`, { counted: '0' }),
+      ],
+      [
+        'fechar sessão alheia',
+        B.post(`/api/v1/finance/cash-sessions/${a.cashSession.id}/close`, { ...v, counted: '0' }),
+      ],
+      [
+        'alterar categoria alheia',
+        B.patch(`/api/v1/finance/categories/${a.treasuryCategory.id}`, { ...v, name: 'xxxx' }),
+      ],
+      ['GET movimento alheio', B.get(`/api/v1/finance/transactions/${a.treasuryTx.id}`)],
+      [
+        'confirmar movimento alheio',
+        B.post(`/api/v1/finance/transactions/${a.treasuryTx.id}/confirm`, v),
+      ],
+      [
+        'cancelar movimento alheio',
+        B.post(`/api/v1/finance/transactions/${a.treasuryTx.id}/cancel`, {
+          ...v,
+          reason: 'xxxxxx',
+        }),
+      ],
+      [
+        'estornar movimento alheio',
+        B.post(`/api/v1/finance/transactions/${a.treasuryTx.id}/reverse`, {
+          ...v,
+          reason: 'xxxxxx',
+        }),
+      ],
+      [
+        'movimento em conta alheia',
+        B.post('/api/v1/finance/transactions', {
+          requestKey: 'isolamento-0001',
+          accountId: a.financialAccount.id,
+          direction: 'IN',
+          amount: '1',
+          valueDate: '2026-06-01',
+          categoryId: a.treasuryCategory.id,
+          description: 'xxxx',
+        }),
+      ],
+      [
+        'transferir de conta alheia',
+        B.post('/api/v1/finance/transfers', {
+          requestKey: 'isolamento-0002',
+          fromAccountId: a.financialAccount.id,
+          toAccountId: a.financialAccount.id.replace(/.$/, '0'),
+          amount: '1',
+          valueDate: '2026-06-01',
+        }),
+      ],
+      [
+        'conta financeira sobre banco alheio',
+        B.post('/api/v1/finance/accounts', {
+          legalEntityId: a.le.id,
+          kind: 'CASH',
+          code: 'CXZ',
+          name: 'Caixa Z',
+          currency: 'AOA',
+        }),
+      ],
+      [
+        'repetir evento de tesouraria alheio',
+        B.post(`/api/v1/finance/events/${a.financeEvent.id}/retry`, v),
       ],
       [
         'repetir evento de vendas alheio',

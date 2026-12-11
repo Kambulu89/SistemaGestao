@@ -757,6 +757,26 @@ export type ScannedRoutes = {
     'quotes.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'pricing.search_customers': { paramsTuple?: []; params?: {} }
     'pricing.search_products': { paramsTuple?: []; params?: {} }
+    'treasury.options': { paramsTuple?: []; params?: {} }
+    'treasury.categories': { paramsTuple?: []; params?: {} }
+    'treasury.store_category': { paramsTuple?: []; params?: {} }
+    'treasury.update_category': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.accounts': { paramsTuple?: []; params?: {} }
+    'treasury.store_account': { paramsTuple?: []; params?: {} }
+    'treasury.show_account': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.update_account': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.sessions': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.open_session': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.close_session': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.transactions': { paramsTuple?: []; params?: {} }
+    'treasury.store_movement': { paramsTuple?: []; params?: {} }
+    'treasury.store_transfer': { paramsTuple?: []; params?: {} }
+    'treasury.show_transaction': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.confirm': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.reverse': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.events': { paramsTuple?: []; params?: {} }
+    'treasury.retry_event': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.store': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1065,6 +1085,14 @@ export type ScannedRoutes = {
     'quotes.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'pricing.search_customers': { paramsTuple?: []; params?: {} }
     'pricing.search_products': { paramsTuple?: []; params?: {} }
+    'treasury.options': { paramsTuple?: []; params?: {} }
+    'treasury.categories': { paramsTuple?: []; params?: {} }
+    'treasury.accounts': { paramsTuple?: []; params?: {} }
+    'treasury.show_account': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.sessions': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.transactions': { paramsTuple?: []; params?: {} }
+    'treasury.show_transaction': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.events': { paramsTuple?: []; params?: {} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'platform.features': { paramsTuple?: []; params?: {} }
@@ -1361,6 +1389,14 @@ export type ScannedRoutes = {
     'quotes.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'pricing.search_customers': { paramsTuple?: []; params?: {} }
     'pricing.search_products': { paramsTuple?: []; params?: {} }
+    'treasury.options': { paramsTuple?: []; params?: {} }
+    'treasury.categories': { paramsTuple?: []; params?: {} }
+    'treasury.accounts': { paramsTuple?: []; params?: {} }
+    'treasury.show_account': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.sessions': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.transactions': { paramsTuple?: []; params?: {} }
+    'treasury.show_transaction': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.events': { paramsTuple?: []; params?: {} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'platform.features': { paramsTuple?: []; params?: {} }
@@ -1725,6 +1761,16 @@ export type ScannedRoutes = {
     'quotes.decline': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'quotes.revise': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'quotes.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.store_category': { paramsTuple?: []; params?: {} }
+    'treasury.store_account': { paramsTuple?: []; params?: {} }
+    'treasury.open_session': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.close_session': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.store_movement': { paramsTuple?: []; params?: {} }
+    'treasury.store_transfer': { paramsTuple?: []; params?: {} }
+    'treasury.confirm': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.reverse': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.retry_event': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'attachments.store': { paramsTuple?: []; params?: {} }
     'platform.create_plan': { paramsTuple?: []; params?: {} }
     'platform.publish_plan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1824,6 +1870,8 @@ export type ScannedRoutes = {
     'sales_notes.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'orders.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'quotes.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.update_category': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.update_account': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'platform.update_plan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'platform.update_tenant': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }

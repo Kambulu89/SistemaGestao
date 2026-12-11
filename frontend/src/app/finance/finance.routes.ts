@@ -1,0 +1,81 @@
+import type { Routes } from '@angular/router';
+import { accessGuard } from '../core/guards';
+import { unsavedChangesGuard } from '../core/unsaved';
+
+/** Finanças (Prompt 11). A API decide as permissões; a navegação filtrada é só usabilidade. */
+const READ = [
+  'finance.accounts.read',
+  'finance.accounts.manage',
+  'finance.cash.operate',
+  'finance.treasury.manage',
+  'finance.treasury.confirm',
+];
+
+export const FINANCE_ROUTES: Routes = [
+  { path: '', pathMatch: 'full', redirectTo: 'contas' },
+  {
+    path: 'contas',
+    title: 'Contas e caixas',
+    canActivate: [accessGuard],
+    data: { anyOf: READ, anyScope: true },
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./accounts').then((m) => m.FinanceAccounts),
+      },
+      {
+        path: 'nova',
+        title: 'Nova conta financeira',
+        canActivate: [accessGuard],
+        canDeactivate: [unsavedChangesGuard],
+        data: { permission: 'finance.accounts.manage', anyScope: true },
+        loadComponent: () => import('./account-form').then((m) => m.FinanceAccountForm),
+      },
+      {
+        path: ':id',
+        title: 'Conta financeira',
+        loadComponent: () => import('./account-detail').then((m) => m.FinanceAccountDetail),
+      },
+    ],
+  },
+  {
+    path: 'movimentos',
+    title: 'Movimentos de tesouraria',
+    canActivate: [accessGuard],
+    data: { anyOf: READ, anyScope: true },
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./transactions').then((m) => m.FinanceTransactions),
+      },
+      {
+        path: 'novo',
+        title: 'Novo movimento',
+        canActivate: [accessGuard],
+        canDeactivate: [unsavedChangesGuard],
+        data: { anyOf: ['finance.treasury.manage', 'finance.cash.operate'], anyScope: true },
+        loadComponent: () => import('./movement-form').then((m) => m.FinanceMovementForm),
+      },
+      {
+        path: ':id',
+        title: 'Movimento',
+        loadComponent: () => import('./transaction-detail').then((m) => m.FinanceTransactionDetail),
+      },
+    ],
+  },
+  {
+    path: 'transferencias/nova',
+    title: 'Transferência entre contas',
+    canActivate: [accessGuard],
+    canDeactivate: [unsavedChangesGuard],
+    data: { permission: 'finance.treasury.manage', anyScope: true },
+    loadComponent: () => import('./transfer-form').then((m) => m.FinanceTransferForm),
+  },
+  {
+    path: 'categorias',
+    title: 'Categorias de tesouraria',
+    canActivate: [accessGuard],
+    data: { anyOf: READ, anyScope: true },
+    loadComponent: () => import('./categories').then((m) => m.TreasuryCategories),
+  },
+];

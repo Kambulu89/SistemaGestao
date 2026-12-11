@@ -572,3 +572,13 @@ exportação CSV (`;`, vírgula decimal, fórmulas neutralizadas) e Excel (XLSX 
 conteúdo; `sendFile` é a resposta comum dos ficheiros privados. Configurações que nascem na primeira gravação são criadas com
 `on conflict do nothing` antes de serem bloqueadas (D-072).
 
+Prompt 11 em curso (ver `docs/reports/prompt-11.md`, D-073). Módulo `finance`, funcionalidade `finance`. Tesouraria
+(11.1): `financial_accounts` sobre `bank_accounts` aprovadas (uma vez) ou caixas; `cash_sessions` (uma aberta por
+caixa, contagem com motivo na diferença); `treasury_categories`; `treasury_transactions` pendentes → confirmados por
+outra pessoa (excepção: operador na sua sessão de caixa e diferenças de contagem), confirmado fixo e corrigido por
+estorno (um por movimento), chave de pedido idempotente; saldo derivado por gatilho e não negativo salvo permissão;
+`finance_accounting_events` (origem `FINANCE`, um por facto, falhados repetíveis, chaves completas a 0 quando não se
+aplicam); identificadores bancários mascarados; permissões `finance.accounts.read|manage`, `finance.cash.operate`,
+`finance.treasury.manage|confirm`; contrato `financialBalances`. Os pagamentos das Vendas, Compras e RH passam para as
+Finanças na 11.3.
+

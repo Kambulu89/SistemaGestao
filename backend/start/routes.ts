@@ -73,6 +73,7 @@ const CollectionsController = () => import('#modules/sales/http/collections_cont
 const RecurringController = () => import('#modules/sales/http/recurring_controller')
 const SalesIntegrationController = () => import('#modules/sales/http/sales_integration_controller')
 const SalesReportsController = () => import('#modules/sales/http/sales_reports_controller')
+const TreasuryController = () => import('#modules/finance/http/treasury_controller')
 const FiscalIntegrationController = () =>
   import('#modules/sales/http/fiscal_integration_controller')
 const IntegrationsController = () => import('#modules/inventory/http/integrations_controller')
@@ -1365,6 +1366,33 @@ router
               })
               .prefix('sales')
               .use(middleware.entitled({ feature: 'sales' }))
+
+            // Finanças (Prompt 11): tesouraria — contas financeiras, caixas, movimentos e transferências.
+            router
+              .group(() => {
+                router.get('options', [TreasuryController, 'options'])
+                router.get('categories', [TreasuryController, 'categories'])
+                router.post('categories', [TreasuryController, 'storeCategory'])
+                router.patch('categories/:id', [TreasuryController, 'updateCategory'])
+                router.get('accounts', [TreasuryController, 'accounts'])
+                router.post('accounts', [TreasuryController, 'storeAccount'])
+                router.get('accounts/:id', [TreasuryController, 'showAccount'])
+                router.patch('accounts/:id', [TreasuryController, 'updateAccount'])
+                router.get('accounts/:id/sessions', [TreasuryController, 'sessions'])
+                router.post('accounts/:id/sessions', [TreasuryController, 'openSession'])
+                router.post('cash-sessions/:id/close', [TreasuryController, 'closeSession'])
+                router.get('transactions', [TreasuryController, 'transactions'])
+                router.post('transactions', [TreasuryController, 'storeMovement'])
+                router.post('transfers', [TreasuryController, 'storeTransfer'])
+                router.get('transactions/:id', [TreasuryController, 'showTransaction'])
+                router.post('transactions/:id/confirm', [TreasuryController, 'confirm'])
+                router.post('transactions/:id/cancel', [TreasuryController, 'cancel'])
+                router.post('transactions/:id/reverse', [TreasuryController, 'reverse'])
+                router.get('events', [TreasuryController, 'events'])
+                router.post('events/:id/retry', [TreasuryController, 'retryEvent'])
+              })
+              .prefix('finance')
+              .use(middleware.entitled({ feature: 'finance' }))
 
             // Anexos: o acesso (e a funcionalidade) herda do registo a que pertencem.
             router.get('attachments', [AttachmentsController, 'index'])

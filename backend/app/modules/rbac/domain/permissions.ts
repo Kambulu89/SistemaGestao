@@ -864,6 +864,36 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
     description:
       'Emitir notas de crédito/débito (série fiscal em simulação); a de crédito nunca por quem a preparou.',
   },
+  {
+    code: 'finance.accounts.read',
+    module: 'finance',
+    description:
+      'Consultar contas financeiras (bancos e caixas), saldos, sessões de caixa e movimentos de tesouraria (por entidade legal).',
+  },
+  {
+    code: 'finance.accounts.manage',
+    module: 'finance',
+    description:
+      'Criar e alterar contas financeiras sobre contas bancárias aprovadas e caixas; com âmbito de empresa, as categorias de tesouraria.',
+  },
+  {
+    code: 'finance.cash.operate',
+    module: 'finance',
+    description:
+      'Abrir e fechar caixas com contagem (diferença com motivo) e registar movimentos na sessão que abriu.',
+  },
+  {
+    code: 'finance.treasury.manage',
+    module: 'finance',
+    description:
+      'Registar movimentos e transferências de tesouraria (ficam pendentes), cancelar pendentes e repetir eventos contabilísticos.',
+  },
+  {
+    code: 'finance.treasury.confirm',
+    module: 'finance',
+    description:
+      'Confirmar movimentos e transferências registados por outra pessoa e estornar movimentos confirmados (contra-movimento).',
+  },
 ]
 
 export const PERMISSION_CODES: ReadonlySet<string> = new Set(PERMISSIONS.map((p) => p.code))
