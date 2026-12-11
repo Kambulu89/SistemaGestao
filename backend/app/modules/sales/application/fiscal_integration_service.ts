@@ -345,17 +345,22 @@ type Claimed = {
   legalEntityId: string
 }
 
-/** Reclama uma submissão (vencida, ou uma em particular) numa transacção curta; devolve null se não houver. */
+/**
+ * Reclama uma submissão (vencida, ou uma em particular) numa transacção curta; devolve null se não houver.
+ * O vencimento compara com a hora da consulta (`clock_timestamp()`), não com a do início da transacção (`now()`): o que
+ * outra transacção tornou vencido depois do BEGIN e antes da consulta (o fim de uma contingência, um envio recebido —
+ * sob carga esse intervalo cresce) parecia ainda não vencido, a reclamação devolvia null e a volta acabava mais cedo.
+ */
 async function claim(context: TenantContext, only: string | null, les: Set<string> | null) {
   return runInTenant(context, async (scope) => {
     const params: unknown[] = [context.tenantId]
     let where: string
     if (only) {
-      where = `id = ? and (status in ('QUEUED','AWAITING') or (status = 'SENDING' and updated_at < now() - interval '${LEASE_MINUTES} minutes'))`
+      where = `id = ? and (status in ('QUEUED','AWAITING') or (status = 'SENDING' and updated_at < clock_timestamp() - interval '${LEASE_MINUTES} minutes'))`
       params.push(only)
     } else
-      where = `((status in ('QUEUED','AWAITING') and next_attempt_at <= now())
-               or (status = 'SENDING' and updated_at < now() - interval '${LEASE_MINUTES} minutes'))`
+      where = `((status in ('QUEUED','AWAITING') and next_attempt_at <= clock_timestamp())
+               or (status = 'SENDING' and updated_at < clock_timestamp() - interval '${LEASE_MINUTES} minutes'))`
     if (les) {
       if (!les.size) return null
       where += ` and legal_entity_id in (${[...les].map(() => '?').join(', ')})`

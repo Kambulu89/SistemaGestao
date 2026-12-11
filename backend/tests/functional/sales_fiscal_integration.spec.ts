@@ -1,5 +1,7 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
+import { runInTenant } from '#modules/tenancy/index'
+import { processFiscalQueue } from '#modules/sales/index'
 import {
   as,
   cleanDatabase,
@@ -155,7 +157,7 @@ async function setup(client: any) {
       ...input,
     })
   }
-  return { tenant, api, le, manager, reader, confirmer, invoice, sub, settings, configure }
+  return { tenant, admin, api, le, manager, reader, confirmer, invoice, sub, settings, configure }
 }
 
 test.group('Vendas | integração fiscal electrónica em simulação (10.9)', (group) => {
@@ -430,5 +432,62 @@ test.group('Vendas | integração fiscal electrónica em simulação (10.9)', (g
         'fiscal_submission.accepted',
       ]
     )
+  })
+
+  test('um só processamento envia tudo o que está vencido, mesmo o que venceu depois do início da transacção', async ({
+    client,
+    assert,
+  }) => {
+    const o = await setup(client)
+    // Documentos já na fila, mais um retido pela contingência.
+    const old = [await o.invoice(), await o.invoice(), await o.invoice()]
+    let st = await o.settings()
+    ok(
+      await o.manager.post(`${F}/integration/${o.le.id}/contingency`, {
+        active: true,
+        reason: 'Sem ligação ao serviço',
+        expectedVersion: st.version,
+      })
+    )
+    const held = await o.invoice()
+    st = await o.settings()
+    const m = (
+      await owner().rawQuery(
+        `select id from tenant_memberships where tenant_id = ? and user_id = ?`,
+        [o.tenant.id, o.admin.id]
+      )
+    ).rows[0]
+    const context = {
+      tenantId: o.tenant.id,
+      userId: o.admin.id,
+      membershipId: m.id,
+      requestId: 'teste-fila',
+    } as never
+    // A transacção do processamento começa ANTES de a contingência terminar (sob carga, entre o BEGIN e a consulta da
+    // reclamação passa tempo) e a consulta corre DEPOIS: o documento libertado já está vencido e tem de ser enviado
+    // nesta mesma volta, tal como as consultas dos que acabaram de ser recebidos.
+    const done = await runInTenant(context, async (scope) => {
+      await scope.trx.rawQuery('select 1')
+      await new Promise((r) => setTimeout(r, 20))
+      ok(
+        await o.manager.post(`${F}/integration/${o.le.id}/contingency`, {
+          active: false,
+          reason: 'Ligação reposta',
+          expectedVersion: st.version,
+        })
+      )
+      return processFiscalQueue(context, 20)
+    })
+    for (const x of [...old, held]) {
+      const v = await o.sub(x.id)
+      assert.equal(v.status, 'ACCEPTED', v.documentNumber)
+      assert.deepInclude(
+        v.history.map((h: any) => h.action),
+        'POLL'
+      )
+    }
+    assert.equal(done.length, 8)
+    // Nada ficou por fazer para o clique seguinte.
+    assert.equal(ok(await o.manager.post(`${F}/submissions/process`, {})).processed, 0)
   })
 })
