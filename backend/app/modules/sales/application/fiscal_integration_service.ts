@@ -72,6 +72,25 @@ async function settingsOf(scope: TenantScope, le: string, lock = false) {
   }
 }
 
+/** Vista pública da configuração (sem a linha da base). */
+const settingsView = ({ row: _row, ...v }: Awaited<ReturnType<typeof settingsOf>>) => v
+
+/**
+ * Configuração da entidade bloqueada para alterar. A linha é criada antes do bloqueio (`on conflict do nothing`): sem
+ * ela, `for update` não bloqueava nada e duas primeiras gravações em simultâneo inseriam as duas (a segunda dava 500
+ * no índice único). `fresh` diz se foi este pedido que a criou — nesse caso não há versão anterior a conferir.
+ */
+async function lockedSettings(scope: TenantScope, le: string) {
+  const inserted = (
+    await scope.trx.rawQuery(
+      `insert into fiscal_integration_settings (tenant_id, legal_entity_id, created_by, updated_by) values (?, ?, ?, ?)
+       on conflict (tenant_id, legal_entity_id) do nothing returning id`,
+      [scope.context.tenantId, le, scope.context.userId, scope.context.userId]
+    )
+  ).rows.length
+  return { ...(await settingsOf(scope, le, true)), fresh: inserted > 0 }
+}
+
 const taxesOf = (taxes: any[] | null) =>
   (taxes ?? []).map((t) => ({
     code: String(t.code),
@@ -663,28 +682,22 @@ export class FiscalIntegrationService {
             },
           ]
         )
-      const s = await settingsOf(scope, le, true)
-      if (s.row && Number(input.expectedVersion) !== s.version)
+      const s = await lockedSettings(scope, le)
+      if (!s.fresh && Number(input.expectedVersion) !== s.version)
         throw ApiError.versionConflict(s.version)
-      if (s.row)
-        await scope.trx.rawQuery(
-          `update fiscal_integration_settings set provider = ?, simulator_scenario = ?, max_attempts = ?, version = version + 1,
-             updated_at = now(), updated_by = ? where tenant_id = ? and legal_entity_id = ?`,
-          [provider, scenario, max, context.userId, context.tenantId, le] as never[]
-        )
-      else
-        await scope.trx.rawQuery(
-          `insert into fiscal_integration_settings (tenant_id, legal_entity_id, provider, simulator_scenario, max_attempts, created_by, updated_by)
-           values (?, ?, ?, ?, ?, ?, ?)`,
-          [context.tenantId, le, provider, scenario, max, context.userId, context.userId] as never[]
-        )
+      // A linha criada agora fica na versão 1 (como antes); as alterações seguintes sobem a versão.
+      await scope.trx.rawQuery(
+        `update fiscal_integration_settings set provider = ?, simulator_scenario = ?, max_attempts = ?,
+           version = version + ${s.fresh ? 0 : 1}, updated_at = now(), updated_by = ? where tenant_id = ? and legal_entity_id = ?`,
+        [provider, scenario, max, context.userId, context.tenantId, le] as never[]
+      )
       await audit(scope, {
         action: 'fiscal_integration.settings_updated',
         entityType: 'legal_entity',
         entityId: le,
         metadata: { provider, simulatorScenario: scenario, maxAttempts: max },
       })
-      return settingsOf(scope, le)
+      return settingsView(await settingsOf(scope, le))
     })
   }
 
@@ -706,18 +719,13 @@ export class FiscalIntegrationService {
       if (!exists) throw ApiError.notFound()
       const reason = reasonOf(input.reason)
       const active = input.active === true
-      const s = await settingsOf(scope, le, true)
-      if (s.row && Number(input.expectedVersion) !== s.version)
+      const s = await lockedSettings(scope, le)
+      if (!s.fresh && Number(input.expectedVersion) !== s.version)
         throw ApiError.versionConflict(s.version)
       if (s.contingency === active)
         throw ApiError.conflict(
           'INVALID_STATE',
           active ? 'A contingência já está activa.' : 'Não há contingência activa.'
-        )
-      if (!s.row)
-        await scope.trx.rawQuery(
-          `insert into fiscal_integration_settings (tenant_id, legal_entity_id, created_by, updated_by) values (?, ?, ?, ?)`,
-          [context.tenantId, le, context.userId, context.userId]
         )
       await scope.trx.rawQuery(
         `update fiscal_integration_settings set contingency_active = ?, contingency_reason = ?, contingency_since = ${active ? 'now()' : 'null'},
@@ -753,7 +761,7 @@ export class FiscalIntegrationService {
         entityId: le,
         metadata: { reason, released },
       })
-      return { ...(await settingsOf(scope, le)), released }
+      return { ...settingsView(await settingsOf(scope, le)), released }
     })
   }
 

@@ -1,6 +1,6 @@
 # Relatório — Prompt 10 (vendas e facturação)
 
-Estado: **Prompt 10 em curso** — 10.1 a 10.13 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-059 a D-071. Antes de começar
+Estado: **Prompt 10 concluído** (emissão demonstrativa; QA em `docs/reports/prompt-10-qa.md`) — 10.1 a 10.14 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-059 a D-072. Antes de começar
 foi feita a revisão dos Prompts 01–09 (`docs/reports/revisao-prompts-01-09.md`).
 
 ## Diagnóstico AS-IS → TO-BE e dependências
@@ -1380,3 +1380,15 @@ Sem migração: os PDF e os relatórios são calculados a partir do que está gr
   especificação oficial verificada, pelo adaptador fiscal.
 - Logótipos noutros formatos (WebP, PNG de 16 bits ou entrelaçado) não entram no PDF.
 - 10.14: QA do Prompt 10.
+
+## 10.14 QA
+
+Relatório completo em `docs/reports/prompt-10-qa.md`. Resumo:
+
+- novo `sales_lifecycle.spec.ts`: o ciclo Order-to-Cash com as corridas pedidas (entrega, facturação do entregue,
+  sequência, emissão repetida, impostos, snapshot, notas parciais, cobrança parcial, eventos únicos, outra empresa) e
+  pedidos duplicados em paralelo que nunca podem dar 500;
+- defeito corrigido: a primeira gravação simultânea da configuração fiscal de uma entidade dava 500; a resposta
+  também expunha a linha da base (D-072);
+- em aberto: uma falha intermitente do E2E p1009, não reproduzida.
+

@@ -1604,3 +1604,20 @@ e verificar (o portal não é acessível a partir deste ambiente), e as séries 
   chegar, só de receber os elementos do adaptador.
 - Os relatórios não guardam nada; para volumes grandes filtra-se o período ou a entidade.
 
+## D-072 Configuração criada na primeira gravação: a linha existe antes de ser bloqueada (aceite)
+
+**Contexto.** O QA do Prompt 10 (10.14) encontrou um caso que D-058 não cobria. A configuração da integração fiscal
+de cada entidade (`fiscal_integration_settings`) só é criada na primeira gravação. O serviço serializava as alterações
+com `select … for update`. Na primeira vez a linha ainda não existia, por isso nada ficava bloqueado: duas primeiras
+gravações em simultâneo (ou gravação e contingência) inseriam as duas, e a segunda dava **500** no índice único.
+
+**Decisão.** Uma configuração por chave (entidade, tenant…) que nasce na primeira gravação é primeiro criada com
+`insert … on conflict do nothing` e só depois bloqueada com `for update`. Quem a criou não tem versão anterior a
+conferir. Os outros pedidos esperam pelo bloqueio e são decididos pela versão (409 se a versão já não for a esperada).
+A resposta é a vista da configuração, nunca a linha da base.
+
+**Consequências.**
+- As primeiras gravações simultâneas resolvem-se por ordem, como as seguintes: 200 + 409, nunca 500.
+- A versão inicial continua a ser 1.
+- O teste `sales_lifecycle` exercita o caso com pedidos em paralelo, ao lado das unicidades de D-058.
+

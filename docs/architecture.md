@@ -499,7 +499,7 @@ por período no âmbito do membro; publicação no âmbito da empresa como fotog
 
 ## Vendas e facturação (módulo `sales`, Prompt 10)
 
-Prompt 10 em curso (ver `docs/reports/prompt-10.md`, D-059 a D-071). Clientes (10.1): o cliente é o papel de venda de um
+Prompt 10 concluído em modo demonstrativo (ver `docs/reports/prompt-10.md` e o QA em `docs/reports/prompt-10-qa.md`, D-059 a D-072). Clientes (10.1): o cliente é o papel de venda de um
 terceiro do módulo `partners` (um por terceiro, partilhado com o fornecedor), com moeda, prazo, segmento, limite de
 crédito (permissão própria, com motivo) e estado (activo, bloqueado ou inactivo com motivo); moradas de facturação e
 entrega (uma por omissão de cada tipo, índice único parcial); contactos no terceiro; versões só de acréscimo da
@@ -569,5 +569,6 @@ os elementos fiscais oficiais (assinatura/código AGT, QR, menções de certific
 Relatórios calculados na hora (`sales.reports.read` por entidade legal): vendas, dívidas, impostos por código à moeda
 funcional (facturas e notas de débito menos notas de crédito), notas, recebimentos e reembolsos, comunicação fiscal;
 exportação CSV (`;`, vírgula decimal, fórmulas neutralizadas) e Excel (XLSX escrito sem dependências) auditada sem o
-conteúdo; `sendFile` é a resposta comum dos ficheiros privados.
+conteúdo; `sendFile` é a resposta comum dos ficheiros privados. Configurações que nascem na primeira gravação são criadas com
+`on conflict do nothing` antes de serem bloqueadas (D-072).
 
