@@ -1,6 +1,6 @@
 # Relatório — Prompt 11 (finanças, tesouraria, bancos, crédito e orçamentos)
 
-Estado: **Prompt 11 em curso** — 11.1 feito, no branch `claude/pensive-clarke-5gm075`. Decisão D-073.
+Estado: **Prompt 11 em curso** — 11.1 e 11.2 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 e D-074.
 
 O Prompt 11 não traz sub-blocos: pede o inventário AS-IS, o TO-BE com as dependências, uma proposta de sub-blocos e o
 primeiro bloco viável de ponta a ponta. Esta é essa proposta.
@@ -132,3 +132,80 @@ No domínio "Gestão Financeira", secção "Tesouraria":
 - Pagamentos e recebimentos continuam nos módulos de origem até à 11.3 (que os passa para as Finanças pelos
   contratos, sem duplicar).
 - Sessão de caixa sem limite de diferença nem aprovação da diferença por outra pessoa (fica com motivo e auditoria).
+
+## 11.2 Carteira de títulos
+
+Decisão D-074.
+
+### Diagnóstico
+
+As origens já publicavam contratos para as Finanças, mas estreitos: `procurementPayables` só devolve o que está por
+pagar, `customerReceivables` é por cliente, e `payrollObligations` serve como está. Para um registo com um título por
+origem foram precisos dois contratos novos, `salesTitleSources` e `procurementTitleSources`. Devolvem os documentos que
+criam obrigação, com os factos fixos e os valores que mudam.
+
+### Modelo e migração (`0067_create_finance_titles`)
+
+- `finance_titles`:
+  - colunas: entidade, tipo (`RECEIVABLE`/`PAYABLE`), origem e id, referência, contraparte (terceiro), etiqueta,
+    emissão, vencimento, moeda, câmbio da origem, valor, ajustes, liquidado, estado, plano em vigor e data da
+    sincronização;
+  - único por origem;
+  - os factos são fixos (gatilho) e nada se apaga.
+- `finance_title_installments`: planos numerados, só de acréscimo; o motivo é obrigatório a partir do plano 2.
+
+### Regras e API (`/api/v1/finance/titles`)
+
+- Sincronização das origens: antes de cada consulta, a pedido (`POST titles/sync`) e pelo comando
+  `finance:sync-titles`. É idempotente e não duplica títulos sob concorrência.
+- `GET titles`: filtros por tipo, estado (em aberto, vencido, liquidado), origem, contraparte, entidade e texto.
+- `GET titles/:id`: calendário do plano em vigor, com o abatido e o atraso por prestação, e o histórico dos planos.
+- `POST titles/:id/installments`: novo plano com motivo e soma igual ao total; recusado num título liquidado
+  (`TITLE_SETTLED`); versão verificada.
+- `GET titles/aging`: antiguidade por entidade, tipo e moeda, com o valor funcional, e posição por contraparte.
+- Contrato `openTitles(scope, entidade, tipo)`.
+
+Permissões: `finance.titles.read`, `finance.titles.manage`.
+
+### Interface
+
+Secção "Contas a receber e a pagar" no domínio Gestão Financeira:
+
+- **Carteira de títulos**: lista com filtros, em aberto e atraso; ficha com a situação, a ligação ao documento de
+  origem, as prestações e os planos anteriores, e o botão "Replanear prestações" (divisão em prestações iguais mensais,
+  soma visível, motivo).
+- **Antiguidade**: por entidade, tipo e moeda, e posição por contraparte.
+
+### Testes e evidências
+
+- Unitários `finance_titles_domain.spec.ts` (4):
+  - o liquidado abate as prestações mais antigas;
+  - total alterado depois do plano (débito e crédito);
+  - liquidado acima do total;
+  - escalões de antiguidade;
+  - validação do plano.
+- Funcionais `finance_titles.spec.ts` (2):
+  - **criação e consulta:**
+    - um título por origem (venda, compra, dois salariais), com consultas em simultâneo sem duplicados;
+    - factos e vencido a 45 dias;
+    - filtros e antiguidade (31–60 dias);
+    - posição de um terceiro que é cliente e fornecedor (1 100 − 5 000 = −3 900);
+    - sincronização a mais sem efeito;
+    - âmbito por entidade, sem permissão 403, outra empresa 404;
+  - **liquidado e planos:**
+    - validações do plano;
+    - dois replaneamentos em simultâneo: 200 + 409;
+    - histórico dos planos;
+    - recebimento parcial copiado e abatido na 1.ª prestação; liquidação total;
+    - replanear um título liquidado é recusado;
+    - a base recusa alterar factos e planos;
+    - auditoria.
+- `isolation_matrix`: 5 pedidos de outra empresa (título, replaneamento, carteira, antiguidade e sincronização de
+  uma entidade alheia) dão 404. `routes_protection` com as 5 rotas.
+- Frontend: `titles-model.spec.ts`; teste da navegação actualizado.
+- Browser `p1102` (6 passos).
+
+### Pendências
+
+- O liquidado continua a vir das origens até à 11.3 (pagamentos e recebimentos nas Finanças).
+- Prazos, juros e descontos por política versionada: 11.8.

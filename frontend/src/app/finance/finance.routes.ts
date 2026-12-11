@@ -11,6 +11,8 @@ const READ = [
   'finance.treasury.confirm',
 ];
 
+const TITLES = ['finance.titles.read', 'finance.titles.manage'];
+
 export const FINANCE_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'contas' },
   {
@@ -70,6 +72,30 @@ export const FINANCE_ROUTES: Routes = [
     canDeactivate: [unsavedChangesGuard],
     data: { permission: 'finance.treasury.manage', anyScope: true },
     loadComponent: () => import('./transfer-form').then((m) => m.FinanceTransferForm),
+  },
+  {
+    path: 'titulos',
+    title: 'Carteira de títulos',
+    canActivate: [accessGuard],
+    data: { anyOf: TITLES, anyScope: true },
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./titles').then((m) => m.FinanceTitles),
+      },
+      {
+        path: ':id',
+        title: 'Título',
+        loadComponent: () => import('./title-detail').then((m) => m.FinanceTitleDetail),
+      },
+    ],
+  },
+  {
+    path: 'antiguidade',
+    title: 'Antiguidade da carteira',
+    canActivate: [accessGuard],
+    data: { anyOf: TITLES, anyScope: true },
+    loadComponent: () => import('./aging').then((m) => m.FinanceAging),
   },
   {
     path: 'categorias',

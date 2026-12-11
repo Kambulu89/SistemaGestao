@@ -261,6 +261,8 @@ export class AuditHistory {
       'treasury.movement_cancelled': 'Movimento cancelado',
       'treasury.movement_reversed': 'Movimento estornado',
       'treasury.event_retried': 'Evento contabilístico repetido',
+      'finance_title.replanned': 'Prestações replaneadas',
+      'finance_title.synced': 'Carteira sincronizada',
       'sales_note.created': 'Nota preparada',
       'sales_note.updated': 'Nota alterada',
       'sales_note.issued': 'Nota emitida',

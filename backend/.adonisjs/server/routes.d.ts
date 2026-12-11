@@ -777,6 +777,11 @@ export type ScannedRoutes = {
     'treasury.reverse': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'treasury.events': { paramsTuple?: []; params?: {} }
     'treasury.retry_event': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'titles.index': { paramsTuple?: []; params?: {} }
+    'titles.aging': { paramsTuple?: []; params?: {} }
+    'titles.sync': { paramsTuple?: []; params?: {} }
+    'titles.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'titles.replan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.store': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1093,6 +1098,9 @@ export type ScannedRoutes = {
     'treasury.transactions': { paramsTuple?: []; params?: {} }
     'treasury.show_transaction': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'treasury.events': { paramsTuple?: []; params?: {} }
+    'titles.index': { paramsTuple?: []; params?: {} }
+    'titles.aging': { paramsTuple?: []; params?: {} }
+    'titles.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'platform.features': { paramsTuple?: []; params?: {} }
@@ -1397,6 +1405,9 @@ export type ScannedRoutes = {
     'treasury.transactions': { paramsTuple?: []; params?: {} }
     'treasury.show_transaction': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'treasury.events': { paramsTuple?: []; params?: {} }
+    'titles.index': { paramsTuple?: []; params?: {} }
+    'titles.aging': { paramsTuple?: []; params?: {} }
+    'titles.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'platform.features': { paramsTuple?: []; params?: {} }
@@ -1771,6 +1782,8 @@ export type ScannedRoutes = {
     'treasury.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'treasury.reverse': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'treasury.retry_event': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'titles.sync': { paramsTuple?: []; params?: {} }
+    'titles.replan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'attachments.store': { paramsTuple?: []; params?: {} }
     'platform.create_plan': { paramsTuple?: []; params?: {} }
     'platform.publish_plan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

@@ -1090,8 +1090,18 @@ async function populate(client: any) {
       [tenant.id, le.id, treasuryTx.id]
     )
   ).rows[0] as { id: string }
+  // Título da carteira da empresa A (11.2), inserido directamente.
+  const financeTitle = (
+    await owner.rawQuery(
+      `insert into finance_titles (tenant_id, legal_entity_id, kind, origin_type, origin_id, origin_ref, party_label,
+         issue_date, due_date, currency, amount) values (?, ?, 'RECEIVABLE', 'SALES_INVOICE', ?, 'FT A/1', 'Cliente A',
+         '2026-06-01', '2026-07-01', 'AOA', 100) returning id`,
+      [tenant.id, le.id, salesInvoice.id]
+    )
+  ).rows[0] as { id: string }
   const audit = (await as(client, s).get('/api/v1/audit-events?limit=1')).body().data[0]
   return {
+    financeTitle,
     treasuryCategory,
     financialAccount,
     cashSession,
@@ -2155,6 +2165,24 @@ test.group('isolamento | matriz entre empresas', (group) => {
           name: 'Caixa Z',
           currency: 'AOA',
         }),
+      ],
+      ['GET título alheio', B.get(`/api/v1/finance/titles/${a.financeTitle.id}`)],
+      [
+        'replanear título alheio',
+        B.post(`/api/v1/finance/titles/${a.financeTitle.id}/installments`, {
+          ...v,
+          reason: 'xxxxxx',
+          installments: [{ dueDate: '2026-08-01', amount: '100' }],
+        }),
+      ],
+      ['carteira de entidade alheia', B.get(`/api/v1/finance/titles?legalEntityId=${a.le.id}`)],
+      [
+        'antiguidade de entidade alheia',
+        B.get(`/api/v1/finance/titles/aging?legalEntityId=${a.le.id}`),
+      ],
+      [
+        'sincronizar entidade alheia',
+        B.post('/api/v1/finance/titles/sync', { legalEntityId: a.le.id }),
       ],
       [
         'repetir evento de tesouraria alheio',

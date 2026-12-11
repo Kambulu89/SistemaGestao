@@ -978,6 +978,16 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
   'POST /api/v1/finance/events/:id/retry':
     'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/titles':
+    'âmbito RBAC de finance.titles.read/manage por entidade legal, verificado no serviço (sincroniza as origens que o membro vê antes de listar)',
+  'GET /api/v1/finance/titles/aging':
+    'âmbito RBAC de finance.titles.read/manage por entidade legal, verificado no serviço (sincroniza as origens que o membro vê antes de calcular)',
+  'POST /api/v1/finance/titles/sync':
+    'âmbito RBAC de finance.titles.read/manage por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/titles/:id':
+    'âmbito RBAC de finance.titles.read/manage por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/titles/:id/installments':
+    'âmbito RBAC de finance.titles.read/manage por entidade legal, verificado no serviço (replanear exige motivo; o plano anterior fica)',
   'GET /api/v1/sales/reports/options':
     'âmbito RBAC de sales.reports.read por entidade legal, verificado no serviço',
   'GET /api/v1/sales/reports/:kind':

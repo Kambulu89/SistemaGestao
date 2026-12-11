@@ -572,7 +572,7 @@ exportação CSV (`;`, vírgula decimal, fórmulas neutralizadas) e Excel (XLSX 
 conteúdo; `sendFile` é a resposta comum dos ficheiros privados. Configurações que nascem na primeira gravação são criadas com
 `on conflict do nothing` antes de serem bloqueadas (D-072).
 
-Prompt 11 em curso (ver `docs/reports/prompt-11.md`, D-073). Módulo `finance`, funcionalidade `finance`. Tesouraria
+Prompt 11 em curso (ver `docs/reports/prompt-11.md`, D-073 e D-074). Módulo `finance`, funcionalidade `finance`. Tesouraria
 (11.1): `financial_accounts` sobre `bank_accounts` aprovadas (uma vez) ou caixas; `cash_sessions` (uma aberta por
 caixa, contagem com motivo na diferença); `treasury_categories`; `treasury_transactions` pendentes → confirmados por
 outra pessoa (excepção: operador na sua sessão de caixa e diferenças de contagem), confirmado fixo e corrigido por
@@ -580,5 +580,10 @@ estorno (um por movimento), chave de pedido idempotente; saldo derivado por gati
 `finance_accounting_events` (origem `FINANCE`, um por facto, falhados repetíveis, chaves completas a 0 quando não se
 aplicam); identificadores bancários mascarados; permissões `finance.accounts.read|manage`, `finance.cash.operate`,
 `finance.treasury.manage|confirm`; contrato `financialBalances`. Os pagamentos das Vendas, Compras e RH passam para as
-Finanças na 11.3.
+Finanças na 11.3. Carteira de títulos (11.2): `finance_titles` um por origem validada (factura de venda emitida,
+obrigação de compra, obrigação salarial; índice único por origem), copiado pelos contratos `salesTitleSources`,
+`procurementTitleSources` e `payrollObligations` (as origens não dependem das Finanças); factos fixos, ajustes e
+liquidado copiados em cada sincronização (antes de cada consulta, a pedido e pelo comando `finance:sync-titles`);
+`finance_title_installments` em planos só de acréscimo (novo plano com motivo e soma igual ao total); antiguidade pelas
+prestações e posição por contraparte; permissões `finance.titles.read|manage`; contrato `openTitles`.
 

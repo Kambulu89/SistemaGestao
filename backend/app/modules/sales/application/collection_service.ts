@@ -662,3 +662,38 @@ export class CollectionService {
     })
   }
 }
+
+/**
+ * CONTRATO para a carteira de títulos das Finanças (11.2): as facturas e facturas-recibo emitidas de uma entidade,
+ * cada uma um título a receber. Factos fixos da emissão (número, cliente, datas, moeda, câmbio, total) e os valores
+ * que mudam (notas de débito/crédito e recebido), que as Finanças copiam ao sincronizar.
+ */
+export async function salesTitleSources(scope: TenantScope, legalEntityId: string) {
+  const rows = (
+    await scope.trx.rawQuery(
+      `select i.id, i.number, i.document_kind, i.invoice_date::text as d, coalesce(i.due_date, i.invoice_date)::text as due,
+              i.currency, i.exchange_rate, i.payable_total, i.debited_total, i.credited_total, i.paid_total,
+              c.partner_id, bp.code as p_code, bp.name as p_name
+         from sales_invoices i
+         join customers c on c.tenant_id = i.tenant_id and c.id = i.customer_id
+         join business_partners bp on bp.tenant_id = c.tenant_id and bp.id = c.partner_id
+        where i.tenant_id = ? and i.legal_entity_id = ? and i.status in ('ISSUED','CORRECTED')
+        order by i.invoice_date, i.number`,
+      [scope.context.tenantId, legalEntityId]
+    )
+  ).rows as any[]
+  return rows.map((i) => ({
+    originType: 'SALES_INVOICE' as const,
+    originId: i.id as string,
+    ref: i.number as string,
+    partnerId: i.partner_id as string,
+    partyLabel: `${i.p_code} — ${i.p_name}`,
+    issueDate: i.d as string,
+    dueDate: i.due as string,
+    currency: String(i.currency).trim(),
+    exchangeRate: i.exchange_rate === null ? null : String(i.exchange_rate),
+    amount: money(i.payable_total),
+    adjustments: scaledText(cents(i.debited_total) - cents(i.credited_total), 2),
+    settled: money(i.paid_total),
+  }))
+}

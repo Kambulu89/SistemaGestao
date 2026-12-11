@@ -2178,6 +2178,90 @@ export class FinanceAccountingEventSchema extends BaseModel {
   declare version: number
 }
 
+export class FinanceTitleInstallmentSchema extends BaseModel {
+  static $columns = ['amount', 'createdAt', 'createdBy', 'dueDate', 'id', 'planNo', 'reason', 'seq', 'tenantId', 'titleId', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = FinanceTitleInstallmentSchema.$columns
+  @column()
+  declare amount: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column.date()
+  declare dueDate: DateTime
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare planNo: number
+  @column()
+  declare reason: string | null
+  @column()
+  declare seq: number
+  @column()
+  declare tenantId: string
+  @column()
+  declare titleId: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
+export class FinanceTitleSchema extends BaseModel {
+  static $columns = ['adjustments', 'amount', 'createdAt', 'createdBy', 'currency', 'dueDate', 'exchangeRate', 'id', 'issueDate', 'kind', 'legalEntityId', 'originId', 'originRef', 'originType', 'partnerId', 'partyLabel', 'planNo', 'settled', 'status', 'syncedAt', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = FinanceTitleSchema.$columns
+  @column()
+  declare adjustments: string
+  @column()
+  declare amount: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column()
+  declare currency: string
+  @column.date()
+  declare dueDate: DateTime
+  @column()
+  declare exchangeRate: string | null
+  @column({ isPrimary: true })
+  declare id: string
+  @column.date()
+  declare issueDate: DateTime
+  @column()
+  declare kind: string
+  @column()
+  declare legalEntityId: string
+  @column()
+  declare originId: string
+  @column()
+  declare originRef: string
+  @column()
+  declare originType: string
+  @column()
+  declare partnerId: string | null
+  @column()
+  declare partyLabel: string
+  @column()
+  declare planNo: number
+  @column()
+  declare settled: string
+  @column()
+  declare status: string
+  @column.dateTime()
+  declare syncedAt: DateTime
+  @column()
+  declare tenantId: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
 export class FinancialAccountSchema extends BaseModel {
   static $columns = ['allowNegative', 'balance', 'bankAccountId', 'branchId', 'code', 'createdAt', 'createdBy', 'currency', 'id', 'kind', 'legalEntityId', 'name', 'status', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
   $columns = FinancialAccountSchema.$columns

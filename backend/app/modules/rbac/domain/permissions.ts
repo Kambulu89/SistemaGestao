@@ -894,6 +894,18 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
     description:
       'Confirmar movimentos e transferências registados por outra pessoa e estornar movimentos confirmados (contra-movimento).',
   },
+  {
+    code: 'finance.titles.read',
+    module: 'finance',
+    description:
+      'Consultar a carteira de títulos a receber e a pagar (vendas, compras, salários), prestações e antiguidade (por entidade legal).',
+  },
+  {
+    code: 'finance.titles.manage',
+    module: 'finance',
+    description:
+      'Sincronizar a carteira com as origens e replanear as prestações de um título (com motivo; o plano anterior fica no histórico).',
+  },
 ]
 
 export const PERMISSION_CODES: ReadonlySet<string> = new Set(PERMISSIONS.map((p) => p.code))

@@ -1248,3 +1248,37 @@ export async function procurementPayables(scope: TenantScope, legalEntityId: str
     status: p.status as string,
   }))
 }
+
+/**
+ * CONTRATO para a carteira de títulos das Finanças (11.2): as obrigações a pagar de uma entidade (uma por factura
+ * validada), com os factos fixos (factura, fornecedor, datas, moeda, câmbio, valor) e os que mudam (notas de crédito e
+ * pagos), que as Finanças copiam ao sincronizar.
+ */
+export async function procurementTitleSources(scope: TenantScope, legalEntityId: string) {
+  const rows = (
+    await scope.trx.rawQuery(
+      `select p.id, p.currency, p.amount, p.exchange_rate, p.due_date::text as due, p.credited_amount, p.paid_amount,
+              i.invoice_number, i.number, i.invoice_date::text as d, s.partner_id, bp.code as p_code, bp.name as p_name
+         from procurement_payables p
+         join purchase_invoices i on i.tenant_id = p.tenant_id and i.id = p.invoice_id
+         join suppliers s on s.tenant_id = p.tenant_id and s.id = p.supplier_id
+         join business_partners bp on bp.tenant_id = s.tenant_id and bp.id = s.partner_id
+        where p.tenant_id = ? and p.legal_entity_id = ? order by i.invoice_date, p.created_at`,
+      [scope.context.tenantId, legalEntityId]
+    )
+  ).rows as any[]
+  return rows.map((p) => ({
+    originType: 'PROCUREMENT_INVOICE' as const,
+    originId: p.id as string,
+    ref: p.number ? `${p.invoice_number} (${p.number})` : (p.invoice_number as string),
+    partnerId: p.partner_id as string,
+    partyLabel: `${p.p_code} — ${p.p_name}`,
+    issueDate: p.d as string,
+    dueDate: p.due as string,
+    currency: String(p.currency).trim(),
+    exchangeRate: p.exchange_rate === null ? null : String(p.exchange_rate),
+    amount: money(c2(p.amount)),
+    adjustments: money(-c2(p.credited_amount)),
+    settled: money(c2(p.paid_amount)),
+  }))
+}

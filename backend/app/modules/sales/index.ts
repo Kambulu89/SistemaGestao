@@ -55,6 +55,7 @@ export {
   CollectionService,
   creditExposure,
   customerReceivables,
+  salesTitleSources,
 } from '#modules/sales/application/collection_service'
 export {
   generateContract,

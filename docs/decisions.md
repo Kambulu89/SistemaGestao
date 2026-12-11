@@ -1659,3 +1659,48 @@ contas bancárias já existem nas configurações, com aprovação (Prompt 05).
 - Os blocos seguintes (pagamentos, extractos, conciliação, previsão) assentam em movimentos confirmados e em
   `financialBalances`.
 
+## D-074 Carteira de títulos: um por origem validada, copiado pelos contratos das origens; prestações por planos só de acréscimo (aceite)
+
+**Contexto.** O Prompt 11 pede contas a pagar e a receber nas Finanças: "obrigação nasce de origem validada", "Sales
+emite Receivable uma vez; Procurement emite Payable uma vez; Payroll cria obrigação", prestações e vencimentos,
+antiguidade. As origens já publicam contratos de leitura para este módulo (D-032, D-056, D-070), e os pagamentos ainda
+são registados nas origens até à 11.3.
+
+**Decisão.**
+- **Um título por documento de origem**, com índice único `(tenant, origem, id)`:
+  - factura e factura-recibo de venda emitidas → a receber;
+  - obrigação de compra (uma por factura validada) → a pagar;
+  - obrigação salarial do fecho do lote → a pagar.
+
+  As Finanças leem as origens por contratos (`salesTitleSources`, `procurementTitleSources`, `payrollObligations`). As
+  origens não conhecem as Finanças, por isso não há dependências circulares. Não se cria documento fiscal nem
+  lançamento: a contabilidade continua a ser feita pelas origens.
+- **Factos fixos, saldos copiados.** Entidade, tipo, contraparte, referência, datas, moeda, câmbio da origem e valor
+  original são fixos (gatilho). Os ajustes (notas de crédito/débito) e o liquidado são **copiados da origem** em cada
+  sincronização, porque enquanto os pagamentos viverem nas origens são elas a fonte de verdade desses valores. A
+  11.3 inverte isto.
+- **Sincronização idempotente** (`insert … on conflict do update` só quando algo muda):
+  - antes de cada consulta da carteira e da antiguidade, nas entidades que o membro vê;
+  - a pedido de quem gere a carteira;
+  - pelo comando `finance:sync-titles`, para o agendador.
+
+  Consultas em simultâneo nunca duplicam títulos. A sincronização não muda a versão do título, para não colidir com
+  um replaneamento.
+- **Prestações** em planos numerados, só de acréscimo:
+  - o plano 1 nasce com uma prestação, no vencimento da origem;
+  - um novo plano exige motivo e soma igual ao total, com datas crescentes e não anteriores à emissão;
+  - o plano anterior fica no histórico.
+
+  O liquidado abate as prestações mais antigas primeiro. Se o total mudar depois do plano (nota), a diferença ajusta
+  a última prestação (ou retira-se das últimas).
+- **Antiguidade** pelas prestações em aberto (não vencido, 1–30, 31–60, 61–90, mais de 90 dias), por entidade, tipo e
+  moeda, com o valor funcional pelo câmbio da origem (os títulos sem câmbio são contados à parte). Inclui a
+  **posição por contraparte**: o mesmo terceiro pode ser cliente e fornecedor, e aparece a receber, a pagar e o
+  líquido.
+- **Permissões** `finance.titles.read|manage` por entidade legal. Contrato `openTitles` para a 11.3 e a previsão.
+
+**Consequências.**
+- A carteira mostra tudo o que há a receber e a pagar da empresa num sítio, sem duplicar documentos nem lançamentos.
+- Até à 11.3 o liquidado pode estar desactualizado entre uma sincronização e a seguinte; como cada consulta
+  sincroniza antes de ler, isso não acontece em quem consulta.
+

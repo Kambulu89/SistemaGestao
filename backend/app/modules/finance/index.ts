@@ -6,3 +6,8 @@ export {
   TreasuryCategoryService,
   TreasuryTransactionService,
 } from '#modules/finance/application/treasury_service'
+export {
+  FinanceTitleService,
+  openTitles,
+  syncTitles,
+} from '#modules/finance/application/titles_service'
