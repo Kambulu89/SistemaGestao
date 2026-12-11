@@ -1,6 +1,6 @@
 # Relatório — Prompt 11 (finanças, tesouraria, bancos, crédito e orçamentos)
 
-Estado: **Prompt 11 em curso** — 11.1 a 11.3 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 a D-075.
+Estado: **Prompt 11 em curso** — 11.1 a 11.4 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 a D-076.
 
 O Prompt 11 não traz sub-blocos: pede o inventário AS-IS, o TO-BE com as dependências, uma proposta de sub-blocos e o
 primeiro bloco viável de ponta a ponta. Esta é essa proposta.
@@ -315,7 +315,7 @@ Permissões: `finance.payments.read`, `finance.payments.manage`, `finance.paymen
 
 ### Pendências
 
-- Lotes de pagamento (11.4), extractos e conciliação (11.5–11.6).
+- ~~Lotes de pagamento (11.4)~~ (feito); extractos e conciliação (11.5–11.6).
 - Estornos de pagamentos executados e reembolsos pelas Finanças (11.7).
 - Pagamento em moeda diferente da do título (conversão na liquidação).
 - **E2E intermitente p1009 (integração fiscal, Prompt 10.9):** voltou a falhar uma vez na regressão deste bloco, com
@@ -324,3 +324,107 @@ Permissões: `finance.payments.read`, `finance.payments.manage`, `finance.paymen
   estava vencida. Nada se perde (o clique seguinte envia-a), mas um clique não devia parar antes do fim. A causa não
   está confirmada; fica proposta uma investigação à parte (fila fiscal, `processFiscalQueue`/`claim`). Este bloco não
   alterou esse código.
+
+## 11.4 Instruções e lotes de pagamento
+
+Decisão D-076.
+
+### Diagnóstico
+
+O pagamento individual (11.3) liquida uma contraparte de cada vez, registado por uma pessoa e executado por outra.
+Faltava juntar muitos títulos a pagar numa ordem só, aprová-la antes de pagar e executá-la sem que um título entre em
+dois lotes nem seja pago duas vezes. Para não duplicar regras, a execução do lote reutiliza o pagamento do 11.3:
+`payments_service.ts` passou a expor `createPaymentIn` (registo) e `executePaymentIn` (execução), que os pedidos
+individuais continuam a usar.
+
+### Modelo e migração (`0069_create_finance_payment_batches`)
+
+- `finance_payment_batches`:
+  - colunas: entidade, conta, moeda, data, meio, referência (obrigatória), descrição, estado, número de linhas, total,
+    quem submeteu, aprovou e executou e quando, linhas pagas e falhadas, motivo da decisão, chave do pedido (única);
+  - a base recusa que quem preparou ou submeteu aprove ou execute;
+  - gatilho: só as transições válidas, estados finais fixos, total e linhas fixos fora do rascunho, nada se apaga.
+- `finance_payment_instructions`:
+  - colunas: lote, título, contraparte, montante, activa, estado (por executar, paga, falhou), pagamento gerado e
+    motivo da falha;
+  - únicas por lote e título; **índice único parcial** `(tenant_id, title_id) where active`: um título num só lote
+    activo;
+  - gatilho: apagar ou mudar o montante só com o lote em rascunho; linhas pagas ou falhadas fixas.
+
+### Regras e API (`/api/v1/finance/batches`)
+
+- `POST batches`: rascunho, idempotente pela chave (`IDEMPOTENCY_MISMATCH` com outra conta ou referência);
+  numerário só numa caixa (`ACCOUNT_KIND`).
+- `POST batches/:id/instructions`: junta ou altera títulos no rascunho.
+  - Só títulos a pagar da entidade, na moeda da conta, até ao em aberto.
+  - As facturas de fornecedor não se pagam em numerário.
+  - Um título noutro lote activo: 409 `TITLE_IN_BATCH`.
+- `POST batches/:id/instructions/:titleId/remove`: retira, no rascunho.
+- `POST batches/:id/submit`: lote não vazio (`EMPTY_BATCH`); volta a ver o em aberto.
+- `POST batches/:id/approve`: outra pessoa (`SELF_APPROVAL`); volta a ver o em aberto; aprovar não paga.
+- `POST batches/:id/reject` e `POST batches/:id/cancel`: com motivo; libertam os títulos.
+- `POST batches/:id/execute`: outra pessoa (`SELF_EXECUTION`); o saldo cobre o lote todo (`INSUFFICIENT_FUNDS`).
+  - Um pagamento das Finanças por contraparte (registado em nome de quem preparou, executado por quem executa),
+    cada um num savepoint.
+  - O que a origem recusar fica **falhado com o motivo**; o resto é pago.
+- `GET batches` (estado, entidade, pesquisa por referência), `GET batches/:id`, `GET batches/options` (entidades e
+  contas onde prepara), `GET batches/:id/candidates` (títulos a pagar em aberto; os que estão noutro lote activo vêm
+  marcados com a referência desse lote).
+
+Permissões: `finance.batches.read`, `finance.batches.manage`, `finance.batches.approve`, `finance.batches.execute`.
+
+### Interface
+
+- **Lotes de pagamento** (Contas a receber e a pagar): lista com estado e pesquisa.
+- **Novo lote**: entidade, conta com saldo, meio, data, referência e descrição; fica em rascunho.
+- **Ficha do lote**:
+  - estado, total, quem preparou, submeteu, aprovou e executou;
+  - instruções com o estado de cada linha, o motivo da falha e a ligação ao pagamento gerado;
+  - os pagamentos que a execução vai criar (um por contraparte);
+  - no rascunho: juntar títulos (por contraparte, com "Tudo"; os de outro lote aparecem bloqueados com a referência)
+    e retirar linhas;
+  - submeter, aprovar e executar com confirmação (`ConfirmService`); rejeitar e cancelar com motivo.
+
+### Testes e evidências
+
+- Funcionais `finance_batches.spec.ts` (2):
+  - **ciclo completo**:
+    - validações, permissão e idempotência da criação;
+    - títulos candidatos (sem os a receber) e marcados quando noutro lote;
+    - instruções: acima do em aberto, título a receber e título de outra entidade recusados;
+    - **lote duplicado**: o mesmo título noutro lote activo dá `TITLE_IN_BATCH`; dois lotes a pedi-lo ao mesmo tempo:
+      200 + 409;
+    - pesquisa por referência e estado;
+    - submetido fixo;
+    - **segregação**: quem preparou não aprova (`SELF_APPROVAL`) nem executa (`SELF_EXECUTION`), mesmo com as
+      permissões; sem permissão, 403;
+    - **concorrência**: duas aprovações e duas execuções em simultâneo: 200 + 409 cada;
+    - **aprovado ≠ executado**: depois de aprovar, saldo e títulos iguais;
+    - execução: dois pagamentos (fornecedor e IRT) registados por quem preparou e executados por quem executou;
+      saldo 10 000 → 2 000; em aberto e `paid_amount` nas Compras certos;
+    - executado fixo na base (total, estado e linhas); o título fica livre para outro lote;
+  - **saldo, falhas e âmbito**:
+    - 300 000 de salários numa conta com 10 000: `INSUFFICIENT_FUNDS`, nada pago; cancelamento com motivo;
+    - **execução parcial**: o fornecedor foi pago em parte por outro lado entre a aprovação e a execução; a sua linha
+      fica falhada com o motivo e sem pagamento, a do IRT é paga;
+    - rejeição com motivo liberta o título para outro lote; um rejeitado não se aprova;
+    - âmbito por entidade (404), sem permissão (403), outra empresa (404 e lista vazia).
+- `isolation_matrix`: 10 pedidos novos dão 404 (lote, candidatos, instruções, retirar, submeter, aprovar, rejeitar,
+  executar, cancelar, lote em conta alheia) e a lista vem vazia. `routes_protection` com as 12 rotas.
+- Testes do 11.3 sem alterações e a passar depois da separação de `createPaymentIn`/`executePaymentIn`.
+- Frontend: `batches-model.spec.ts` (pagamentos por contraparte sem vírgula flutuante; tons).
+- Browser `p1104` (6 passos), três vezes seguidas:
+  - preparar duas facturas de fornecedores pela API;
+  - criar o lote no ecrã, juntar uma factura toda e outra em parte, ver os dois pagamentos e submeter;
+  - noutro lote o título aparece bloqueado e a API recusa juntá-lo; esse lote é cancelado com motivo;
+  - outra pessoa aprova (saldo igual) e executa: duas linhas pagas, saldo 20 000 → 16 720, em aberto 1 280 na
+    segunda factura, pagamento executado e liquidado na origem;
+  - telemóvel sem deslocamento horizontal.
+
+### Pendências
+
+- Ficheiro bancário do lote (formato do banco ou ISO 20022) e envio: ficam para o conector bancário (11.12), com os
+  formatos oficiais verificados.
+- Recebimentos em lote (cobranças) não entram neste bloco.
+- Repetir só as linhas falhadas exige juntá-las a um lote novo (não há "repetir" no mesmo lote).
+- Pagamento em moeda diferente da do título continua por fazer (11.3).

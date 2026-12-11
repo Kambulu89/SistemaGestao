@@ -226,6 +226,232 @@ async function detail(scope: TenantScope, id: string, s: Scopes) {
 
 // ---------------------------------------------------------------- serviço
 
+/**
+ * Cria um pagamento pendente (títulos verificados contra a carteira sincronizada). Chamado pelo registo individual e
+ * pelos lotes (11.4), depois das permissões verificadas por quem chama.
+ */
+export async function createPaymentIn(
+  scope: TenantScope,
+  v: ReturnType<typeof normalizePayment>,
+  a: any,
+  content: string,
+  createdBy: string
+) {
+  const currency = String(a.currency).trim()
+  await syncTitles(scope, [a.legal_entity_id])
+  const titles = await checkTitles(scope, v, a, currency)
+  const t = scope.context.tenantId
+  const first = titles[0]
+  const id = (
+    (
+      await scope.trx.rawQuery(
+        `insert into finance_payments (tenant_id, legal_entity_id, direction, financial_account_id, partner_id, party_label,
+            currency, amount, advance, value_date, method, reference, notes, request_key, request_hash, created_by, updated_by)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
+        [
+          t,
+          a.legal_entity_id,
+          v.direction,
+          a.id,
+          first.partner_id,
+          first.party_label,
+          currency,
+          money(v.amount),
+          money(v.advance),
+          v.valueDate,
+          v.method,
+          v.reference,
+          v.notes,
+          v.key,
+          content,
+          createdBy,
+          createdBy,
+        ] as never[]
+      )
+    ).rows[0] as any
+  ).id as string
+  for (const x of v.allocations)
+    await scope.trx.rawQuery(
+      `insert into finance_payment_allocations (tenant_id, payment_id, title_id, amount, created_by, updated_by)
+       values (?, ?, ?, ?, ?, ?)`,
+      [t, id, x.titleId, money(x.amount), createdBy, createdBy] as never[]
+    )
+  await audit(scope, {
+    action:
+      v.direction === 'IN' ? 'finance_payment.receipt_registered' : 'finance_payment.registered',
+    entityType: 'finance_payment',
+    entityId: id,
+    metadata: {
+      amount: money(v.amount),
+      currency,
+      titles: v.allocations.length,
+      advance: money(v.advance),
+    },
+  })
+  return id
+}
+
+/**
+ * Executa um pagamento pendente já bloqueado (`p`), com as permissões e a segregação verificadas por quem chama:
+ * liquida cada título na origem, move a conta e sincroniza a carteira. Tudo ou nada (quem chama decide se a falha
+ * desfaz a transacção ou só um savepoint, como nos lotes).
+ */
+export async function executePaymentIn(scope: TenantScope, p: any) {
+  const t = scope.context.tenantId
+  const id = p.id as string
+  const a = (
+    await scope.trx.rawQuery(
+      `select * from financial_accounts where tenant_id = ? and id = ? for update`,
+      [t, p.financial_account_id]
+    )
+  ).rows[0] as any
+  if (a.status !== 'ACTIVE') throw ApiError.conflict('ACCOUNT_INACTIVE', 'A conta está inactiva.')
+  const amount = dbCents(p.amount)
+  if (p.direction === 'OUT' && !a.allow_negative && dbCents(a.balance) < amount)
+    throw ApiError.conflict(
+      'INSUFFICIENT_FUNDS',
+      `Saldo insuficiente em ${a.code}: ${money(dbCents(a.balance))} ${String(a.currency).trim()}.`
+    )
+  let session: string | null = null
+  if (a.kind === 'CASH') {
+    const ss = (
+      await scope.trx.rawQuery(
+        `select id from cash_sessions where tenant_id = ? and financial_account_id = ? and status = 'OPEN'`,
+        [t, a.id]
+      )
+    ).rows[0] as any
+    if (!ss) throw ApiError.conflict('CASH_CLOSED', `A caixa ${a.code} não tem sessão aberta.`)
+    session = ss.id
+  }
+  // A carteira em dia antes de verificar o em aberto (bloqueado até ao fim).
+  await syncTitles(scope, [p.legal_entity_id])
+  const allocations = (
+    await scope.trx.rawQuery(
+      `select x.id, x.amount, ti.id as title_id, ti.origin_type, ti.origin_id, ti.origin_ref, ti.partner_id,
+              ti.amount as t_amount, ti.adjustments, ti.settled
+         from finance_payment_allocations x join finance_titles ti on ti.tenant_id = x.tenant_id and ti.id = x.title_id
+        where x.tenant_id = ? and x.payment_id = ? order by ti.id for update of ti`,
+      [t, id]
+    )
+  ).rows as any[]
+  const over: ErrorDetail[] = []
+  for (const x of allocations)
+    if (
+      dbCents(x.amount) >
+      openOf({ amount: x.t_amount, adjustments: x.adjustments, settled: x.settled })
+    )
+      over.push({
+        path: 'allocations',
+        code: 'OVER_PAYMENT',
+        message: `${x.origin_ref} só tem ${money(openOf({ amount: x.t_amount, adjustments: x.adjustments, settled: x.settled }))} em aberto.`,
+      })
+  if (over.length)
+    throw new ApiError(409, 'OVER_PAYMENT', over.map((o) => o.message).join(' '), over)
+  // Liquidação nas origens.
+  const bank = a.kind === 'BANK' ? (a.bank_account_id as string) : null
+  const reg = p.created_by as string
+  const sales = allocations.filter((x) => x.origin_type === 'SALES_INVOICE')
+  if (sales.length) {
+    const customerId = await customerOfPartner(scope, sales[0].partner_id)
+    if (!customerId) throw ApiError.conflict('NO_CUSTOMER', 'O terceiro não é cliente.')
+    const r = await settleSalesReceipt(
+      scope,
+      {
+        requestKey: `finance:${id}`,
+        legalEntityId: p.legal_entity_id,
+        customerId,
+        currency: String(p.currency).trim(),
+        amount: money(amount),
+        method: p.method,
+        bankAccountId: bank,
+        reference: p.reference,
+        receivedDate: day(p.value_date),
+        allocations: sales.map((x) => ({
+          invoiceId: x.origin_id,
+          amount: money(dbCents(x.amount)),
+        })),
+      },
+      reg
+    )
+    for (const x of sales) await linkOrigin(scope, x.id, r.id)
+  }
+  for (const x of allocations.filter((y) => y.origin_type === 'PROCUREMENT_INVOICE')) {
+    if (!bank)
+      throw ApiError.conflict(
+        'BANK_REQUIRED',
+        'As facturas de fornecedores pagam-se de uma conta bancária (as Compras exigem a conta).'
+      )
+    const r = await settleProcurementPayable(
+      scope,
+      x.origin_id,
+      {
+        amount: money(dbCents(x.amount)),
+        paidOn: day(p.value_date),
+        bankAccountId: bank,
+        reference: p.reference,
+      },
+      reg
+    )
+    await linkOrigin(scope, x.id, r.id)
+  }
+  for (const x of allocations.filter((y) => y.origin_type === 'PAYROLL_OBLIGATION')) {
+    const r = await settlePayrollObligation(
+      scope,
+      x.origin_id,
+      {
+        amount: money(dbCents(x.amount)),
+        paidOn: day(p.value_date),
+        reference: p.reference,
+        bankAccountId: bank,
+      },
+      reg
+    )
+    await linkOrigin(scope, x.id, r.id)
+  }
+  // Movimento da conta: já confirmado (a execução é a confirmação); sem evento próprio.
+  const tx = (
+    await scope.trx.rawQuery(
+      `insert into treasury_transactions (tenant_id, legal_entity_id, financial_account_id, cash_session_id, direction, kind,
+          amount, currency, value_date, reference, description, counterparty, payment_id, status, confirmed_by, confirmed_at,
+          created_by, updated_by)
+       values (?, ?, ?, ?, ?, 'SETTLEMENT', ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED', ?, now(), ?, ?) returning id`,
+      [
+        t,
+        p.legal_entity_id,
+        a.id,
+        session,
+        p.direction,
+        money(amount),
+        p.currency,
+        day(p.value_date),
+        p.reference,
+        `${p.direction === 'IN' ? 'Recebimento de' : 'Pagamento a'} ${p.party_label}`.slice(0, 300),
+        String(p.party_label).slice(0, 160),
+        id,
+        scope.context.userId,
+        reg,
+        scope.context.userId,
+      ] as never[]
+    )
+  ).rows[0] as any
+  await scope.trx.rawQuery(
+    `update finance_payments set status = 'CONFIRMED', confirmed_by = ?, confirmed_at = now(), treasury_transaction_id = ?,
+        version = version + 1, updated_at = now(), updated_by = ? where tenant_id = ? and id = ?`,
+    [scope.context.userId, tx.id, scope.context.userId, t, id] as never[]
+  )
+  await syncTitles(scope, [p.legal_entity_id])
+  await audit(scope, {
+    action: p.direction === 'IN' ? 'finance_payment.receipt_executed' : 'finance_payment.executed',
+    entityType: 'finance_payment',
+    entityId: id,
+    metadata: {
+      amount: money(amount),
+      titles: allocations.length,
+      treasuryTransactionId: tx.id,
+    },
+  })
+}
+
 export class FinancePaymentService {
   list(
     context: TenantContext,
@@ -421,58 +647,7 @@ export class FinancePaymentService {
         throw denied('Não regista pagamentos nem recebimentos desta entidade.')
       if (a.status !== 'ACTIVE')
         throw ApiError.conflict('ACCOUNT_INACTIVE', 'A conta está inactiva.')
-      const currency = String(a.currency).trim()
-      await syncTitles(scope, [a.legal_entity_id])
-      const titles = await checkTitles(scope, v, a, currency)
-      const first = titles[0]
-      const id = (
-        (
-          await scope.trx.rawQuery(
-            `insert into finance_payments (tenant_id, legal_entity_id, direction, financial_account_id, partner_id, party_label,
-                currency, amount, advance, value_date, method, reference, notes, request_key, request_hash, created_by, updated_by)
-             values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
-            [
-              t,
-              a.legal_entity_id,
-              v.direction,
-              a.id,
-              first.partner_id,
-              first.party_label,
-              currency,
-              money(v.amount),
-              money(v.advance),
-              v.valueDate,
-              v.method,
-              v.reference,
-              v.notes,
-              v.key,
-              content,
-              context.userId,
-              context.userId,
-            ] as never[]
-          )
-        ).rows[0] as any
-      ).id as string
-      for (const x of v.allocations)
-        await scope.trx.rawQuery(
-          `insert into finance_payment_allocations (tenant_id, payment_id, title_id, amount, created_by, updated_by)
-           values (?, ?, ?, ?, ?, ?)`,
-          [t, id, x.titleId, money(x.amount), context.userId, context.userId] as never[]
-        )
-      await audit(scope, {
-        action:
-          v.direction === 'IN'
-            ? 'finance_payment.receipt_registered'
-            : 'finance_payment.registered',
-        entityType: 'finance_payment',
-        entityId: id,
-        metadata: {
-          amount: money(v.amount),
-          currency,
-          titles: v.allocations.length,
-          advance: money(v.advance),
-        },
-      })
+      const id = await createPaymentIn(scope, v, a, content, context.userId!)
       return detail(scope, id, s)
     })
   }
@@ -498,162 +673,7 @@ export class FinancePaymentService {
         throw ApiError.versionConflict(Number(p.version))
       if (p.created_by === context.userId)
         throw ApiError.conflict('SELF_CONFIRMATION', 'Quem registou o pagamento não o executa.')
-      const a = (
-        await scope.trx.rawQuery(
-          `select * from financial_accounts where tenant_id = ? and id = ? for update`,
-          [t, p.financial_account_id]
-        )
-      ).rows[0] as any
-      if (a.status !== 'ACTIVE')
-        throw ApiError.conflict('ACCOUNT_INACTIVE', 'A conta está inactiva.')
-      const amount = dbCents(p.amount)
-      if (p.direction === 'OUT' && !a.allow_negative && dbCents(a.balance) < amount)
-        throw ApiError.conflict(
-          'INSUFFICIENT_FUNDS',
-          `Saldo insuficiente em ${a.code}: ${money(dbCents(a.balance))} ${String(a.currency).trim()}.`
-        )
-      let session: string | null = null
-      if (a.kind === 'CASH') {
-        const ss = (
-          await scope.trx.rawQuery(
-            `select id from cash_sessions where tenant_id = ? and financial_account_id = ? and status = 'OPEN'`,
-            [t, a.id]
-          )
-        ).rows[0] as any
-        if (!ss) throw ApiError.conflict('CASH_CLOSED', `A caixa ${a.code} não tem sessão aberta.`)
-        session = ss.id
-      }
-      // A carteira em dia antes de verificar o em aberto (bloqueado até ao fim).
-      await syncTitles(scope, [p.legal_entity_id])
-      const allocations = (
-        await scope.trx.rawQuery(
-          `select x.id, x.amount, ti.id as title_id, ti.origin_type, ti.origin_id, ti.origin_ref, ti.partner_id,
-                  ti.amount as t_amount, ti.adjustments, ti.settled
-             from finance_payment_allocations x join finance_titles ti on ti.tenant_id = x.tenant_id and ti.id = x.title_id
-            where x.tenant_id = ? and x.payment_id = ? order by ti.id for update of ti`,
-          [t, id]
-        )
-      ).rows as any[]
-      const over: ErrorDetail[] = []
-      for (const x of allocations)
-        if (
-          dbCents(x.amount) >
-          openOf({ amount: x.t_amount, adjustments: x.adjustments, settled: x.settled })
-        )
-          over.push({
-            path: 'allocations',
-            code: 'OVER_PAYMENT',
-            message: `${x.origin_ref} só tem ${money(openOf({ amount: x.t_amount, adjustments: x.adjustments, settled: x.settled }))} em aberto.`,
-          })
-      if (over.length)
-        throw new ApiError(409, 'OVER_PAYMENT', over.map((o) => o.message).join(' '), over)
-      // Liquidação nas origens.
-      const bank = a.kind === 'BANK' ? (a.bank_account_id as string) : null
-      const reg = p.created_by as string
-      const sales = allocations.filter((x) => x.origin_type === 'SALES_INVOICE')
-      if (sales.length) {
-        const customerId = await customerOfPartner(scope, sales[0].partner_id)
-        if (!customerId) throw ApiError.conflict('NO_CUSTOMER', 'O terceiro não é cliente.')
-        const r = await settleSalesReceipt(
-          scope,
-          {
-            requestKey: `finance:${id}`,
-            legalEntityId: p.legal_entity_id,
-            customerId,
-            currency: String(p.currency).trim(),
-            amount: money(amount),
-            method: p.method,
-            bankAccountId: bank,
-            reference: p.reference,
-            receivedDate: day(p.value_date),
-            allocations: sales.map((x) => ({
-              invoiceId: x.origin_id,
-              amount: money(dbCents(x.amount)),
-            })),
-          },
-          reg
-        )
-        for (const x of sales) await linkOrigin(scope, x.id, r.id)
-      }
-      for (const x of allocations.filter((y) => y.origin_type === 'PROCUREMENT_INVOICE')) {
-        if (!bank)
-          throw ApiError.conflict(
-            'BANK_REQUIRED',
-            'As facturas de fornecedores pagam-se de uma conta bancária (as Compras exigem a conta).'
-          )
-        const r = await settleProcurementPayable(
-          scope,
-          x.origin_id,
-          {
-            amount: money(dbCents(x.amount)),
-            paidOn: day(p.value_date),
-            bankAccountId: bank,
-            reference: p.reference,
-          },
-          reg
-        )
-        await linkOrigin(scope, x.id, r.id)
-      }
-      for (const x of allocations.filter((y) => y.origin_type === 'PAYROLL_OBLIGATION')) {
-        const r = await settlePayrollObligation(
-          scope,
-          x.origin_id,
-          {
-            amount: money(dbCents(x.amount)),
-            paidOn: day(p.value_date),
-            reference: p.reference,
-            bankAccountId: bank,
-          },
-          reg
-        )
-        await linkOrigin(scope, x.id, r.id)
-      }
-      // Movimento da conta: já confirmado (a execução é a confirmação); sem evento próprio.
-      const tx = (
-        await scope.trx.rawQuery(
-          `insert into treasury_transactions (tenant_id, legal_entity_id, financial_account_id, cash_session_id, direction, kind,
-              amount, currency, value_date, reference, description, counterparty, payment_id, status, confirmed_by, confirmed_at,
-              created_by, updated_by)
-           values (?, ?, ?, ?, ?, 'SETTLEMENT', ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED', ?, now(), ?, ?) returning id`,
-          [
-            t,
-            p.legal_entity_id,
-            a.id,
-            session,
-            p.direction,
-            money(amount),
-            p.currency,
-            day(p.value_date),
-            p.reference,
-            `${p.direction === 'IN' ? 'Recebimento de' : 'Pagamento a'} ${p.party_label}`.slice(
-              0,
-              300
-            ),
-            String(p.party_label).slice(0, 160),
-            id,
-            context.userId,
-            reg,
-            context.userId,
-          ] as never[]
-        )
-      ).rows[0] as any
-      await scope.trx.rawQuery(
-        `update finance_payments set status = 'CONFIRMED', confirmed_by = ?, confirmed_at = now(), treasury_transaction_id = ?,
-            version = version + 1, updated_at = now(), updated_by = ? where tenant_id = ? and id = ?`,
-        [context.userId, tx.id, context.userId, t, id] as never[]
-      )
-      await syncTitles(scope, [p.legal_entity_id])
-      await audit(scope, {
-        action:
-          p.direction === 'IN' ? 'finance_payment.receipt_executed' : 'finance_payment.executed',
-        entityType: 'finance_payment',
-        entityId: id,
-        metadata: {
-          amount: money(amount),
-          titles: allocations.length,
-          treasuryTransactionId: tx.id,
-        },
-      })
+      await executePaymentIn(scope, p)
       return detail(scope, id, s)
     })
   }

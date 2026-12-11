@@ -13,6 +13,12 @@ const READ = [
 
 const PAYMENTS = ['finance.payments.read', 'finance.payments.manage', 'finance.payments.confirm'];
 const TITLES = ['finance.titles.read', 'finance.titles.manage'];
+const BATCHES = [
+  'finance.batches.read',
+  'finance.batches.manage',
+  'finance.batches.approve',
+  'finance.batches.execute',
+];
 
 export const FINANCE_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'contas' },
@@ -120,6 +126,31 @@ export const FINANCE_ROUTES: Routes = [
         path: ':id',
         title: 'Pagamento',
         loadComponent: () => import('./payment-detail').then((m) => m.FinancePaymentDetail),
+      },
+    ],
+  },
+  {
+    path: 'lotes',
+    title: 'Lotes de pagamento',
+    canActivate: [accessGuard],
+    data: { anyOf: BATCHES, anyScope: true },
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./batches').then((m) => m.FinanceBatches),
+      },
+      {
+        path: 'novo',
+        title: 'Novo lote de pagamento',
+        canActivate: [accessGuard],
+        canDeactivate: [unsavedChangesGuard],
+        data: { permission: 'finance.batches.manage', anyScope: true },
+        loadComponent: () => import('./batch-form').then((m) => m.FinanceBatchForm),
+      },
+      {
+        path: ':id',
+        title: 'Lote de pagamento',
+        loadComponent: () => import('./batch-detail').then((m) => m.FinanceBatchDetail),
       },
     ],
   },

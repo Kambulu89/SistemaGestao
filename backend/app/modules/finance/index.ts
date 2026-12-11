@@ -16,3 +16,4 @@ export {
   FinanceSettingsService,
   settlementInFinance,
 } from '#modules/finance/application/payments_service'
+export { FinanceBatchService } from '#modules/finance/application/batches_service'

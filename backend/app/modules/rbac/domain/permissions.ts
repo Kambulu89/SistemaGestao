@@ -924,6 +924,29 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
     description:
       'Executar pagamentos e recebimentos registados por outra pessoa: liquida os títulos nas origens e move a conta.',
   },
+  {
+    code: 'finance.batches.read',
+    module: 'finance',
+    description: 'Consultar lotes de pagamento e as suas instruções (por entidade legal).',
+  },
+  {
+    code: 'finance.batches.manage',
+    module: 'finance',
+    description:
+      'Preparar lotes de pagamento (títulos a pagar e montantes), submetê-los e cancelá-los com motivo.',
+  },
+  {
+    code: 'finance.batches.approve',
+    module: 'finance',
+    description:
+      'Aprovar ou rejeitar lotes de pagamento submetidos — nunca os que preparou ou submeteu.',
+  },
+  {
+    code: 'finance.batches.execute',
+    module: 'finance',
+    description:
+      'Executar lotes aprovados (um pagamento por contraparte, liquidado nas origens) — nunca os que preparou.',
+  },
 ]
 
 export const PERMISSION_CODES: ReadonlySet<string> = new Set(PERMISSIONS.map((p) => p.code))

@@ -572,7 +572,7 @@ exportação CSV (`;`, vírgula decimal, fórmulas neutralizadas) e Excel (XLSX 
 conteúdo; `sendFile` é a resposta comum dos ficheiros privados. Configurações que nascem na primeira gravação são criadas com
 `on conflict do nothing` antes de serem bloqueadas (D-072).
 
-Prompt 11 em curso (ver `docs/reports/prompt-11.md`, D-073 a D-075). Módulo `finance`, funcionalidade `finance`. Tesouraria
+Prompt 11 em curso (ver `docs/reports/prompt-11.md`, D-073 a D-076). Módulo `finance`, funcionalidade `finance`. Tesouraria
 (11.1): `financial_accounts` sobre `bank_accounts` aprovadas (uma vez) ou caixas; `cash_sessions` (uma aberta por
 caixa, contagem com motivo na diferença); `treasury_categories`; `treasury_transactions` pendentes → confirmados por
 outra pessoa (excepção: operador na sua sessão de caixa e diferenças de contagem), confirmado fixo e corrigido por
@@ -591,5 +591,11 @@ execução liquida cada título na origem pelos contratos `settleSalesReceipt`, 
 `settlePayrollObligation` (funções das origens no âmbito da transacção, as mesmas do pedido directo) e move a conta com
 um movimento `SETTLEMENT` (sem evento próprio: a origem contabiliza), tudo ou nada; `finance_settings` por entidade
 passa as liquidações para as Finanças e as origens recusam então o registo directo (`#shared/settlement_guard`,
-registado em `start/module_hooks.ts`); permissões `finance.payments.read|manage|confirm`.
+registado em `start/module_hooks.ts`); permissões `finance.payments.read|manage|confirm`. Lotes de pagamento (11.4):
+`finance_payment_batches` (rascunho → submetido → aprovado → executado, ou rejeitado/cancelado; transições e
+segregação na base: quem preparou ou submeteu não aprova nem executa) com `finance_payment_instructions` (título a pagar
+e montante ≤ em aberto; índice único parcial: um título num só lote activo); aprovado não paga; a execução exige saldo
+para o lote todo e cria um pagamento das Finanças por contraparte (`createPaymentIn`/`executePaymentIn`, os mesmos do
+pagamento individual), cada um num savepoint, com as linhas recusadas pela origem falhadas com o motivo; permissões
+`finance.batches.read|manage|approve|execute`.
 

@@ -76,6 +76,7 @@ const SalesReportsController = () => import('#modules/sales/http/sales_reports_c
 const TreasuryController = () => import('#modules/finance/http/treasury_controller')
 const TitlesController = () => import('#modules/finance/http/titles_controller')
 const PaymentsController = () => import('#modules/finance/http/payments_controller')
+const BatchesController = () => import('#modules/finance/http/batches_controller')
 const FiscalIntegrationController = () =>
   import('#modules/sales/http/fiscal_integration_controller')
 const IntegrationsController = () => import('#modules/inventory/http/integrations_controller')
@@ -1404,6 +1405,21 @@ router
                 router.get('payments/:id', [PaymentsController, 'show'])
                 router.post('payments/:id/confirm', [PaymentsController, 'confirm'])
                 router.post('payments/:id/cancel', [PaymentsController, 'cancel'])
+                router.get('batches', [BatchesController, 'index'])
+                router.post('batches', [BatchesController, 'store'])
+                router.get('batches/options', [BatchesController, 'options'])
+                router.get('batches/:id', [BatchesController, 'show'])
+                router.get('batches/:id/candidates', [BatchesController, 'candidates'])
+                router.post('batches/:id/instructions', [BatchesController, 'addInstructions'])
+                router.post('batches/:id/instructions/:titleId/remove', [
+                  BatchesController,
+                  'removeInstruction',
+                ])
+                router.post('batches/:id/submit', [BatchesController, 'submit'])
+                router.post('batches/:id/approve', [BatchesController, 'approve'])
+                router.post('batches/:id/reject', [BatchesController, 'reject'])
+                router.post('batches/:id/cancel', [BatchesController, 'cancel'])
+                router.post('batches/:id/execute', [BatchesController, 'execute'])
                 router.get('settings', [PaymentsController, 'settings'])
                 router.put('settings/:legalEntityId', [PaymentsController, 'updateSettings'])
               })

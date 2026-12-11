@@ -1756,3 +1756,45 @@ Cada um com as suas regras e o seu evento contabilístico.
   11.7. Os pagamentos a fornecedores e salários em moeda diferente da do título também ficam por fazer (pagamento em
   moeda cruzada).
 
+
+## D-076 Lotes de pagamento: preparação, aprovação e execução por pessoas diferentes; um pagamento por contraparte, falhas por linha (aceite)
+
+**Contexto.** O Prompt 11 pede instruções e lotes de pagamento com "lote aprovado diferente de executado", sem
+duplicação por referência, origem e chave de idempotência, e com segregação de funções. O pagamento individual das
+Finanças (D-075) já liquida nas origens pelos contratos, tudo ou nada. Faltava juntar muitos títulos a pagar numa
+ordem só, aprová-la e executá-la sem que um título entre em dois lotes nem seja pago duas vezes.
+
+**Decisão.**
+- **Lote** (`finance_payment_batches`):
+  - campos: entidade, conta de onde se paga, moeda da conta, data, meio (transferência, cheque, numerário, outro),
+    referência obrigatória (a ordem ao banco) e chave do pedido única;
+  - estados: rascunho → submetido → aprovado → executado, ou rejeitado ou cancelado;
+  - a base aceita só as transições válidas, fixa os estados finais e o total e as linhas fora do rascunho, e recusa
+    que quem preparou ou submeteu aprove ou execute. Nada se apaga.
+- **Instrução** (`finance_payment_instructions`): um título a pagar com o montante, até ao em aberto.
+  - Um título só pode estar num lote activo, por um índice único parcial (`title_id where active`). Dois lotes a
+    pedirem o mesmo título ao mesmo tempo: um passa, o outro recebe `TITLE_IN_BATCH`.
+  - Rejeitar ou cancelar liberta os títulos. Uma linha executada ou falhada também deixa de estar activa.
+- **Aprovado ≠ executado.** Aprovar não paga nem move a conta. Antes de submeter, aprovar e executar volta-se a ver o
+  em aberto de cada título.
+- **Execução** (`finance.batches.execute`, nunca quem preparou ou submeteu):
+  - o saldo da conta tem de cobrir o lote todo, senão nada começa (`INSUFFICIENT_FUNDS`);
+  - as instruções agrupam-se por contraparte; cada grupo é **um pagamento das Finanças (D-075)**, registado em nome de
+    quem preparou o lote e executado por quem executa, pela mesma função do pagamento individual (liquida nas
+    origens, um movimento `SETTLEMENT`, sem lançamentos duplicados);
+  - cada pagamento corre num savepoint: se a origem o recusar (por exemplo, o título foi entretanto pago por outro
+    lado), as suas linhas ficam **falhadas com o motivo** e o resto segue. O lote fica executado com o número de
+    linhas pagas e falhadas;
+  - duas execuções ao mesmo tempo: o lote é bloqueado, uma passa e a outra recebe 409.
+- **Idempotência**: a criação do lote pela chave do pedido (a mesma chave com outra conta ou referência dá
+  `IDEMPOTENCY_MISMATCH`); cada pagamento gerado tem a chave `batch:<lote>:<n>`.
+- **Restrições do meio**: numerário só numa caixa, e as facturas de fornecedor não se pagam em numerário (como no
+  pagamento individual).
+- **Permissões** `finance.batches.read|manage|approve|execute`, no âmbito da entidade legal.
+
+**Consequências.**
+- A segregação fica provada na base e na API: quem prepara não aprova nem executa, mesmo com as três permissões.
+- Uma falha numa contraparte não bloqueia as outras, e fica escrita na linha. Para repetir, junta-se o título a um
+  lote novo.
+- O lote não gera ficheiro bancário (formato do banco ou ISO 20022): fica para o conector bancário (11.12), com os
+  formatos oficiais verificados. Os recebimentos em lote (cobranças) também não entram neste bloco.

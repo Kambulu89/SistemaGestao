@@ -112,6 +112,20 @@ export const NAVIGATION: NavGroup[] = [
         section: 'Contas a receber e a pagar',
       },
       {
+        label: 'Lotes de pagamento',
+        path: '/financas/lotes',
+        icon: 'layers',
+        anyOf: [
+          'finance.batches.read',
+          'finance.batches.manage',
+          'finance.batches.approve',
+          'finance.batches.execute',
+        ],
+        feature: 'finance',
+        anyScope: true,
+        section: 'Contas a receber e a pagar',
+      },
+      {
         label: 'Antiguidade',
         path: '/financas/antiguidade',
         icon: 'history',

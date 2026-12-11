@@ -2205,6 +2205,102 @@ export class FinancePaymentAllocationSchema extends BaseModel {
   declare version: number
 }
 
+export class FinancePaymentBatchSchema extends BaseModel {
+  static $columns = ['approvedAt', 'approvedBy', 'createdAt', 'createdBy', 'currency', 'decisionReason', 'description', 'executedAt', 'executedBy', 'executedCount', 'failedCount', 'financialAccountId', 'id', 'legalEntityId', 'linesCount', 'method', 'reference', 'requestKey', 'status', 'submittedAt', 'submittedBy', 'tenantId', 'total', 'updatedAt', 'updatedBy', 'valueDate', 'version'] as const
+  $columns = FinancePaymentBatchSchema.$columns
+  @column.dateTime()
+  declare approvedAt: DateTime | null
+  @column()
+  declare approvedBy: string | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column()
+  declare currency: string
+  @column()
+  declare decisionReason: string | null
+  @column()
+  declare description: string | null
+  @column.dateTime()
+  declare executedAt: DateTime | null
+  @column()
+  declare executedBy: string | null
+  @column()
+  declare executedCount: number
+  @column()
+  declare failedCount: number
+  @column()
+  declare financialAccountId: string
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare legalEntityId: string
+  @column()
+  declare linesCount: number
+  @column()
+  declare method: string
+  @column()
+  declare reference: string
+  @column()
+  declare requestKey: string
+  @column()
+  declare status: string
+  @column.dateTime()
+  declare submittedAt: DateTime | null
+  @column()
+  declare submittedBy: string | null
+  @column()
+  declare tenantId: string
+  @column()
+  declare total: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column.date()
+  declare valueDate: DateTime
+  @column()
+  declare version: number
+}
+
+export class FinancePaymentInstructionSchema extends BaseModel {
+  static $columns = ['active', 'amount', 'batchId', 'createdAt', 'createdBy', 'error', 'id', 'partyKey', 'partyLabel', 'paymentId', 'status', 'tenantId', 'titleId', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = FinancePaymentInstructionSchema.$columns
+  @column()
+  declare active: boolean
+  @column()
+  declare amount: string
+  @column()
+  declare batchId: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column()
+  declare error: string | null
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare partyKey: string
+  @column()
+  declare partyLabel: string
+  @column()
+  declare paymentId: string | null
+  @column()
+  declare status: string
+  @column()
+  declare tenantId: string
+  @column()
+  declare titleId: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
 export class FinancePaymentSchema extends BaseModel {
   static $columns = ['advance', 'amount', 'confirmedAt', 'confirmedBy', 'createdAt', 'createdBy', 'currency', 'decisionReason', 'direction', 'financialAccountId', 'id', 'legalEntityId', 'method', 'notes', 'partnerId', 'partyLabel', 'reference', 'requestHash', 'requestKey', 'status', 'tenantId', 'treasuryTransactionId', 'updatedAt', 'updatedBy', 'valueDate', 'version'] as const
   $columns = FinancePaymentSchema.$columns

@@ -789,6 +789,18 @@ export type ScannedRoutes = {
     'payments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.confirm': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.index': { paramsTuple?: []; params?: {} }
+    'batches.store': { paramsTuple?: []; params?: {} }
+    'batches.options': { paramsTuple?: []; params?: {} }
+    'batches.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.candidates': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.add_instructions': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.remove_instruction': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'titleId': ParamValue} }
+    'batches.submit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.approve': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.execute': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.settings': { paramsTuple?: []; params?: {} }
     'payments.update_settings': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
     'attachments.index': { paramsTuple?: []; params?: {} }
@@ -1114,6 +1126,10 @@ export type ScannedRoutes = {
     'payments.options': { paramsTuple?: []; params?: {} }
     'payments.open_titles': { paramsTuple?: []; params?: {} }
     'payments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.index': { paramsTuple?: []; params?: {} }
+    'batches.options': { paramsTuple?: []; params?: {} }
+    'batches.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.candidates': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.settings': { paramsTuple?: []; params?: {} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1426,6 +1442,10 @@ export type ScannedRoutes = {
     'payments.options': { paramsTuple?: []; params?: {} }
     'payments.open_titles': { paramsTuple?: []; params?: {} }
     'payments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.index': { paramsTuple?: []; params?: {} }
+    'batches.options': { paramsTuple?: []; params?: {} }
+    'batches.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.candidates': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.settings': { paramsTuple?: []; params?: {} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1806,6 +1826,14 @@ export type ScannedRoutes = {
     'payments.store': { paramsTuple?: []; params?: {} }
     'payments.confirm': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.store': { paramsTuple?: []; params?: {} }
+    'batches.add_instructions': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.remove_instruction': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'titleId': ParamValue} }
+    'batches.submit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.approve': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.execute': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'attachments.store': { paramsTuple?: []; params?: {} }
     'platform.create_plan': { paramsTuple?: []; params?: {} }
     'platform.publish_plan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

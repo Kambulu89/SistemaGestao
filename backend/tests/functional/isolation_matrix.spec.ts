@@ -1108,8 +1108,18 @@ async function populate(client: any) {
       [tenant.id, le.id, financialAccount.id]
     )
   ).rows[0] as { id: string }
+  // Lote de pagamento em rascunho da empresa A (11.4), inserido directamente.
+  const financeBatch = (
+    await owner.rawQuery(
+      `insert into finance_payment_batches (tenant_id, legal_entity_id, financial_account_id, currency, value_date,
+         method, reference, request_key) values (?, ?, ?, 'AOA', '2026-06-01', 'CASH', 'ORD-A', 'isolamento-lote-a')
+       returning id`,
+      [tenant.id, le.id, financialAccount.id]
+    )
+  ).rows[0] as { id: string }
   const audit = (await as(client, s).get('/api/v1/audit-events?limit=1')).body().data[0]
   return {
+    financeBatch,
     financePayment,
     financeTitle,
     treasuryCategory,
@@ -2220,6 +2230,46 @@ test.group('isolamento | matriz entre empresas', (group) => {
           amount: '100',
           valueDate: '2026-06-01',
           allocations: [{ titleId: a.financeTitle.id, amount: '100' }],
+        }),
+      ],
+      ['GET lote alheio', B.get(`/api/v1/finance/batches/${a.financeBatch.id}`)],
+      [
+        'títulos candidatos de lote alheio',
+        B.get(`/api/v1/finance/batches/${a.financeBatch.id}/candidates`),
+      ],
+      [
+        'instruções em lote alheio',
+        B.post(`/api/v1/finance/batches/${a.financeBatch.id}/instructions`, {
+          ...v,
+          instructions: [{ titleId: a.financeTitle.id, amount: '1' }],
+        }),
+      ],
+      [
+        'retirar instrução de lote alheio',
+        B.post(
+          `/api/v1/finance/batches/${a.financeBatch.id}/instructions/${a.financeTitle.id}/remove`,
+          v
+        ),
+      ],
+      ['submeter lote alheio', B.post(`/api/v1/finance/batches/${a.financeBatch.id}/submit`, v)],
+      ['aprovar lote alheio', B.post(`/api/v1/finance/batches/${a.financeBatch.id}/approve`, v)],
+      [
+        'rejeitar lote alheio',
+        B.post(`/api/v1/finance/batches/${a.financeBatch.id}/reject`, { ...v, reason: 'xxxxxx' }),
+      ],
+      ['executar lote alheio', B.post(`/api/v1/finance/batches/${a.financeBatch.id}/execute`, v)],
+      [
+        'cancelar lote alheio',
+        B.post(`/api/v1/finance/batches/${a.financeBatch.id}/cancel`, { ...v, reason: 'xxxxxx' }),
+      ],
+      [
+        'lote em conta alheia',
+        B.post('/api/v1/finance/batches', {
+          requestKey: 'isolamento-lote-b',
+          accountId: a.financialAccount.id,
+          method: 'CASH',
+          valueDate: '2026-06-01',
+          reference: 'ORD-B',
         }),
       ],
       [
@@ -3460,6 +3510,7 @@ test.group('isolamento | matriz entre empresas', (group) => {
     ])
       assert.lengthOf((await B.get(url)).body().data, 0, url)
     assert.lengthOf((await B.get('/api/v1/hr/interviews/mine')).body().data, 0)
+    assert.lengthOf((await B.get('/api/v1/finance/batches')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/hr/loans')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/hr/payroll/runs')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/hr/payslips')).body().data, 0)

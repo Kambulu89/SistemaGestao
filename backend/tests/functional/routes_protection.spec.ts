@@ -1006,6 +1006,30 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de finance.accounts.read/manage por entidade legal, verificado no serviço',
   'PUT /api/v1/finance/settings/:legalEntityId':
     'âmbito RBAC de finance.accounts.manage por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/batches':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/batches':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/batches/:id':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/batches/options':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/batches/:id/candidates':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/batches/:id/instructions':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/batches/:id/instructions/:titleId/remove':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/batches/:id/submit':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/batches/:id/approve':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço (aprovar exige outra pessoa)',
+  'POST /api/v1/finance/batches/:id/reject':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/batches/:id/cancel':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/batches/:id/execute':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço (executar exige outra pessoa)',
   'GET /api/v1/sales/reports/options':
     'âmbito RBAC de sales.reports.read por entidade legal, verificado no serviço',
   'GET /api/v1/sales/reports/:kind':
