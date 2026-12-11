@@ -2,6 +2,7 @@ import { receiptPdf } from '#modules/sales/application/document_pdf_service'
 import { createHash } from 'node:crypto'
 import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { isUuid } from '#shared/db/sql'
+import { assertDirectSettlement } from '#shared/settlement_guard'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
 import { audit } from '#modules/audit/index'
 import { permissionScope, type PermissionScope } from '#modules/rbac/index'
@@ -214,6 +215,381 @@ async function receiptSeries(scope: TenantScope, le: string, year: number, wante
       ]
     )
   return ser[0].id as string
+}
+
+/**
+ * Registo de um recebimento (pendente). Directo (`direct`): pela API das Vendas, com a permissão e o bloqueio quando a
+ * entidade liquida nas Finanças. Pelas Finanças: a permissão e a segregação já foram verificadas lá.
+ */
+async function registerReceiptIn(
+  scope: TenantScope,
+  input: Record<string, unknown>,
+  opts: { createdBy: string; direct: boolean }
+) {
+  const issues: ErrorDetail[] = []
+  const t = scope.context.tenantId
+  const purpose =
+    input.purpose === 'INVOICE_RECEIPT'
+      ? 'INVOICE_RECEIPT'
+      : input.purpose === 'RECEIPT' || input.purpose === undefined
+        ? 'RECEIPT'
+        : null
+  if (!purpose)
+    issues.push({ path: 'purpose', code: 'INVALID', message: 'Recibo ou factura-recibo.' })
+  for (const k of ['legalEntityId', 'customerId'] as const)
+    if (!isUuid(input[k])) issues.push({ path: k, code: 'REQUIRED', message: 'Obrigatório.' })
+  const amount = parseScaled(input.amount, 2)
+  if (amount === null || amount === 0n)
+    issues.push({
+      path: 'amount',
+      code: 'INVALID',
+      message: 'Valor maior que 0, 2 casas, em texto.',
+    })
+  if (!(METHODS as readonly unknown[]).includes(input.method))
+    issues.push({ path: 'method', code: 'INVALID', message: 'Meio de pagamento inválido.' })
+  const date = input.receivedDate
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))
+    issues.push({ path: 'receivedDate', code: 'INVALID', message: 'Data obrigatória.' })
+  else if (date > today())
+    issues.push({
+      path: 'receivedDate',
+      code: 'FUTURE',
+      message: 'Não se regista um recebimento futuro.',
+    })
+  const key = typeof input.requestKey === 'string' ? input.requestKey.trim() : ''
+  if (!/^[A-Za-z0-9:._-]{8,80}$/.test(key))
+    issues.push({
+      path: 'requestKey',
+      code: 'INVALID',
+      message: 'Chave do pedido (8 a 80 caracteres).',
+    })
+  const reference =
+    typeof input.reference === 'string' && input.reference.trim() ? input.reference.trim() : null
+  if (reference && reference.length > 80)
+    issues.push({ path: 'reference', code: 'LENGTH', message: 'Até 80 caracteres.' })
+  if (['TRANSFER', 'CARD', 'CHEQUE'].includes(input.method as string) && !reference)
+    issues.push({
+      path: 'reference',
+      code: 'REQUIRED',
+      message: 'Indique a referência do movimento.',
+    })
+  const notes = typeof input.notes === 'string' && input.notes.trim() ? input.notes.trim() : null
+  if (notes && notes.length > 500)
+    issues.push({ path: 'notes', code: 'LENGTH', message: 'Até 500 caracteres.' })
+  const allocations: { invoiceId: string; amount: bigint }[] = []
+  if (purpose === 'RECEIPT' && input.allocations !== undefined) {
+    if (!Array.isArray(input.allocations) || input.allocations.length > 100)
+      issues.push({ path: 'allocations', code: 'INVALID', message: 'Até 100 facturas.' })
+    else
+      input.allocations.forEach((x: any, i: number) => {
+        const v = parseScaled(x?.amount, 2)
+        if (!isUuid(x?.invoiceId))
+          issues.push({
+            path: `allocations.${i}.invoiceId`,
+            code: 'REQUIRED',
+            message: 'Factura.',
+          })
+        if (v === null || v === 0n)
+          issues.push({
+            path: `allocations.${i}.amount`,
+            code: 'INVALID',
+            message: 'Valor maior que 0.',
+          })
+        if (allocations.some((y) => y.invoiceId === x?.invoiceId))
+          issues.push({
+            path: `allocations.${i}.invoiceId`,
+            code: 'DUPLICATE',
+            message: 'Factura repetida.',
+          })
+        allocations.push({ invoiceId: x?.invoiceId, amount: v ?? 0n })
+      })
+  }
+  fail(issues)
+  const le = input.legalEntityId as string
+  if (opts.direct) {
+    if (!covers((await scopesOf(scope)).manage, le))
+      throw ApiError.forbidden('OUT_OF_SCOPE', 'Não gere recebimentos desta entidade.')
+    await assertDirectSettlement(scope, le)
+  }
+  const hash = createHash('sha256')
+    .update(
+      JSON.stringify([
+        purpose,
+        le,
+        input.customerId,
+        scaledText(amount!, 2),
+        input.method,
+        reference,
+        date,
+        input.invoiceId ?? null,
+        allocations.map((a) => [a.invoiceId, scaledText(a.amount, 2)]),
+      ])
+    )
+    .digest('hex')
+  await scope.trx.rawQuery('select pg_advisory_xact_lock(hashtext(?))', [
+    `receipt:${t}:${le}:${key}`,
+  ])
+  const prev = (
+    await scope.trx.rawQuery(
+      `select id, request_hash from sales_receipts where tenant_id = ? and legal_entity_id = ? and request_key = ?`,
+      [t, le, key]
+    )
+  ).rows[0] as any
+  if (prev) {
+    if (prev.request_hash !== hash)
+      throw ApiError.conflict(
+        'IDEMPOTENCY_MISMATCH',
+        'Esta chave já foi usada num recebimento diferente.'
+      )
+    return detail(scope, prev.id)
+  }
+  const c = (
+    await scope.trx.rawQuery(`select id, currency from customers where tenant_id = ? and id = ?`, [
+      t,
+      input.customerId as string,
+    ])
+  ).rows[0] as any
+  if (!c) fail([{ path: 'customerId', code: 'NOT_FOUND', message: 'Cliente inexistente.' }])
+  let currency =
+    typeof input.currency === 'string' && /^[A-Za-z]{3}$/.test(input.currency)
+      ? input.currency.toUpperCase()
+      : String(c.currency).trim()
+  let invoiceId: string | null = null
+  if (purpose === 'INVOICE_RECEIPT') {
+    const inv = await invoiceForPayment(scope, input.invoiceId as string)
+    if (!inv || inv.legalEntityId !== le || inv.customerId !== c.id)
+      fail([
+        {
+          path: 'invoiceId',
+          code: 'NOT_FOUND',
+          message: 'Factura-recibo inexistente para este cliente e entidade.',
+        },
+      ])
+    if (inv!.status !== 'DRAFT' || inv!.documentKind !== 'INVOICE_RECEIPT')
+      throw ApiError.conflict(
+        'INVALID_STATE',
+        'Só uma factura-recibo em rascunho se emite com um recebimento.'
+      )
+    if (cents(inv!.payable) !== amount)
+      throw new ApiError(
+        409,
+        'AMOUNT_MISMATCH',
+        `O recebimento tem de ser o total a pagar da factura-recibo (${inv!.payable}).`,
+        [{ path: 'amount', code: 'AMOUNT_MISMATCH', message: `Total: ${inv!.payable}.` }]
+      )
+    currency = inv!.currency
+    invoiceId = inv!.id
+  }
+  if (
+    input.bankAccountId !== undefined &&
+    input.bankAccountId !== null &&
+    input.bankAccountId !== ''
+  ) {
+    const b = isUuid(input.bankAccountId)
+      ? ((
+          await scope.trx.rawQuery(
+            `select legal_entity_id, status, currency from bank_accounts where tenant_id = ? and id = ?`,
+            [t, input.bankAccountId]
+          )
+        ).rows[0] as any)
+      : null
+    if (!b || b.legal_entity_id !== le || b.status !== 'ACTIVE')
+      fail([
+        {
+          path: 'bankAccountId',
+          code: 'NOT_FOUND',
+          message: 'Conta bancária activa inexistente nesta entidade.',
+        },
+      ])
+    if (String(b.currency).trim() !== currency)
+      fail([
+        {
+          path: 'bankAccountId',
+          code: 'CURRENCY_MISMATCH',
+          message: 'A conta é de outra moeda.',
+        },
+      ])
+  } else if (input.method === 'TRANSFER')
+    fail([
+      {
+        path: 'bankAccountId',
+        code: 'REQUIRED',
+        message: 'Indique a conta que recebeu a transferência.',
+      },
+    ])
+  // Afectações: facturas emitidas do mesmo cliente, entidade e moeda; nunca acima do que falta receber.
+  let sum = 0n
+  for (const [i, x] of allocations.entries()) {
+    const inv = await invoiceForPayment(scope, x.invoiceId)
+    if (!inv || inv.legalEntityId !== le || inv.customerId !== c.id)
+      issues.push({
+        path: `allocations.${i}.invoiceId`,
+        code: 'NOT_FOUND',
+        message: 'Factura inexistente para este cliente e entidade.',
+      })
+    else if (!['ISSUED', 'CORRECTED'].includes(inv.status))
+      issues.push({
+        path: `allocations.${i}.invoiceId`,
+        code: 'NOT_ISSUED',
+        message: 'Só facturas emitidas.',
+      })
+    else if (inv.currency !== currency)
+      issues.push({
+        path: `allocations.${i}.invoiceId`,
+        code: 'CURRENCY_MISMATCH',
+        message: 'Factura noutra moeda.',
+      })
+    else if (x.amount > cents(inv.open))
+      issues.push({
+        path: `allocations.${i}.amount`,
+        code: 'OVER_PAYMENT',
+        message: `A factura ${inv.number} só tem ${inv.open} por receber.`,
+      })
+    sum += x.amount
+  }
+  if (sum > amount!)
+    issues.push({
+      path: 'allocations',
+      code: 'OVER_ALLOCATED',
+      message: 'As afectações passam o valor recebido.',
+    })
+  fail(issues)
+  let ins: any
+  try {
+    ins = await scope.trx.rawQuery(
+      `insert into sales_receipts (tenant_id, legal_entity_id, customer_id, purpose, invoice_id, currency, amount, method, bank_account_id,
+         reference, received_date, request_key, request_hash, notes, created_by, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
+      [
+        t,
+        le,
+        c.id,
+        purpose,
+        invoiceId,
+        currency,
+        scaledText(amount!, 2),
+        input.method,
+        input.bankAccountId || null,
+        reference,
+        date,
+        key,
+        hash,
+        notes,
+        opts.createdBy,
+        opts.createdBy,
+      ] as never[]
+    )
+  } catch (e: any) {
+    if (e?.code === '23505' && String(e.constraint ?? '').startsWith('sales_receipts_fr'))
+      throw ApiError.conflict(
+        'FR_PENDING',
+        'Esta factura-recibo já tem um recebimento pendente ou confirmado.'
+      )
+    throw e
+  }
+  const id = (ins.rows[0] as any).id as string
+  for (const x of allocations)
+    await scope.trx.rawQuery(
+      `insert into sales_receipt_allocations (tenant_id, receipt_id, invoice_id, amount, created_by, updated_by) values (?, ?, ?, ?, ?, ?)`,
+      [t, id, x.invoiceId, scaledText(x.amount, 2), opts.createdBy, opts.createdBy] as never[]
+    )
+  await audit(scope, {
+    action: 'sales_receipt.registered',
+    entityType: 'sales_receipt',
+    entityId: id,
+    changes: { amount: { from: null, to: scaledText(amount!, 2) } },
+    metadata: { purpose, allocated: scaledText(sum, 2), method: input.method },
+  })
+  return detail(scope, id)
+}
+
+/** Confirmação (outra pessoa): aplica as afectações, numera o recibo ou emite a factura-recibo; tudo ou nada. */
+async function confirmReceiptIn(
+  scope: TenantScope,
+  id: string,
+  input: Record<string, unknown>,
+  opts: { direct: boolean }
+) {
+  const r = opts.direct
+    ? (await authorized(scope, id, 'confirm', true)).r
+    : await load(scope, id, true)
+  if (r.status !== 'PENDING')
+    throw ApiError.conflict('INVALID_STATE', 'Só se confirma um recebimento pendente.')
+  if (opts.direct) versionCheck(r, input.expectedVersion)
+  if (r.created_by === scope.context.userId)
+    throw ApiError.forbidden('SELF_CONFIRMATION', 'Quem registou o recebimento não o confirma.')
+  const amount = cents(r.amount)
+  const fields: Record<string, unknown> = {
+    status: 'CONFIRMED',
+    confirmed_by: scope.context.userId,
+    confirmed_at: new Date(),
+  }
+  let documentRef: string
+  if (r.purpose === 'INVOICE_RECEIPT') {
+    const draft = await lockDraftInvoice(scope, r.invoice_id)
+    if (draft.status !== 'DRAFT')
+      throw ApiError.conflict('INVALID_STATE', 'A factura-recibo já não está em rascunho.')
+    const issued = await issueDraft(scope, draft, input.seriesId)
+    if (cents(issued.payable) !== amount)
+      throw new ApiError(
+        409,
+        'AMOUNT_MISMATCH',
+        `O total da factura-recibo à emissão é ${issued.payable}: registe o recebimento com esse valor.`
+      )
+    const paid = await applyInvoicePayment(scope, r.invoice_id, scaledText(amount, 2))
+    documentRef = paid.number
+    Object.assign(fields, { allocated_total: scaledText(amount, 2), advance_total: '0.00' })
+  } else {
+    const allocations = (
+      await scope.trx.rawQuery(
+        `select invoice_id, amount from sales_receipt_allocations where tenant_id = ? and receipt_id = ? order by invoice_id`,
+        [scope.context.tenantId, id]
+      )
+    ).rows as any[]
+    let sum = 0n
+    for (const x of allocations) {
+      await applyInvoicePayment(scope, x.invoice_id, money(x.amount))
+      sum += cents(x.amount)
+    }
+    const seriesId = await receiptSeries(
+      scope,
+      r.legal_entity_id,
+      Number(String(r.rdate).slice(0, 4)),
+      input.seriesId
+    )
+    const no = await allocateFiscalNumber(scope, {
+      seriesId,
+      legalEntityId: r.legal_entity_id,
+      documentKind: 'RECEIPT',
+      issueDate: r.rdate,
+      documentType: 'SALES_RECEIPT',
+      documentId: id,
+    })
+    documentRef = no.formatted
+    Object.assign(fields, {
+      series_id: no.seriesId,
+      fiscal_number: no.number,
+      number: no.formatted,
+      allocated_total: scaledText(sum, 2),
+      advance_total: scaledText(amount - sum, 2),
+    })
+  }
+  await setReceipt(scope, id, fields)
+  await recordSalesEvent(scope, {
+    documentType: 'RECEIPT',
+    documentId: id,
+    legalEntityId: r.legal_entity_id,
+    ref: documentRef,
+    occurredOn: r.rdate,
+    customerId: r.customer_id,
+  })
+  await audit(scope, {
+    action: 'sales_receipt.confirmed',
+    entityType: 'sales_receipt',
+    entityId: id,
+    changes: { status: { from: 'PENDING', to: 'CONFIRMED' } },
+    metadata: { document: documentRef, advance: fields.advance_total ?? '0.00' },
+  })
+  return detail(scope, id)
 }
 
 export class ReceiptService {
@@ -429,282 +805,9 @@ export class ReceiptService {
 
   /** Registar um recebimento (pendente de confirmação financeira), idempotente pela chave do pedido. */
   register(context: TenantContext, input: Record<string, unknown>) {
-    return runInTenant(context, async (scope) => {
-      const issues: ErrorDetail[] = []
-      const t = context.tenantId
-      const purpose =
-        input.purpose === 'INVOICE_RECEIPT'
-          ? 'INVOICE_RECEIPT'
-          : input.purpose === 'RECEIPT' || input.purpose === undefined
-            ? 'RECEIPT'
-            : null
-      if (!purpose)
-        issues.push({ path: 'purpose', code: 'INVALID', message: 'Recibo ou factura-recibo.' })
-      for (const k of ['legalEntityId', 'customerId'] as const)
-        if (!isUuid(input[k])) issues.push({ path: k, code: 'REQUIRED', message: 'Obrigatório.' })
-      const amount = parseScaled(input.amount, 2)
-      if (amount === null || amount === 0n)
-        issues.push({
-          path: 'amount',
-          code: 'INVALID',
-          message: 'Valor maior que 0, 2 casas, em texto.',
-        })
-      if (!(METHODS as readonly unknown[]).includes(input.method))
-        issues.push({ path: 'method', code: 'INVALID', message: 'Meio de pagamento inválido.' })
-      const date = input.receivedDate
-      if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))
-        issues.push({ path: 'receivedDate', code: 'INVALID', message: 'Data obrigatória.' })
-      else if (date > today())
-        issues.push({
-          path: 'receivedDate',
-          code: 'FUTURE',
-          message: 'Não se regista um recebimento futuro.',
-        })
-      const key = typeof input.requestKey === 'string' ? input.requestKey.trim() : ''
-      if (!/^[A-Za-z0-9:._-]{8,80}$/.test(key))
-        issues.push({
-          path: 'requestKey',
-          code: 'INVALID',
-          message: 'Chave do pedido (8 a 80 caracteres).',
-        })
-      const reference =
-        typeof input.reference === 'string' && input.reference.trim()
-          ? input.reference.trim()
-          : null
-      if (reference && reference.length > 80)
-        issues.push({ path: 'reference', code: 'LENGTH', message: 'Até 80 caracteres.' })
-      if (['TRANSFER', 'CARD', 'CHEQUE'].includes(input.method as string) && !reference)
-        issues.push({
-          path: 'reference',
-          code: 'REQUIRED',
-          message: 'Indique a referência do movimento.',
-        })
-      const notes =
-        typeof input.notes === 'string' && input.notes.trim() ? input.notes.trim() : null
-      if (notes && notes.length > 500)
-        issues.push({ path: 'notes', code: 'LENGTH', message: 'Até 500 caracteres.' })
-      const allocations: { invoiceId: string; amount: bigint }[] = []
-      if (purpose === 'RECEIPT' && input.allocations !== undefined) {
-        if (!Array.isArray(input.allocations) || input.allocations.length > 100)
-          issues.push({ path: 'allocations', code: 'INVALID', message: 'Até 100 facturas.' })
-        else
-          input.allocations.forEach((x: any, i: number) => {
-            const v = parseScaled(x?.amount, 2)
-            if (!isUuid(x?.invoiceId))
-              issues.push({
-                path: `allocations.${i}.invoiceId`,
-                code: 'REQUIRED',
-                message: 'Factura.',
-              })
-            if (v === null || v === 0n)
-              issues.push({
-                path: `allocations.${i}.amount`,
-                code: 'INVALID',
-                message: 'Valor maior que 0.',
-              })
-            if (allocations.some((y) => y.invoiceId === x?.invoiceId))
-              issues.push({
-                path: `allocations.${i}.invoiceId`,
-                code: 'DUPLICATE',
-                message: 'Factura repetida.',
-              })
-            allocations.push({ invoiceId: x?.invoiceId, amount: v ?? 0n })
-          })
-      }
-      fail(issues)
-      const le = input.legalEntityId as string
-      if (!covers((await scopesOf(scope)).manage, le))
-        throw ApiError.forbidden('OUT_OF_SCOPE', 'Não gere recebimentos desta entidade.')
-      const hash = createHash('sha256')
-        .update(
-          JSON.stringify([
-            purpose,
-            le,
-            input.customerId,
-            scaledText(amount!, 2),
-            input.method,
-            reference,
-            date,
-            input.invoiceId ?? null,
-            allocations.map((a) => [a.invoiceId, scaledText(a.amount, 2)]),
-          ])
-        )
-        .digest('hex')
-      await scope.trx.rawQuery('select pg_advisory_xact_lock(hashtext(?))', [
-        `receipt:${t}:${le}:${key}`,
-      ])
-      const prev = (
-        await scope.trx.rawQuery(
-          `select id, request_hash from sales_receipts where tenant_id = ? and legal_entity_id = ? and request_key = ?`,
-          [t, le, key]
-        )
-      ).rows[0] as any
-      if (prev) {
-        if (prev.request_hash !== hash)
-          throw ApiError.conflict(
-            'IDEMPOTENCY_MISMATCH',
-            'Esta chave já foi usada num recebimento diferente.'
-          )
-        return detail(scope, prev.id)
-      }
-      const c = (
-        await scope.trx.rawQuery(
-          `select id, currency from customers where tenant_id = ? and id = ?`,
-          [t, input.customerId as string]
-        )
-      ).rows[0] as any
-      if (!c) fail([{ path: 'customerId', code: 'NOT_FOUND', message: 'Cliente inexistente.' }])
-      let currency =
-        typeof input.currency === 'string' && /^[A-Za-z]{3}$/.test(input.currency)
-          ? input.currency.toUpperCase()
-          : String(c.currency).trim()
-      let invoiceId: string | null = null
-      if (purpose === 'INVOICE_RECEIPT') {
-        const inv = await invoiceForPayment(scope, input.invoiceId as string)
-        if (!inv || inv.legalEntityId !== le || inv.customerId !== c.id)
-          fail([
-            {
-              path: 'invoiceId',
-              code: 'NOT_FOUND',
-              message: 'Factura-recibo inexistente para este cliente e entidade.',
-            },
-          ])
-        if (inv!.status !== 'DRAFT' || inv!.documentKind !== 'INVOICE_RECEIPT')
-          throw ApiError.conflict(
-            'INVALID_STATE',
-            'Só uma factura-recibo em rascunho se emite com um recebimento.'
-          )
-        if (cents(inv!.payable) !== amount)
-          throw new ApiError(
-            409,
-            'AMOUNT_MISMATCH',
-            `O recebimento tem de ser o total a pagar da factura-recibo (${inv!.payable}).`,
-            [{ path: 'amount', code: 'AMOUNT_MISMATCH', message: `Total: ${inv!.payable}.` }]
-          )
-        currency = inv!.currency
-        invoiceId = inv!.id
-      }
-      if (
-        input.bankAccountId !== undefined &&
-        input.bankAccountId !== null &&
-        input.bankAccountId !== ''
-      ) {
-        const b = isUuid(input.bankAccountId)
-          ? ((
-              await scope.trx.rawQuery(
-                `select legal_entity_id, status, currency from bank_accounts where tenant_id = ? and id = ?`,
-                [t, input.bankAccountId]
-              )
-            ).rows[0] as any)
-          : null
-        if (!b || b.legal_entity_id !== le || b.status !== 'ACTIVE')
-          fail([
-            {
-              path: 'bankAccountId',
-              code: 'NOT_FOUND',
-              message: 'Conta bancária activa inexistente nesta entidade.',
-            },
-          ])
-        if (String(b.currency).trim() !== currency)
-          fail([
-            {
-              path: 'bankAccountId',
-              code: 'CURRENCY_MISMATCH',
-              message: 'A conta é de outra moeda.',
-            },
-          ])
-      } else if (input.method === 'TRANSFER')
-        fail([
-          {
-            path: 'bankAccountId',
-            code: 'REQUIRED',
-            message: 'Indique a conta que recebeu a transferência.',
-          },
-        ])
-      // Afectações: facturas emitidas do mesmo cliente, entidade e moeda; nunca acima do que falta receber.
-      let sum = 0n
-      for (const [i, x] of allocations.entries()) {
-        const inv = await invoiceForPayment(scope, x.invoiceId)
-        if (!inv || inv.legalEntityId !== le || inv.customerId !== c.id)
-          issues.push({
-            path: `allocations.${i}.invoiceId`,
-            code: 'NOT_FOUND',
-            message: 'Factura inexistente para este cliente e entidade.',
-          })
-        else if (!['ISSUED', 'CORRECTED'].includes(inv.status))
-          issues.push({
-            path: `allocations.${i}.invoiceId`,
-            code: 'NOT_ISSUED',
-            message: 'Só facturas emitidas.',
-          })
-        else if (inv.currency !== currency)
-          issues.push({
-            path: `allocations.${i}.invoiceId`,
-            code: 'CURRENCY_MISMATCH',
-            message: 'Factura noutra moeda.',
-          })
-        else if (x.amount > cents(inv.open))
-          issues.push({
-            path: `allocations.${i}.amount`,
-            code: 'OVER_PAYMENT',
-            message: `A factura ${inv.number} só tem ${inv.open} por receber.`,
-          })
-        sum += x.amount
-      }
-      if (sum > amount!)
-        issues.push({
-          path: 'allocations',
-          code: 'OVER_ALLOCATED',
-          message: 'As afectações passam o valor recebido.',
-        })
-      fail(issues)
-      let ins: any
-      try {
-        ins = await scope.trx.rawQuery(
-          `insert into sales_receipts (tenant_id, legal_entity_id, customer_id, purpose, invoice_id, currency, amount, method, bank_account_id,
-             reference, received_date, request_key, request_hash, notes, created_by, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
-          [
-            t,
-            le,
-            c.id,
-            purpose,
-            invoiceId,
-            currency,
-            scaledText(amount!, 2),
-            input.method,
-            input.bankAccountId || null,
-            reference,
-            date,
-            key,
-            hash,
-            notes,
-            context.userId,
-            context.userId,
-          ] as never[]
-        )
-      } catch (e: any) {
-        if (e?.code === '23505' && String(e.constraint ?? '').startsWith('sales_receipts_fr'))
-          throw ApiError.conflict(
-            'FR_PENDING',
-            'Esta factura-recibo já tem um recebimento pendente ou confirmado.'
-          )
-        throw e
-      }
-      const id = (ins.rows[0] as any).id as string
-      for (const x of allocations)
-        await scope.trx.rawQuery(
-          `insert into sales_receipt_allocations (tenant_id, receipt_id, invoice_id, amount, created_by, updated_by) values (?, ?, ?, ?, ?, ?)`,
-          [t, id, x.invoiceId, scaledText(x.amount, 2), context.userId, context.userId] as never[]
-        )
-      await audit(scope, {
-        action: 'sales_receipt.registered',
-        entityType: 'sales_receipt',
-        entityId: id,
-        changes: { amount: { from: null, to: scaledText(amount!, 2) } },
-        metadata: { purpose, allocated: scaledText(sum, 2), method: input.method },
-      })
-      return detail(scope, id)
-    })
+    return runInTenant(context, (scope) =>
+      registerReceiptIn(scope, input, { createdBy: context.userId!, direct: true })
+    )
   }
 
   /**
@@ -712,87 +815,7 @@ export class ReceiptService {
    * ou emite a factura-recibo, e o excedente fica como adiantamento. Tudo ou nada.
    */
   confirm(context: TenantContext, id: string, input: Record<string, unknown>) {
-    return runInTenant(context, async (scope) => {
-      const { r } = await authorized(scope, id, 'confirm', true)
-      if (r.status !== 'PENDING')
-        throw ApiError.conflict('INVALID_STATE', 'Só se confirma um recebimento pendente.')
-      versionCheck(r, input.expectedVersion)
-      if (r.created_by === context.userId)
-        throw ApiError.forbidden('SELF_CONFIRMATION', 'Quem registou o recebimento não o confirma.')
-      const amount = cents(r.amount)
-      const fields: Record<string, unknown> = {
-        status: 'CONFIRMED',
-        confirmed_by: context.userId,
-        confirmed_at: new Date(),
-      }
-      let documentRef: string
-      if (r.purpose === 'INVOICE_RECEIPT') {
-        const draft = await lockDraftInvoice(scope, r.invoice_id)
-        if (draft.status !== 'DRAFT')
-          throw ApiError.conflict('INVALID_STATE', 'A factura-recibo já não está em rascunho.')
-        const issued = await issueDraft(scope, draft, input.seriesId)
-        if (cents(issued.payable) !== amount)
-          throw new ApiError(
-            409,
-            'AMOUNT_MISMATCH',
-            `O total da factura-recibo à emissão é ${issued.payable}: registe o recebimento com esse valor.`
-          )
-        const paid = await applyInvoicePayment(scope, r.invoice_id, scaledText(amount, 2))
-        documentRef = paid.number
-        Object.assign(fields, { allocated_total: scaledText(amount, 2), advance_total: '0.00' })
-      } else {
-        const allocations = (
-          await scope.trx.rawQuery(
-            `select invoice_id, amount from sales_receipt_allocations where tenant_id = ? and receipt_id = ? order by invoice_id`,
-            [context.tenantId, id]
-          )
-        ).rows as any[]
-        let sum = 0n
-        for (const x of allocations) {
-          await applyInvoicePayment(scope, x.invoice_id, money(x.amount))
-          sum += cents(x.amount)
-        }
-        const seriesId = await receiptSeries(
-          scope,
-          r.legal_entity_id,
-          Number(String(r.rdate).slice(0, 4)),
-          input.seriesId
-        )
-        const no = await allocateFiscalNumber(scope, {
-          seriesId,
-          legalEntityId: r.legal_entity_id,
-          documentKind: 'RECEIPT',
-          issueDate: r.rdate,
-          documentType: 'SALES_RECEIPT',
-          documentId: id,
-        })
-        documentRef = no.formatted
-        Object.assign(fields, {
-          series_id: no.seriesId,
-          fiscal_number: no.number,
-          number: no.formatted,
-          allocated_total: scaledText(sum, 2),
-          advance_total: scaledText(amount - sum, 2),
-        })
-      }
-      await setReceipt(scope, id, fields)
-      await recordSalesEvent(scope, {
-        documentType: 'RECEIPT',
-        documentId: id,
-        legalEntityId: r.legal_entity_id,
-        ref: documentRef,
-        occurredOn: r.rdate,
-        customerId: r.customer_id,
-      })
-      await audit(scope, {
-        action: 'sales_receipt.confirmed',
-        entityType: 'sales_receipt',
-        entityId: id,
-        changes: { status: { from: 'PENDING', to: 'CONFIRMED' } },
-        metadata: { document: documentRef, advance: fields.advance_total ?? '0.00' },
-      })
-      return detail(scope, id)
-    })
+    return runInTenant(context, (scope) => confirmReceiptIn(scope, id, input, { direct: true }))
   }
 
   decide(
@@ -902,4 +925,47 @@ export async function receiptAccess(scope: TenantScope, id: string) {
   if (!r) return null
   const g = rights(await scopesOf(scope), r.legal_entity_id)
   return g.read ? { read: true, write: g.manage || g.confirm } : null
+}
+
+/**
+ * CONTRATO para as Finanças (11.3): regista e confirma um recibo na mesma transacção. Quem registou é quem preparou o
+ * pagamento nas Finanças (`registeredBy`); quem confirma é o utilizador do pedido (outra pessoa, verificado nas
+ * Finanças e na base). Afecta as facturas, numera o recibo pela série em simulação, guarda o excedente como
+ * adiantamento e grava o evento contabilístico do recebimento. Idempotente pela chave.
+ */
+export async function settleSalesReceipt(
+  scope: TenantScope,
+  input: {
+    requestKey: string
+    legalEntityId: string
+    customerId: string
+    currency: string
+    amount: string
+    method: string
+    bankAccountId: string | null
+    reference: string | null
+    receivedDate: string
+    allocations: { invoiceId: string; amount: string }[]
+  },
+  registeredBy: string
+) {
+  const r = await registerReceiptIn(
+    scope,
+    { ...input, purpose: 'RECEIPT' },
+    { createdBy: registeredBy, direct: false }
+  )
+  if (r.status === 'CONFIRMED') return { id: r.id, number: r.number }
+  const c = await confirmReceiptIn(scope, r.id, {}, { direct: false })
+  return { id: c.id, number: c.number }
+}
+
+/** CONTRATO: clientes do terceiro (para as Finanças encontrarem o cliente de um título a receber). */
+export async function customerOfPartner(scope: TenantScope, partnerId: string) {
+  const r = (
+    await scope.trx.rawQuery(`select id from customers where tenant_id = ? and partner_id = ?`, [
+      scope.context.tenantId,
+      partnerId,
+    ])
+  ).rows[0] as any
+  return (r?.id as string) ?? null
 }

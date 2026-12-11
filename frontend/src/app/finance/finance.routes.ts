@@ -11,6 +11,7 @@ const READ = [
   'finance.treasury.confirm',
 ];
 
+const PAYMENTS = ['finance.payments.read', 'finance.payments.manage', 'finance.payments.confirm'];
 const TITLES = ['finance.titles.read', 'finance.titles.manage'];
 
 export const FINANCE_ROUTES: Routes = [
@@ -96,6 +97,38 @@ export const FINANCE_ROUTES: Routes = [
     canActivate: [accessGuard],
     data: { anyOf: TITLES, anyScope: true },
     loadComponent: () => import('./aging').then((m) => m.FinanceAging),
+  },
+  {
+    path: 'pagamentos',
+    title: 'Pagamentos e recebimentos',
+    canActivate: [accessGuard],
+    data: { anyOf: PAYMENTS, anyScope: true },
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./payments').then((m) => m.FinancePayments),
+      },
+      {
+        path: 'novo',
+        title: 'Novo pagamento ou recebimento',
+        canActivate: [accessGuard],
+        canDeactivate: [unsavedChangesGuard],
+        data: { permission: 'finance.payments.manage', anyScope: true },
+        loadComponent: () => import('./payment-form').then((m) => m.FinancePaymentForm),
+      },
+      {
+        path: ':id',
+        title: 'Pagamento',
+        loadComponent: () => import('./payment-detail').then((m) => m.FinancePaymentDetail),
+      },
+    ],
+  },
+  {
+    path: 'liquidacoes',
+    title: 'Liquidações por entidade',
+    canActivate: [accessGuard],
+    data: { anyOf: ['finance.accounts.read', 'finance.accounts.manage'], anyScope: true },
+    loadComponent: () => import('./finance-settings').then((m) => m.FinanceSettings),
   },
   {
     path: 'categorias',

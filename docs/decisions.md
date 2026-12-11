@@ -1704,3 +1704,55 @@ são registados nas origens até à 11.3.
 - Até à 11.3 o liquidado pode estar desactualizado entre uma sincronização e a seguinte; como cada consulta
   sincroniza antes de ler, isso não acontece em quem consulta.
 
+## D-075 Pagamentos e recebimentos nas Finanças: execução por outra pessoa que liquida nas origens pelos contratos; liquidações por entidade (aceite)
+
+**Contexto.** O Prompt 11 pede as Finanças como fonte de verdade das liquidações, com pagamentos parciais e
+multi-documento, afectação por moeda e saldo sem sobrepagamento não autorizado, e sem duplicar documentos fiscais nem
+lançamentos. Os pagamentos já existiam nas origens:
+- recibos das Vendas, com confirmação por outra pessoa, numeração e adiantamentos (D-065);
+- pagamentos das Compras (D-056);
+- pagamentos dos salários (D-032).
+
+Cada um com as suas regras e o seu evento contabilístico.
+
+**Decisão.**
+- **Documento de pagamento nas Finanças** (`finance_payments`): sentido (recebimento/pagamento), conta financeira da
+  entidade, meio, data, referência e afectações a títulos da carteira (`finance_payment_allocations`). As afectações
+  são todas do mesmo sentido, moeda da conta e contraparte, cada uma ≤ ao em aberto. Um pagamento é todo afectado; um
+  recebimento só fica com excedente se este for aceite como adiantamento do cliente (só em facturas de venda). As
+  facturas de fornecedores pagam-se de contas bancárias, porque as Compras exigem a conta.
+- **Registo ≠ execução.** Regista quem tem `finance.payments.manage`; executa **outra pessoa** com
+  `finance.payments.confirm` (a base recusa a mesma pessoa). Na execução, tudo na mesma transacção, com a carteira
+  sincronizada e os títulos bloqueados:
+  - o em aberto é verificado outra vez; duas execuções concorrentes pelo mesmo em aberto dão uma `OVER_PAYMENT`;
+  - cada título é liquidado **na origem pelo contrato**, com as regras dela:
+    - `settleSalesReceipt`: recibo registado por quem preparou e confirmado por quem executa, numerado, com
+      adiantamento;
+    - `settleProcurementPayable`;
+    - `settlePayrollObligation`;
+  - a conta move-se com um movimento `SETTLEMENT` já confirmado.
+
+  Se a origem recusar (por exemplo, data anterior à factura), nada fica feito.
+- **Sem lançamentos duplicados.** A liquidação é contabilizada pela origem (evento de recebimento das Vendas,
+  pagamento das Compras, pagamento salarial do RH), como antes. O movimento `SETTLEMENT` da tesouraria não gera evento
+  próprio e não se estorna na tesouraria: corrige-se pelo pagamento (estornos financeiros no 11.7).
+- **As origens não duplicam as regras.** O registo e a confirmação de cada origem passaram a funções no âmbito da
+  transacção, com a opção "directo" (permissões e versão da origem) ou "pelas Finanças" (verificadas nas Finanças). Os
+  pedidos directos continuam iguais.
+- **Liquidações por entidade** (`finance_settings`): enquanto uma entidade não passar as liquidações para as Finanças,
+  as origens continuam a aceitar o registo directo. Quando passar, recusam-no com `SETTLEMENT_IN_FINANCE`:
+  - recibos e facturas-recibo nas Vendas;
+  - pagamentos nas Compras;
+  - pagamentos de salários no RH.
+
+  O verificador é registado pelas Finanças no arranque (`registerSettlementGuard`), para as origens não dependerem
+  delas. A primeira gravação da definição cria a linha antes do bloqueio (D-072).
+- **Permissões** `finance.payments.read|manage|confirm`; a definição por entidade com `finance.accounts.manage`.
+
+**Consequências.**
+- Uma entidade pode passar a tesouraria para as Finanças quando quiser, sem migração de dados: o histórico das origens
+  fica, e a carteira mostra tudo.
+- Os reembolsos de notas de crédito e os estornos de pagamentos executados continuam a fazer-se nas origens até ao
+  11.7. Os pagamentos a fornecedores e salários em moeda diferente da do título também ficam por fazer (pagamento em
+  moeda cruzada).
+

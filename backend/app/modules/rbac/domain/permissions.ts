@@ -906,6 +906,24 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
     description:
       'Sincronizar a carteira com as origens e replanear as prestações de um título (com motivo; o plano anterior fica no histórico).',
   },
+  {
+    code: 'finance.payments.read',
+    module: 'finance',
+    description:
+      'Consultar pagamentos e recebimentos das Finanças e as afectações aos títulos (por entidade legal).',
+  },
+  {
+    code: 'finance.payments.manage',
+    module: 'finance',
+    description:
+      'Registar pagamentos e recebimentos (ficam pendentes), afectados a títulos da mesma contraparte e moeda, e cancelar pendentes.',
+  },
+  {
+    code: 'finance.payments.confirm',
+    module: 'finance',
+    description:
+      'Executar pagamentos e recebimentos registados por outra pessoa: liquida os títulos nas origens e move a conta.',
+  },
 ]
 
 export const PERMISSION_CODES: ReadonlySet<string> = new Set(PERMISSIONS.map((p) => p.code))

@@ -89,6 +89,7 @@ async function sourcesOf(scope: TenantScope, le: string): Promise<Source[]> {
       [scope.context.tenantId, le]
     )
   ).rows[0] as any
+  if (!f) return []
   const functional = String(f.functional_currency).trim()
   const payroll = (await payrollObligations(scope, { legalEntityId: le })).map((o) => {
     const issue = day(o.period)

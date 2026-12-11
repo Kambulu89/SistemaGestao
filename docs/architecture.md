@@ -572,7 +572,7 @@ exportação CSV (`;`, vírgula decimal, fórmulas neutralizadas) e Excel (XLSX 
 conteúdo; `sendFile` é a resposta comum dos ficheiros privados. Configurações que nascem na primeira gravação são criadas com
 `on conflict do nothing` antes de serem bloqueadas (D-072).
 
-Prompt 11 em curso (ver `docs/reports/prompt-11.md`, D-073 e D-074). Módulo `finance`, funcionalidade `finance`. Tesouraria
+Prompt 11 em curso (ver `docs/reports/prompt-11.md`, D-073 a D-075). Módulo `finance`, funcionalidade `finance`. Tesouraria
 (11.1): `financial_accounts` sobre `bank_accounts` aprovadas (uma vez) ou caixas; `cash_sessions` (uma aberta por
 caixa, contagem com motivo na diferença); `treasury_categories`; `treasury_transactions` pendentes → confirmados por
 outra pessoa (excepção: operador na sua sessão de caixa e diferenças de contagem), confirmado fixo e corrigido por
@@ -585,5 +585,11 @@ obrigação de compra, obrigação salarial; índice único por origem), copiado
 `procurementTitleSources` e `payrollObligations` (as origens não dependem das Finanças); factos fixos, ajustes e
 liquidado copiados em cada sincronização (antes de cada consulta, a pedido e pelo comando `finance:sync-titles`);
 `finance_title_installments` em planos só de acréscimo (novo plano com motivo e soma igual ao total); antiguidade pelas
-prestações e posição por contraparte; permissões `finance.titles.read|manage`; contrato `openTitles`.
+prestações e posição por contraparte; permissões `finance.titles.read|manage`; contrato `openTitles`. Pagamentos e recebimentos (11.3): `finance_payments` com afectações a títulos (mesmo sentido, moeda e
+contraparte; ≤ em aberto; excedente só como adiantamento de cliente), registados e executados por outra pessoa; a
+execução liquida cada título na origem pelos contratos `settleSalesReceipt`, `settleProcurementPayable` e
+`settlePayrollObligation` (funções das origens no âmbito da transacção, as mesmas do pedido directo) e move a conta com
+um movimento `SETTLEMENT` (sem evento próprio: a origem contabiliza), tudo ou nada; `finance_settings` por entidade
+passa as liquidações para as Finanças e as origens recusam então o registo directo (`#shared/settlement_guard`,
+registado em `start/module_hooks.ts`); permissões `finance.payments.read|manage|confirm`.
 

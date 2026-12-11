@@ -1,6 +1,6 @@
 # Relatório — Prompt 11 (finanças, tesouraria, bancos, crédito e orçamentos)
 
-Estado: **Prompt 11 em curso** — 11.1 e 11.2 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 e D-074.
+Estado: **Prompt 11 em curso** — 11.1 a 11.3 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 a D-075.
 
 O Prompt 11 não traz sub-blocos: pede o inventário AS-IS, o TO-BE com as dependências, uma proposta de sub-blocos e o
 primeiro bloco viável de ponta a ponta. Esta é essa proposta.
@@ -209,3 +209,118 @@ Secção "Contas a receber e a pagar" no domínio Gestão Financeira:
 
 - O liquidado continua a vir das origens até à 11.3 (pagamentos e recebimentos nas Finanças).
 - Prazos, juros e descontos por política versionada: 11.8.
+
+## 11.3 Pagamentos e recebimentos
+
+Decisão D-075.
+
+### Diagnóstico
+
+Os pagamentos viviam em três origens, cada uma com as suas regras e o seu evento contabilístico:
+
+- **Vendas**: o recibo é registado e confirmado por outra pessoa, afecta as facturas, é numerado em simulação e guarda
+  o excedente como adiantamento;
+- **Compras**: pagamento com conta bancária na moeda da factura e câmbio do dia;
+- **RH**: pagamento parcial com referência.
+
+Copiar essas regras para as Finanças duplicaria a verdade. Por isso as Finanças passam a ter o documento de pagamento e
+a tesouraria, e liquidam cada título chamando a origem.
+
+### Modelo e migração (`0068_create_finance_payments`)
+
+- `finance_settings` (por entidade): `settlement_in_finance`.
+- `finance_payments`:
+  - colunas: sentido, conta, contraparte, moeda, montante, adiantamento, data, meio, referência, notas, estado
+    (pendente/executado/cancelado), quem executou, movimento da conta e chave do pedido única;
+  - a base recusa que quem registou execute; executado e cancelado são fixos; nada se apaga.
+- `finance_payment_allocations`: montante por título e o registo criado na origem (fixo depois de ligado).
+- `treasury_transactions`: tipo `SETTLEMENT` com `payment_id` (um movimento por pagamento).
+
+### Origens
+
+- **Vendas**: `register`/`confirm` dos recibos passaram a `registerReceiptIn`/`confirmReceiptIn`. Contratos:
+  - `settleSalesReceipt`: regista como quem preparou e confirma como quem executa, na mesma transacção;
+  - `customerOfPartner`.
+- **Compras**: `pay` passou a `payPayableIn`; contrato `settleProcurementPayable`.
+- **RH**: `pay` passou a `payObligationIn`; contrato `settlePayrollObligation`.
+- **Bloqueio do registo directo** quando a entidade liquida nas Finanças (`SETTLEMENT_IN_FINANCE`), por
+  `#shared/settlement_guard` registado em `start/module_hooks.ts`.
+
+### Regras e API (`/api/v1/finance`)
+
+- `POST payments`: regista, pendente e idempotente.
+  - Recusado: sem afectações, excedente não aceite, acima do em aberto, título de outro sentido, moeda diferente da
+    conta, outra contraparte.
+  - Uma transferência exige conta bancária; uma factura de fornecedor também.
+  - A referência é obrigatória nos pagamentos e nos recebimentos que não são em numerário.
+- `POST payments/:id/confirm`: executa (outra pessoa).
+  - Liquida nas origens, cria o movimento `SETTLEMENT` e sincroniza a carteira.
+  - Recusado com: `SELF_CONFIRMATION`, `INSUFFICIENT_FUNDS`, `CASH_CLOSED`, `OVER_PAYMENT`.
+  - É tudo ou nada.
+- `POST payments/:id/cancel`: pendente, com motivo.
+- `GET payments`, `GET payments/:id`.
+- `GET payments/options` (entidades e contas onde regista).
+- `GET payments/open-titles` (títulos em aberto por sentido e entidade).
+- `GET settings`, `PUT settings/:legalEntityId`.
+- Na tesouraria, o movimento `SETTLEMENT` não se estorna (`SETTLEMENT_MOVEMENT`) e não tem evento contabilístico
+  próprio.
+
+Permissões: `finance.payments.read`, `finance.payments.manage`, `finance.payments.confirm`.
+
+### Interface
+
+- **Pagamentos e recebimentos**:
+  - lista com filtros;
+  - novo pagamento ou recebimento: entidade, conta, meio, referência, contraparte, títulos com "Tudo", adiantamento
+    opcional nos recebimentos e resumo afectado/adiantamento;
+  - ficha com executar e cancelar, os títulos e a marca "Liquidado na origem", e a ligação ao movimento da conta.
+- **Liquidações por entidade**: passar para as Finanças ou voltar às origens, com confirmação.
+
+### Testes e evidências
+
+- Unitários `finance_payments_domain.spec.ts` (3):
+  - pagamento todo afectado e referência;
+  - recebimento com adiantamento aceite;
+  - excesso e data futura;
+  - validações gerais e contraparte.
+- Funcionais `finance_payments.spec.ts` (2):
+  - **recebimento** de 2 000 em duas facturas (1 100 + 550, adiantamento de 350):
+    - validações e idempotência;
+    - quem registou não executa;
+    - duas execuções em simultâneo: 200 + 409;
+    - nas Vendas, um recibo `RC` registado por quem preparou e confirmado por quem executou;
+    - facturas pagas; conta 10 000 → 12 000; títulos liquidados;
+    - um só evento contabilístico (o das Vendas);
+    - o movimento não se estorna;
+    - duas cobranças concorrentes da mesma factura: 200 + 409 `OVER_PAYMENT`;
+    - cancelamento com motivo; fixo na base;
+  - **pagamentos:**
+    - fornecedor só de conta bancária, tudo afectado e da mesma contraparte;
+    - **atomicidade**: data anterior à factura recusada pelas Compras na execução; nada muda (saldo, pagamentos nas
+      Compras);
+    - pagamento parcial e depois o resto, com o registo nas Compras de quem preparou;
+    - salários: IRT parcial e `INSUFFICIENT_FUNDS`;
+    - **liquidações nas Finanças**: recibo directo nas Vendas e pagamento directo nas Compras recusados
+      (`SETTLEMENT_IN_FINANCE`); a outra entidade continua com o registo directo; o recebimento pelas Finanças
+      continua (em numerário, na caixa);
+    - âmbito e outra empresa.
+- **Defeito encontrado pela matriz de isolamento e corrigido**: os títulos em aberto de uma entidade de outra empresa
+  davam **500**. O âmbito de empresa passava a permissão e a sincronização lia uma entidade inexistente. Agora dá 404,
+  e a sincronização ignora entidades que não existem.
+- `isolation_matrix`: 6 pedidos novos (pagamento, execução, cancelamento, títulos em aberto, pagamento em conta alheia,
+  definições) dão 404. `routes_protection` com as 9 rotas.
+- Testes das origens (recibos, pagamentos das compras e dos salários) sem alterações e a passar.
+- Frontend: `payments-model.spec.ts`; navegação.
+- Browser `p1103` (5 passos).
+
+### Pendências
+
+- Lotes de pagamento (11.4), extractos e conciliação (11.5–11.6).
+- Estornos de pagamentos executados e reembolsos pelas Finanças (11.7).
+- Pagamento em moeda diferente da do título (conversão na liquidação).
+- **E2E intermitente p1009 (integração fiscal, Prompt 10.9):** voltou a falhar uma vez na regressão deste bloco, com
+  a máquina sob carga (suite do backend e outros E2E em paralelo), e passou ao repetir sem carga. Na base, um clique em
+  "Processar fila" enviou três notas mais antigas e parou sem reclamar a factura libertada da contingência, que já
+  estava vencida. Nada se perde (o clique seguinte envia-a), mas um clique não devia parar antes do fim. A causa não
+  está confirmada; fica proposta uma investigação à parte (fila fiscal, `processFiscalQueue`/`claim`). Este bloco não
+  alterou esse código.

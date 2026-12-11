@@ -10,7 +10,14 @@ export type AccountKind = (typeof ACCOUNT_KINDS)[number]
 export const DIRECTIONS = ['IN', 'OUT'] as const
 export type Direction = (typeof DIRECTIONS)[number]
 export const CATEGORY_DIRECTIONS = ['IN', 'OUT', 'BOTH'] as const
-export const TX_KINDS = ['OPENING', 'MANUAL', 'TRANSFER', 'CASH_DIFFERENCE', 'REVERSAL'] as const
+export const TX_KINDS = [
+  'OPENING',
+  'MANUAL',
+  'TRANSFER',
+  'CASH_DIFFERENCE',
+  'REVERSAL',
+  'SETTLEMENT',
+] as const
 export type TxKind = (typeof TX_KINDS)[number]
 export const TX_STATUSES = ['PENDING', 'CONFIRMED', 'CANCELLED'] as const
 export const ACCOUNTING_SOURCE = 'FINANCE'

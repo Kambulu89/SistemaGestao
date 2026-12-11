@@ -1,5 +1,6 @@
 import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { isUuid } from '#shared/db/sql'
+import { assertDirectSettlement } from '#shared/settlement_guard'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
 import { audit } from '#modules/audit/index'
 import { permissionScope, type PermissionScope } from '#modules/rbac/index'
@@ -721,6 +722,154 @@ async function payableDetail(scope: TenantScope, id: string) {
 
 export type PayableDetail = Awaited<ReturnType<typeof payableDetail>>
 
+/**
+ * Pagamento de uma obrigação de compra. Directo (`direct`): pela API das Compras, com a permissão, a versão e o bloqueio
+ * quando a entidade liquida nas Finanças. Pelas Finanças: a permissão e a segregação já foram verificadas lá.
+ */
+async function payPayableIn(
+  scope: TenantScope,
+  id: string,
+  input: Record<string, unknown>,
+  opts: { createdBy: string; direct: boolean }
+) {
+  const t = scope.context.tenantId
+  if (!isUuid(id)) throw ApiError.notFound()
+  const p = (
+    await scope.trx.rawQuery(
+      `select * from procurement_payables where tenant_id = ? and id = ? for update`,
+      [t, id]
+    )
+  ).rows[0] as any
+  if (!p) throw ApiError.notFound()
+  if (opts.direct) {
+    const read = await permissionScope(scope, 'procurement.payables.read')
+    const pay = await permissionScope(scope, 'procurement.payables.pay')
+    if (!covers(read, p.legal_entity_id) && !covers(pay, p.legal_entity_id))
+      throw ApiError.notFound()
+    if (!covers(pay, p.legal_entity_id))
+      throw ApiError.forbidden('OUT_OF_SCOPE', 'Não regista pagamentos desta entidade.')
+    if (Number(p.version) !== Number(input.expectedVersion))
+      throw ApiError.versionConflict(Number(p.version))
+    await assertDirectSettlement(scope, p.legal_entity_id)
+  }
+  const { payment, issues } = normalizePayment(input, today())
+  const balance = c2(p.amount) - c2(p.credited_amount) - c2(p.paid_amount)
+  if (!issues.length && payment.amount > balance)
+    issues.push({
+      path: 'amount',
+      code: 'OVER_BALANCE',
+      message: `O saldo em dívida é ${money(balance < 0n ? 0n : balance)}.`,
+    })
+  const currency = String(p.currency).trim()
+  const bank = isUuid(input.bankAccountId)
+    ? ((
+        await scope.trx.rawQuery(
+          `select legal_entity_id, currency, status, bank_name from bank_accounts where tenant_id = ? and id = ?`,
+          [t, input.bankAccountId]
+        )
+      ).rows[0] as any)
+    : null
+  if (!bank || bank.legal_entity_id !== p.legal_entity_id || bank.status !== 'ACTIVE')
+    issues.push({
+      path: 'bankAccountId',
+      code: 'INVALID',
+      message: 'Conta bancária activa desta entidade legal.',
+    })
+  else if (String(bank.currency).trim() !== currency)
+    issues.push({
+      path: 'bankAccountId',
+      code: 'CURRENCY_MISMATCH',
+      message: `A conta tem de ser em ${currency}.`,
+    })
+  if (!issues.length) {
+    const inv = (
+      await scope.trx.rawQuery(
+        `select invoice_date from purchase_invoices where tenant_id = ? and id = ?`,
+        [t, p.invoice_id]
+      )
+    ).rows[0] as any
+    if (payment.paidOn < isoDate(inv.invoice_date)!)
+      issues.push({
+        path: 'paidOn',
+        code: 'BEFORE_INVOICE',
+        message: 'O pagamento não pode ser anterior à factura.',
+      })
+  }
+  fail(issues)
+  const le = (await legalEntityFacts(scope, p.legal_entity_id))!
+  let rate = 10n ** 10n
+  if (currency !== le.functionalCurrency) {
+    const fx = await rateOn(scope, currency, le.functionalCurrency, payment.paidOn)
+    if (!fx)
+      throw ApiError.conflict(
+        'NO_RATE',
+        `Sem câmbio ${currency}→${le.functionalCurrency} na data do pagamento: registe-o em Câmbios.`
+      )
+    rate = parseScaled(String(fx.rate), 10)!
+  }
+  const ins = await scope.trx.rawQuery(
+    `insert into procurement_payments (tenant_id, payable_id, bank_account_id, paid_on, amount, exchange_rate,
+        amount_functional, reference, notes, created_by, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     returning id`,
+    [
+      t,
+      id,
+      input.bankAccountId,
+      payment.paidOn,
+      money(payment.amount),
+      scaledText(rate, 10),
+      money(toFunctional(payment.amount, rate)),
+      payment.reference,
+      payment.notes,
+      opts.createdBy,
+      scope.context.userId,
+    ] as never[]
+  )
+  const paymentId = (ins.rows[0] as { id: string }).id
+  const paid = c2(p.paid_amount) + payment.amount
+  const status = payableStatus({ amount: c2(p.amount), credited: c2(p.credited_amount), paid })
+  await scope.trx.rawQuery(
+    `update procurement_payables set paid_amount = ?, status = ?, updated_by = ?, updated_at = now(),
+        version = version + 1 where tenant_id = ? and id = ?`,
+    [money(paid), status, scope.context.userId, t, id] as never[]
+  )
+  const sup = (
+    await scope.trx.rawQuery(
+      `select bp.code, i.number from purchase_invoices i join suppliers s on s.tenant_id = i.tenant_id and s.id = i.supplier_id
+         join business_partners bp on bp.tenant_id = s.tenant_id and bp.id = s.partner_id
+        where i.tenant_id = ? and i.id = ?`,
+      [t, p.invoice_id]
+    )
+  ).rows[0] as any
+  const a = paymentAmounts(payment.amount, r10(p.exchange_rate), rate)
+  const ev = await insertAccountingEvent(scope, {
+    le: p.legal_entity_id,
+    documentType: 'PAYMENT',
+    documentId: paymentId,
+    event: 'PAYMENT',
+    ref: `${sup.number} ${payment.reference}`,
+    occurredOn: payment.paidOn,
+    total: a.total,
+    amounts: a.amounts,
+    costCenterId: p.cost_center_id,
+    thirdPartyRef: sup.code,
+    key: `payment:${paymentId}`,
+  })
+  if (ev) await send(scope, ev)
+  await audit(scope, {
+    action: 'procurement_payable.paid',
+    entityType: 'procurement_payable',
+    entityId: id,
+    changes: {
+      paidAmount: { from: money(c2(p.paid_amount)), to: money(paid) },
+      status: { from: p.status, to: status },
+    },
+    metadata: { paymentId, reference: payment.reference },
+  })
+  // A ficha verifica a permissão de leitura das Compras: só no pedido directo.
+  return { paymentId, detail: opts.direct ? await payableDetail(scope, id) : null }
+}
+
 export class PayableService {
   list(
     context: TenantContext,
@@ -814,138 +963,8 @@ export class PayableService {
   /** Registar um pagamento: com a obrigação bloqueada, nunca acima do saldo; evento `PAYMENT` à contabilidade. */
   pay(context: TenantContext, id: string, input: Record<string, unknown>) {
     return runInTenant(context, async (scope) => {
-      const t = context.tenantId
-      if (!isUuid(id)) throw ApiError.notFound()
-      const p = (
-        await scope.trx.rawQuery(
-          `select * from procurement_payables where tenant_id = ? and id = ? for update`,
-          [t, id]
-        )
-      ).rows[0] as any
-      if (!p) throw ApiError.notFound()
-      const read = await permissionScope(scope, 'procurement.payables.read')
-      const pay = await permissionScope(scope, 'procurement.payables.pay')
-      if (!covers(read, p.legal_entity_id) && !covers(pay, p.legal_entity_id))
-        throw ApiError.notFound()
-      if (!covers(pay, p.legal_entity_id))
-        throw ApiError.forbidden('OUT_OF_SCOPE', 'Não regista pagamentos desta entidade.')
-      if (Number(p.version) !== Number(input.expectedVersion))
-        throw ApiError.versionConflict(Number(p.version))
-      const { payment, issues } = normalizePayment(input, today())
-      const balance = c2(p.amount) - c2(p.credited_amount) - c2(p.paid_amount)
-      if (!issues.length && payment.amount > balance)
-        issues.push({
-          path: 'amount',
-          code: 'OVER_BALANCE',
-          message: `O saldo em dívida é ${money(balance < 0n ? 0n : balance)}.`,
-        })
-      const currency = String(p.currency).trim()
-      const bank = isUuid(input.bankAccountId)
-        ? ((
-            await scope.trx.rawQuery(
-              `select legal_entity_id, currency, status, bank_name from bank_accounts where tenant_id = ? and id = ?`,
-              [t, input.bankAccountId]
-            )
-          ).rows[0] as any)
-        : null
-      if (!bank || bank.legal_entity_id !== p.legal_entity_id || bank.status !== 'ACTIVE')
-        issues.push({
-          path: 'bankAccountId',
-          code: 'INVALID',
-          message: 'Conta bancária activa desta entidade legal.',
-        })
-      else if (String(bank.currency).trim() !== currency)
-        issues.push({
-          path: 'bankAccountId',
-          code: 'CURRENCY_MISMATCH',
-          message: `A conta tem de ser em ${currency}.`,
-        })
-      if (!issues.length) {
-        const inv = (
-          await scope.trx.rawQuery(
-            `select invoice_date from purchase_invoices where tenant_id = ? and id = ?`,
-            [t, p.invoice_id]
-          )
-        ).rows[0] as any
-        if (payment.paidOn < isoDate(inv.invoice_date)!)
-          issues.push({
-            path: 'paidOn',
-            code: 'BEFORE_INVOICE',
-            message: 'O pagamento não pode ser anterior à factura.',
-          })
-      }
-      fail(issues)
-      const le = (await legalEntityFacts(scope, p.legal_entity_id))!
-      let rate = 10n ** 10n
-      if (currency !== le.functionalCurrency) {
-        const fx = await rateOn(scope, currency, le.functionalCurrency, payment.paidOn)
-        if (!fx)
-          throw ApiError.conflict(
-            'NO_RATE',
-            `Sem câmbio ${currency}→${le.functionalCurrency} na data do pagamento: registe-o em Câmbios.`
-          )
-        rate = parseScaled(String(fx.rate), 10)!
-      }
-      const ins = await scope.trx.rawQuery(
-        `insert into procurement_payments (tenant_id, payable_id, bank_account_id, paid_on, amount, exchange_rate,
-            amount_functional, reference, notes, created_by, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         returning id`,
-        [
-          t,
-          id,
-          input.bankAccountId,
-          payment.paidOn,
-          money(payment.amount),
-          scaledText(rate, 10),
-          money(toFunctional(payment.amount, rate)),
-          payment.reference,
-          payment.notes,
-          context.userId,
-          context.userId,
-        ] as never[]
-      )
-      const paymentId = (ins.rows[0] as { id: string }).id
-      const paid = c2(p.paid_amount) + payment.amount
-      const status = payableStatus({ amount: c2(p.amount), credited: c2(p.credited_amount), paid })
-      await scope.trx.rawQuery(
-        `update procurement_payables set paid_amount = ?, status = ?, updated_by = ?, updated_at = now(),
-            version = version + 1 where tenant_id = ? and id = ?`,
-        [money(paid), status, context.userId, t, id] as never[]
-      )
-      const sup = (
-        await scope.trx.rawQuery(
-          `select bp.code, i.number from purchase_invoices i join suppliers s on s.tenant_id = i.tenant_id and s.id = i.supplier_id
-             join business_partners bp on bp.tenant_id = s.tenant_id and bp.id = s.partner_id
-            where i.tenant_id = ? and i.id = ?`,
-          [t, p.invoice_id]
-        )
-      ).rows[0] as any
-      const a = paymentAmounts(payment.amount, r10(p.exchange_rate), rate)
-      const ev = await insertAccountingEvent(scope, {
-        le: p.legal_entity_id,
-        documentType: 'PAYMENT',
-        documentId: paymentId,
-        event: 'PAYMENT',
-        ref: `${sup.number} ${payment.reference}`,
-        occurredOn: payment.paidOn,
-        total: a.total,
-        amounts: a.amounts,
-        costCenterId: p.cost_center_id,
-        thirdPartyRef: sup.code,
-        key: `payment:${paymentId}`,
-      })
-      if (ev) await send(scope, ev)
-      await audit(scope, {
-        action: 'procurement_payable.paid',
-        entityType: 'procurement_payable',
-        entityId: id,
-        changes: {
-          paidAmount: { from: money(c2(p.paid_amount)), to: money(paid) },
-          status: { from: p.status, to: status },
-        },
-        metadata: { paymentId, reference: payment.reference },
-      })
-      return payableDetail(scope, id)
+      const r = await payPayableIn(scope, id, input, { createdBy: context.userId!, direct: true })
+      return r.detail!
     })
   }
 
@@ -1281,4 +1300,25 @@ export async function procurementTitleSources(scope: TenantScope, legalEntityId:
     adjustments: money(-c2(p.credited_amount)),
     settled: money(c2(p.paid_amount)),
   }))
+}
+
+/**
+ * CONTRATO para as Finanças (11.3): paga uma obrigação de compra (parcial ou total) na transacção das Finanças, com as
+ * mesmas regras do pagamento directo (nunca acima do saldo, conta bancária da entidade na moeda da factura, data não
+ * anterior à factura, câmbio do dia) e o mesmo evento contabilístico. Quem registou é quem preparou nas Finanças.
+ */
+export async function settleProcurementPayable(
+  scope: TenantScope,
+  payableId: string,
+  input: {
+    amount: string
+    paidOn: string
+    bankAccountId: string
+    reference: string
+    notes?: string | null
+  },
+  registeredBy: string
+) {
+  const r = await payPayableIn(scope, payableId, input, { createdBy: registeredBy, direct: false })
+  return { id: r.paymentId }
 }

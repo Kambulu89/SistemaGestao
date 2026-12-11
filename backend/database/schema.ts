@@ -2178,6 +2178,113 @@ export class FinanceAccountingEventSchema extends BaseModel {
   declare version: number
 }
 
+export class FinancePaymentAllocationSchema extends BaseModel {
+  static $columns = ['amount', 'createdAt', 'createdBy', 'id', 'originSettlementId', 'paymentId', 'tenantId', 'titleId', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = FinancePaymentAllocationSchema.$columns
+  @column()
+  declare amount: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare originSettlementId: string | null
+  @column()
+  declare paymentId: string
+  @column()
+  declare tenantId: string
+  @column()
+  declare titleId: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
+export class FinancePaymentSchema extends BaseModel {
+  static $columns = ['advance', 'amount', 'confirmedAt', 'confirmedBy', 'createdAt', 'createdBy', 'currency', 'decisionReason', 'direction', 'financialAccountId', 'id', 'legalEntityId', 'method', 'notes', 'partnerId', 'partyLabel', 'reference', 'requestHash', 'requestKey', 'status', 'tenantId', 'treasuryTransactionId', 'updatedAt', 'updatedBy', 'valueDate', 'version'] as const
+  $columns = FinancePaymentSchema.$columns
+  @column()
+  declare advance: string
+  @column()
+  declare amount: string
+  @column.dateTime()
+  declare confirmedAt: DateTime | null
+  @column()
+  declare confirmedBy: string | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column()
+  declare currency: string
+  @column()
+  declare decisionReason: string | null
+  @column()
+  declare direction: string
+  @column()
+  declare financialAccountId: string
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare legalEntityId: string
+  @column()
+  declare method: string
+  @column()
+  declare notes: string | null
+  @column()
+  declare partnerId: string | null
+  @column()
+  declare partyLabel: string
+  @column()
+  declare reference: string | null
+  @column()
+  declare requestHash: string
+  @column()
+  declare requestKey: string
+  @column()
+  declare status: string
+  @column()
+  declare tenantId: string
+  @column()
+  declare treasuryTransactionId: string | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column.date()
+  declare valueDate: DateTime
+  @column()
+  declare version: number
+}
+
+export class FinanceSettingSchema extends BaseModel {
+  static $columns = ['createdAt', 'createdBy', 'id', 'legalEntityId', 'settlementInFinance', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = FinanceSettingSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare legalEntityId: string
+  @column()
+  declare settlementInFinance: boolean
+  @column()
+  declare tenantId: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
 export class FinanceTitleInstallmentSchema extends BaseModel {
   static $columns = ['amount', 'createdAt', 'createdBy', 'dueDate', 'id', 'planNo', 'reason', 'seq', 'tenantId', 'titleId', 'updatedAt', 'updatedBy', 'version'] as const
   $columns = FinanceTitleInstallmentSchema.$columns
@@ -10214,7 +10321,7 @@ export class TreasuryCategorySchema extends BaseModel {
 }
 
 export class TreasuryTransactionSchema extends BaseModel {
-  static $columns = ['amount', 'cashSessionId', 'categoryId', 'confirmedAt', 'confirmedBy', 'counterparty', 'createdAt', 'createdBy', 'currency', 'decisionReason', 'description', 'direction', 'financialAccountId', 'id', 'kind', 'legalEntityId', 'reference', 'requestHash', 'requestKey', 'reversalOfId', 'status', 'tenantId', 'transferId', 'updatedAt', 'updatedBy', 'valueDate', 'version'] as const
+  static $columns = ['amount', 'cashSessionId', 'categoryId', 'confirmedAt', 'confirmedBy', 'counterparty', 'createdAt', 'createdBy', 'currency', 'decisionReason', 'description', 'direction', 'financialAccountId', 'id', 'kind', 'legalEntityId', 'paymentId', 'reference', 'requestHash', 'requestKey', 'reversalOfId', 'status', 'tenantId', 'transferId', 'updatedAt', 'updatedBy', 'valueDate', 'version'] as const
   $columns = TreasuryTransactionSchema.$columns
   @column()
   declare amount: string
@@ -10248,6 +10355,8 @@ export class TreasuryTransactionSchema extends BaseModel {
   declare kind: string
   @column()
   declare legalEntityId: string
+  @column()
+  declare paymentId: string | null
   @column()
   declare reference: string | null
   @column()

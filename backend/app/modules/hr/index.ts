@@ -15,3 +15,4 @@ export { payrollObligations } from '#modules/hr/application/payroll_payment_serv
 export { certificateAccess } from '#modules/hr/application/training_service'
 export { disciplinaryCaseAccess } from '#modules/hr/application/discipline_service'
 export { terminationAccess } from '#modules/hr/application/termination_service'
+export { settlePayrollObligation } from '#modules/hr/application/payroll_payment_service'

@@ -256,6 +256,7 @@ function txView(x: any, g?: ReturnType<typeof rights>, me?: string | null) {
     reversalOfId: (x.reversal_of_id as string) ?? null,
     reversedById: (x.reversed_by_id as string) ?? null,
     cashSessionId: (x.cash_session_id as string) ?? null,
+    paymentId: (x.payment_id as string) ?? null,
     status: x.status as string,
     createdBy: (x.creator as string) ?? null,
     createdAt: new Date(x.created_at).toISOString(),
@@ -270,6 +271,7 @@ function txView(x: any, g?: ReturnType<typeof rights>, me?: string | null) {
             x.status === 'CONFIRMED' &&
             g.confirm &&
             x.kind !== 'REVERSAL' &&
+            x.kind !== 'SETTLEMENT' &&
             !x.reversed_by_id &&
             (x.kind !== 'TRANSFER' || x.direction === 'OUT'),
         }
@@ -1503,6 +1505,12 @@ export class TreasuryTransactionService {
         )
       if (head.kind === 'REVERSAL')
         throw ApiError.conflict('INVALID_STATE', 'Um estorno não se estorna.')
+      // A liquidação de um pagamento ou recebimento mexe também na origem (factura, obrigação): não se estorna aqui.
+      if (head.kind === 'SETTLEMENT')
+        throw ApiError.conflict(
+          'SETTLEMENT_MOVEMENT',
+          'Este movimento é a liquidação de um pagamento ou recebimento: corrige-se pelo próprio pagamento.'
+        )
       if (Number(raw.expectedVersion) !== Number(head.version))
         throw ApiError.versionConflict(Number(head.version))
       const done = (

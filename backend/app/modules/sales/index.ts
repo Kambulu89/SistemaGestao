@@ -70,3 +70,4 @@ export {
   SalesIntegrationService,
   salesSettlements,
 } from '#modules/sales/application/sales_integration_service'
+export { customerOfPartner, settleSalesReceipt } from '#modules/sales/application/receipt_service'

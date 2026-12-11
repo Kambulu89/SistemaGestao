@@ -988,6 +988,24 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de finance.titles.read/manage por entidade legal, verificado no serviço',
   'POST /api/v1/finance/titles/:id/installments':
     'âmbito RBAC de finance.titles.read/manage por entidade legal, verificado no serviço (replanear exige motivo; o plano anterior fica)',
+  'GET /api/v1/finance/payments':
+    'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/payments/options':
+    'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/payments/open-titles':
+    'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/payments':
+    'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/payments/:id':
+    'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/payments/:id/confirm':
+    'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço (executar exige outra pessoa)',
+  'POST /api/v1/finance/payments/:id/cancel':
+    'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/settings':
+    'âmbito RBAC de finance.accounts.read/manage por entidade legal, verificado no serviço',
+  'PUT /api/v1/finance/settings/:legalEntityId':
+    'âmbito RBAC de finance.accounts.manage por entidade legal, verificado no serviço',
   'GET /api/v1/sales/reports/options':
     'âmbito RBAC de sales.reports.read por entidade legal, verificado no serviço',
   'GET /api/v1/sales/reports/:kind':

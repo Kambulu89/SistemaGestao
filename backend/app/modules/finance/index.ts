@@ -11,3 +11,8 @@ export {
   openTitles,
   syncTitles,
 } from '#modules/finance/application/titles_service'
+export {
+  FinancePaymentService,
+  FinanceSettingsService,
+  settlementInFinance,
+} from '#modules/finance/application/payments_service'

@@ -1099,8 +1099,18 @@ async function populate(client: any) {
       [tenant.id, le.id, salesInvoice.id]
     )
   ).rows[0] as { id: string }
+  // Pagamento pendente da empresa A (11.3), inserido directamente.
+  const financePayment = (
+    await owner.rawQuery(
+      `insert into finance_payments (tenant_id, legal_entity_id, direction, financial_account_id, party_label, currency,
+         amount, value_date, method, request_key, request_hash)
+       values (?, ?, 'IN', ?, 'Cliente A', 'AOA', 100, '2026-06-01', 'CASH', 'isolamento-pag-a', 'x') returning id`,
+      [tenant.id, le.id, financialAccount.id]
+    )
+  ).rows[0] as { id: string }
   const audit = (await as(client, s).get('/api/v1/audit-events?limit=1')).body().data[0]
   return {
+    financePayment,
     financeTitle,
     treasuryCategory,
     financialAccount,
@@ -2183,6 +2193,41 @@ test.group('isolamento | matriz entre empresas', (group) => {
       [
         'sincronizar entidade alheia',
         B.post('/api/v1/finance/titles/sync', { legalEntityId: a.le.id }),
+      ],
+      ['GET pagamento alheio', B.get(`/api/v1/finance/payments/${a.financePayment.id}`)],
+      [
+        'executar pagamento alheio',
+        B.post(`/api/v1/finance/payments/${a.financePayment.id}/confirm`, v),
+      ],
+      [
+        'cancelar pagamento alheio',
+        B.post(`/api/v1/finance/payments/${a.financePayment.id}/cancel`, {
+          ...v,
+          reason: 'xxxxxx',
+        }),
+      ],
+      [
+        'títulos em aberto de entidade alheia',
+        B.get(`/api/v1/finance/payments/open-titles?legalEntityId=${a.le.id}&direction=IN`),
+      ],
+      [
+        'pagamento em conta alheia',
+        B.post('/api/v1/finance/payments', {
+          requestKey: 'isolamento-0003',
+          accountId: a.financialAccount.id,
+          direction: 'IN',
+          method: 'CASH',
+          amount: '100',
+          valueDate: '2026-06-01',
+          allocations: [{ titleId: a.financeTitle.id, amount: '100' }],
+        }),
+      ],
+      [
+        'definições de entidade alheia',
+        B.put(`/api/v1/finance/settings/${a.le.id}`, {
+          expectedVersion: 0,
+          settlementInFinance: true,
+        }),
       ],
       [
         'repetir evento de tesouraria alheio',

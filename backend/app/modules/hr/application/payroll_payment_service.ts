@@ -1,5 +1,6 @@
 import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { isUuid } from '#shared/db/sql'
+import { assertDirectSettlement } from '#shared/settlement_guard'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
 import { audit } from '#modules/audit/index'
 import { postAccountingEvent } from '#modules/accounting/index'
@@ -194,6 +195,124 @@ export async function payrollObligations(
   }))
 }
 
+/**
+ * Pagamento de uma obrigação salarial (parcial ou total). Directo (`direct`): pela API do RH, com a permissão, a versão
+ * e o bloqueio quando a entidade liquida nas Finanças. Pelas Finanças: a permissão e a segregação já foram verificadas.
+ */
+async function payObligationIn(
+  scope: TenantScope,
+  obligationId: string,
+  input: Record<string, unknown>,
+  opts: { createdBy: string; direct: boolean; expectedVersion?: number }
+) {
+  if (!isUuid(obligationId)) throw ApiError.notFound()
+  const o = (
+    await scope.trx.rawQuery(
+      `select * from payroll_obligations where tenant_id = ? and id = ? for update`,
+      [scope.context.tenantId, obligationId]
+    )
+  ).rows[0] as any
+  if (!o) throw ApiError.notFound()
+  const u = opts.direct ? (await runFor(scope, o.run_id)).u : await findRun(scope, o.run_id)
+  if (!u) throw ApiError.notFound()
+  if (opts.direct) {
+    needPay((await runFor(scope, o.run_id)).access)
+    if (Number(o.version) !== opts.expectedVersion)
+      throw ApiError.versionConflict(Number(o.version))
+    await assertDirectSettlement(scope, u.legal_entity_id)
+  }
+  const { values: v, issues } = normalizeFields(input, {
+    amount: { kind: 'money', label: 'Montante' },
+    paidOn: { kind: 'date', label: 'Data' },
+    reference: { kind: 'text', min: 1, max: 80, label: 'Referência' },
+    bankAccountId: { kind: 'uuid', label: 'Conta bancária' },
+    note: { kind: 'longtext', max: 1000, label: 'Nota' },
+  })
+  for (const k of ['amount', 'paidOn', 'reference'])
+    if (!v[k] && !issues.some((i) => i.path === k))
+      issues.push({ path: k, code: 'REQUIRED', message: 'Obrigatório.' })
+  const outstanding = (cents(o.amount) ?? 0n) - (cents(o.paid_amount) ?? 0n)
+  const amount = v.amount ? (cents(v.amount) ?? 0n) : 0n
+  if (v.amount && amount <= 0n)
+    issues.push({
+      path: 'amount',
+      code: 'POSITIVE',
+      message: 'O montante tem de ser positivo.',
+    })
+  if (amount > outstanding)
+    issues.push({
+      path: 'amount',
+      code: 'OVERPAYMENT',
+      message: `Só faltam ${moneyText(outstanding)} ${o.currency}.`,
+    })
+  if (v.paidOn && (v.paidOn as string) > today())
+    issues.push({ path: 'paidOn', code: 'FUTURE', message: 'O pagamento não pode ser futuro.' })
+  if (v.bankAccountId) {
+    const b = (
+      await scope.trx.rawQuery(
+        `select legal_entity_id, currency, status from bank_accounts where tenant_id = ? and id = ?`,
+        [scope.context.tenantId, v.bankAccountId] as never[]
+      )
+    ).rows[0] as any
+    if (!b || b.legal_entity_id !== u.legal_entity_id || b.status !== 'ACTIVE')
+      issues.push({
+        path: 'bankAccountId',
+        code: 'INVALID',
+        message: 'Conta bancária activa desta entidade legal.',
+      })
+    else if (String(b.currency).trim() !== o.currency)
+      issues.push({
+        path: 'bankAccountId',
+        code: 'CURRENCY_MISMATCH',
+        message: `A conta é em ${String(b.currency).trim()}.`,
+      })
+  }
+  fail(issues)
+  const seq = (
+    await scope.trx.rawQuery(
+      `select coalesce(max(sequence), 0) + 1 as n from payroll_obligation_payments
+        where tenant_id = ? and obligation_id = ?`,
+      [scope.context.tenantId, obligationId]
+    )
+  ).rows[0] as { n: number }
+  const r = await scope.trx.rawQuery(
+    `insert into payroll_obligation_payments (tenant_id, obligation_id, sequence, amount, paid_on, reference,
+       bank_account_id, note, created_by, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
+    [
+      scope.context.tenantId,
+      obligationId,
+      seq.n,
+      v.amount,
+      v.paidOn,
+      v.reference,
+      v.bankAccountId ?? null,
+      v.note ?? null,
+      opts.createdBy,
+      scope.context.userId,
+    ] as never[]
+  )
+  await scope.trx.rawQuery(
+    `update payroll_obligations set paid_amount = paid_amount + ?::numeric, version = version + 1,
+       updated_by = ?, updated_at = now() where tenant_id = ? and id = ?`,
+    [v.amount, scope.context.userId, scope.context.tenantId, obligationId] as never[]
+  )
+  await audit(scope, {
+    action: 'hr.payroll.obligation_paid',
+    entityType: 'payroll_run',
+    entityId: u.id,
+    metadata: {
+      code: u.code,
+      obligation: o.kind,
+      currency: o.currency,
+      amount: v.amount,
+      paidOn: v.paidOn,
+      reference: v.reference,
+      paymentId: (r.rows[0] as { id: string }).id,
+    },
+  })
+  return { id: (r.rows[0] as { id: string }).id }
+}
+
 export class PayrollPaymentService {
   /** Obrigações, pagamentos e estado da contabilização de um lote. */
   summary(context: TenantContext, runId: string) {
@@ -236,109 +355,13 @@ export class PayrollPaymentService {
     input: Record<string, unknown>,
     expectedVersion: number
   ) {
-    return runInTenant(context, async (scope) => {
-      if (!isUuid(obligationId)) throw ApiError.notFound()
-      const o = (
-        await scope.trx.rawQuery(
-          `select * from payroll_obligations where tenant_id = ? and id = ? for update`,
-          [context.tenantId, obligationId]
-        )
-      ).rows[0] as any
-      if (!o) throw ApiError.notFound()
-      const { u, access } = await runFor(scope, o.run_id)
-      needPay(access)
-      if (Number(o.version) !== expectedVersion) throw ApiError.versionConflict(Number(o.version))
-      const { values: v, issues } = normalizeFields(input, {
-        amount: { kind: 'money', label: 'Montante' },
-        paidOn: { kind: 'date', label: 'Data' },
-        reference: { kind: 'text', min: 1, max: 80, label: 'Referência' },
-        bankAccountId: { kind: 'uuid', label: 'Conta bancária' },
-        note: { kind: 'longtext', max: 1000, label: 'Nota' },
+    return runInTenant(context, (scope) =>
+      payObligationIn(scope, obligationId, input, {
+        createdBy: context.userId!,
+        direct: true,
+        expectedVersion,
       })
-      for (const k of ['amount', 'paidOn', 'reference'])
-        if (!v[k] && !issues.some((i) => i.path === k))
-          issues.push({ path: k, code: 'REQUIRED', message: 'Obrigatório.' })
-      const outstanding = (cents(o.amount) ?? 0n) - (cents(o.paid_amount) ?? 0n)
-      const amount = v.amount ? (cents(v.amount) ?? 0n) : 0n
-      if (v.amount && amount <= 0n)
-        issues.push({
-          path: 'amount',
-          code: 'POSITIVE',
-          message: 'O montante tem de ser positivo.',
-        })
-      if (amount > outstanding)
-        issues.push({
-          path: 'amount',
-          code: 'OVERPAYMENT',
-          message: `Só faltam ${moneyText(outstanding)} ${o.currency}.`,
-        })
-      if (v.paidOn && (v.paidOn as string) > today())
-        issues.push({ path: 'paidOn', code: 'FUTURE', message: 'O pagamento não pode ser futuro.' })
-      if (v.bankAccountId) {
-        const b = (
-          await scope.trx.rawQuery(
-            `select legal_entity_id, currency, status from bank_accounts where tenant_id = ? and id = ?`,
-            [context.tenantId, v.bankAccountId] as never[]
-          )
-        ).rows[0] as any
-        if (!b || b.legal_entity_id !== u.legal_entity_id || b.status !== 'ACTIVE')
-          issues.push({
-            path: 'bankAccountId',
-            code: 'INVALID',
-            message: 'Conta bancária activa desta entidade legal.',
-          })
-        else if (String(b.currency).trim() !== o.currency)
-          issues.push({
-            path: 'bankAccountId',
-            code: 'CURRENCY_MISMATCH',
-            message: `A conta é em ${String(b.currency).trim()}.`,
-          })
-      }
-      fail(issues)
-      const seq = (
-        await scope.trx.rawQuery(
-          `select coalesce(max(sequence), 0) + 1 as n from payroll_obligation_payments
-            where tenant_id = ? and obligation_id = ?`,
-          [context.tenantId, obligationId]
-        )
-      ).rows[0] as { n: number }
-      const r = await scope.trx.rawQuery(
-        `insert into payroll_obligation_payments (tenant_id, obligation_id, sequence, amount, paid_on, reference,
-           bank_account_id, note, created_by, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
-        [
-          context.tenantId,
-          obligationId,
-          seq.n,
-          v.amount,
-          v.paidOn,
-          v.reference,
-          v.bankAccountId ?? null,
-          v.note ?? null,
-          context.userId,
-          context.userId,
-        ] as never[]
-      )
-      await scope.trx.rawQuery(
-        `update payroll_obligations set paid_amount = paid_amount + ?::numeric, version = version + 1,
-           updated_by = ?, updated_at = now() where tenant_id = ? and id = ?`,
-        [v.amount, context.userId, context.tenantId, obligationId] as never[]
-      )
-      await audit(scope, {
-        action: 'hr.payroll.obligation_paid',
-        entityType: 'payroll_run',
-        entityId: u.id,
-        metadata: {
-          code: u.code,
-          obligation: o.kind,
-          currency: o.currency,
-          amount: v.amount,
-          paidOn: v.paidOn,
-          reference: v.reference,
-          paymentId: (r.rows[0] as { id: string }).id,
-        },
-      })
-      return { id: (r.rows[0] as { id: string }).id }
-    })
+    )
   }
 
   /**
@@ -552,4 +575,23 @@ export class PayrollPaymentService {
       }
     })
   }
+}
+
+/**
+ * CONTRATO para as Finanças (11.3): paga uma obrigação salarial (parcial ou total) na transacção das Finanças, com as
+ * mesmas regras do pagamento directo (nunca acima do que falta, data não futura, referência, conta da entidade na
+ * moeda). Quem registou é quem preparou nas Finanças.
+ */
+export async function settlePayrollObligation(
+  scope: TenantScope,
+  obligationId: string,
+  input: { amount: string; paidOn: string; reference: string; bankAccountId: string | null },
+  registeredBy: string
+) {
+  return payObligationIn(
+    scope,
+    obligationId,
+    { ...input, bankAccountId: input.bankAccountId ?? undefined },
+    { createdBy: registeredBy, direct: false }
+  )
 }

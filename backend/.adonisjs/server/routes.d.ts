@@ -782,6 +782,15 @@ export type ScannedRoutes = {
     'titles.sync': { paramsTuple?: []; params?: {} }
     'titles.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'titles.replan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.index': { paramsTuple?: []; params?: {} }
+    'payments.options': { paramsTuple?: []; params?: {} }
+    'payments.open_titles': { paramsTuple?: []; params?: {} }
+    'payments.store': { paramsTuple?: []; params?: {} }
+    'payments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.confirm': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.settings': { paramsTuple?: []; params?: {} }
+    'payments.update_settings': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.store': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1101,6 +1110,11 @@ export type ScannedRoutes = {
     'titles.index': { paramsTuple?: []; params?: {} }
     'titles.aging': { paramsTuple?: []; params?: {} }
     'titles.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.index': { paramsTuple?: []; params?: {} }
+    'payments.options': { paramsTuple?: []; params?: {} }
+    'payments.open_titles': { paramsTuple?: []; params?: {} }
+    'payments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.settings': { paramsTuple?: []; params?: {} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'platform.features': { paramsTuple?: []; params?: {} }
@@ -1408,6 +1422,11 @@ export type ScannedRoutes = {
     'titles.index': { paramsTuple?: []; params?: {} }
     'titles.aging': { paramsTuple?: []; params?: {} }
     'titles.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.index': { paramsTuple?: []; params?: {} }
+    'payments.options': { paramsTuple?: []; params?: {} }
+    'payments.open_titles': { paramsTuple?: []; params?: {} }
+    'payments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.settings': { paramsTuple?: []; params?: {} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'platform.features': { paramsTuple?: []; params?: {} }
@@ -1784,6 +1803,9 @@ export type ScannedRoutes = {
     'treasury.retry_event': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'titles.sync': { paramsTuple?: []; params?: {} }
     'titles.replan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.store': { paramsTuple?: []; params?: {} }
+    'payments.confirm': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'attachments.store': { paramsTuple?: []; params?: {} }
     'platform.create_plan': { paramsTuple?: []; params?: {} }
     'platform.publish_plan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1916,6 +1938,7 @@ export type ScannedRoutes = {
     'pricing.set_limit': { paramsTuple?: []; params?: {} }
     'fiscal.set_rounding': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
     'fiscal_integration.update_settings': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
+    'payments.update_settings': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
     'platform.set_override': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'feature': ParamValue} }
   }
 }
