@@ -70,6 +70,15 @@ export const NAVIGATION: NavGroup[] = [
         section: 'Tesouraria',
       },
       {
+        label: 'Extractos bancários',
+        path: '/financas/extractos',
+        icon: 'file',
+        anyOf: ['finance.statements.read', 'finance.statements.import'],
+        feature: 'finance',
+        anyScope: true,
+        section: 'Tesouraria',
+      },
+      {
         label: 'Liquidações por entidade',
         path: '/financas/liquidacoes',
         icon: 'settings',

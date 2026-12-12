@@ -947,6 +947,18 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
     description:
       'Executar lotes aprovados (um pagamento por contraparte, liquidado nas origens) — nunca os que preparou.',
   },
+  {
+    code: 'finance.statements.read',
+    module: 'finance',
+    description:
+      'Consultar extractos bancários importados, as suas linhas e o ficheiro original (por entidade legal).',
+  },
+  {
+    code: 'finance.statements.import',
+    module: 'finance',
+    description:
+      'Importar extractos bancários no formato documentado (conferidos e contínuos) e anular o último de uma conta com motivo.',
+  },
 ]
 
 export const PERMISSION_CODES: ReadonlySet<string> = new Set(PERMISSIONS.map((p) => p.code))

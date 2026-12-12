@@ -1006,6 +1006,22 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de finance.accounts.read/manage por entidade legal, verificado no serviço',
   'PUT /api/v1/finance/settings/:legalEntityId':
     'âmbito RBAC de finance.accounts.manage por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/statements':
+    'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/statements':
+    'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/statements/options':
+    'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/statements/preview':
+    'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/statements/:id':
+    'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/statements/:id/lines':
+    'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/statements/:id/file':
+    'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/statements/:id/cancel':
+    'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
   'GET /api/v1/finance/batches':
     'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
   'POST /api/v1/finance/batches':

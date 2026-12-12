@@ -13,6 +13,7 @@ const READ = [
 
 const PAYMENTS = ['finance.payments.read', 'finance.payments.manage', 'finance.payments.confirm'];
 const TITLES = ['finance.titles.read', 'finance.titles.manage'];
+const STATEMENTS = ['finance.statements.read', 'finance.statements.import'];
 const BATCHES = [
   'finance.batches.read',
   'finance.batches.manage',
@@ -151,6 +152,31 @@ export const FINANCE_ROUTES: Routes = [
         path: ':id',
         title: 'Lote de pagamento',
         loadComponent: () => import('./batch-detail').then((m) => m.FinanceBatchDetail),
+      },
+    ],
+  },
+  {
+    path: 'extractos',
+    title: 'Extractos bancários',
+    canActivate: [accessGuard],
+    data: { anyOf: STATEMENTS, anyScope: true },
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./statements').then((m) => m.FinanceStatements),
+      },
+      {
+        path: 'importar',
+        title: 'Importar extracto bancário',
+        canActivate: [accessGuard],
+        canDeactivate: [unsavedChangesGuard],
+        data: { permission: 'finance.statements.import', anyScope: true },
+        loadComponent: () => import('./statement-import').then((m) => m.FinanceStatementImport),
+      },
+      {
+        path: ':id',
+        title: 'Extracto bancário',
+        loadComponent: () => import('./statement-detail').then((m) => m.FinanceStatementDetail),
       },
     ],
   },

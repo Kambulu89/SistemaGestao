@@ -277,6 +277,8 @@ export class AuditHistory {
       'finance_batch.rejected': 'Lote rejeitado',
       'finance_batch.cancelled': 'Lote cancelado',
       'finance_batch.executed': 'Lote executado',
+      'finance_statement.imported': 'Extracto importado',
+      'finance_statement.cancelled': 'Extracto anulado',
       'sales_note.created': 'Nota preparada',
       'sales_note.updated': 'Nota alterada',
       'sales_note.issued': 'Nota emitida',

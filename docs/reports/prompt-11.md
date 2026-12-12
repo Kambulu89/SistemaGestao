@@ -1,6 +1,6 @@
 # Relatório — Prompt 11 (finanças, tesouraria, bancos, crédito e orçamentos)
 
-Estado: **Prompt 11 em curso** — 11.1 a 11.4 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 a D-076.
+Estado: **Prompt 11 em curso** — 11.1 a 11.5 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 a D-077.
 
 O Prompt 11 não traz sub-blocos: pede o inventário AS-IS, o TO-BE com as dependências, uma proposta de sub-blocos e o
 primeiro bloco viável de ponta a ponta. Esta é essa proposta.
@@ -428,3 +428,98 @@ Permissões: `finance.batches.read`, `finance.batches.manage`, `finance.batches.
 - Recebimentos em lote (cobranças) não entram neste bloco.
 - Repetir só as linhas falhadas exige juntá-las a um lote novo (não há "repetir" no mesmo lote).
 - Pagamento em moeda diferente da do título continua por fazer (11.3).
+
+## 11.5 Extractos bancários
+
+Decisão D-077. Formato descrito em `docs/formats/extracto-sg-1.md`.
+
+### Diagnóstico
+
+Não havia extractos: a tesouraria só conhecia os movimentos registados por dentro. A conciliação (11.6) precisa da
+versão do banco, com linhas únicas e saldos que fecham. Os formatos dos bancos e o ISO 20022 (camt.053) não foram
+verificados na documentação oficial. Por isso este bloco define um formato próprio e documentado, e não alega
+compatibilidade com nenhum banco.
+
+### Modelo e migração (`0070_create_finance_bank_statements`)
+
+- `finance_bank_statements`:
+  - colunas: entidade, conta, moeda, número, período, saldos inicial e final, totais de créditos e débitos, número de
+    linhas, formato, nome, SHA-256 e conteúdo do ficheiro, estado (importado ou anulado), motivo e quem anulou, chave
+    do pedido (única);
+  - `CHECK`: saldo inicial + créditos − débitos = saldo final;
+  - índices únicos parciais sobre os importados: ficheiro por conta e número por conta;
+  - gatilho: importado é fixo, só passa a anulado com motivo; nada se apaga.
+- `finance_bank_statement_lines`:
+  - colunas: número da linha, data, data-valor, sentido, montante, descrição, referência, contraparte, activa;
+  - referência única por conta entre as linhas activas (índice único parcial);
+  - gatilho: só deixa de estar activa (na anulação); nada se altera nem se apaga.
+
+### Regras e API (`/api/v1/finance/statements`)
+
+- `POST statements/preview`: lê e confere sem gravar. Devolve o resumo, as primeiras 200 linhas e **todos** os
+  problemas, cada um apontado à linha do ficheiro.
+- `POST statements`: importa inteiro ou nada, idempotente pela chave. A conta fica bloqueada durante a importação.
+  Recusas:
+  - `UNBALANCED`, data fora do período, `FUTURE_PERIOD`;
+  - `ACCOUNT_KIND` (só contas bancárias), `CURRENCY_MISMATCH`, `ACCOUNT_MISMATCH` (fim do identificador);
+  - `STATEMENT_OVERLAP`, `STATEMENT_DISCONTINUITY`;
+  - `STATEMENT_DUPLICATE` (ficheiro ou número), `LINE_DUPLICATE` (referência);
+  - `IDEMPOTENCY_MISMATCH`.
+- `POST statements/:id/cancel`: só o último da conta (`STATEMENT_NOT_LAST`), com motivo.
+- `GET statements` (conta e estado), `GET statements/:id`, `GET statements/:id/lines` (paginado, com pesquisa),
+  `GET statements/:id/file` (ficheiro original), `GET statements/options` (contas onde importa, com o último período e
+  o último saldo).
+- O extracto não cria movimentos nem altera saldos da tesouraria.
+
+Permissões: `finance.statements.read`, `finance.statements.import`.
+
+### Interface
+
+- **Extractos bancários** (Tesouraria): lista com período, conta, saldos, movimentos e estado.
+- **Importar**:
+  - conta, com o que o próximo extracto tem de trazer (data de início e saldo inicial);
+  - ficheiro; a conferência corre logo: períodos, saldos, créditos e débitos, problemas por linha ou "os saldos
+    fecham";
+  - modelo do ficheiro já preenchido para a conta.
+- **Ficha**: saldos, ficheiro e SHA-256, descarregar o original, movimentos com pesquisa e anular (com motivo) o último.
+
+### Testes e evidências
+
+- Unitários `finance_statements_domain.spec.ts` (5):
+  - ficheiro certo com BOM, aspas, vírgula decimal e `DD/MM/AAAA`;
+  - saldos que não fecham (com a diferença), datas fora do período, referências repetidas;
+  - linhas e metadados inválidos apontados pela linha;
+  - formato, cabeçalho e tamanho;
+  - datas impossíveis, CSV e identificador da conta.
+- Funcionais `finance_statements.spec.ts` (2):
+  - **importar e anular**:
+    - opções só com contas bancárias;
+    - pré-visualizar sem gravar, com os problemas;
+    - recusas por conta de caixa, moeda, identificador, período futuro e saldos que não fecham; leitor sem permissão;
+    - idempotência e `IDEMPOTENCY_MISMATCH`;
+    - **duplicados**: o mesmo ficheiro; **continuidade**: período sobreposto, saldo inicial errado; referência noutro
+      extracto;
+    - **concorrência**: dois extractos da mesma conta ao mesmo tempo: 201 + 422 (`STATEMENT_OVERLAP`);
+    - lista, linhas com pesquisa e ficheiro original igual ao importado;
+    - a conta da tesouraria não muda; auditoria de cada importação;
+    - anular: não o do meio (`STATEMENT_NOT_LAST`), não o leitor, com motivo; depois o mesmo ficheiro volta a entrar;
+    - fixo na base: saldo, estado, apagar, linhas e extracto que não fecha;
+  - **âmbito**: só a entidade B não vê nem importa na A (404), importa na sua conta; sem permissão 403; outra empresa
+    404.
+- `isolation_matrix`: 6 pedidos novos (extracto, linhas, ficheiro, anular, pré-visualizar e importar em conta alheia)
+  dão 404 e a lista vem vazia. `routes_protection` com as 8 rotas.
+- Frontend: `statements-model.spec.ts` (dia seguinte, continuidade da cadeia, modelo, linha do problema).
+- Browser `p1105` (6 passos), três vezes seguidas:
+  - importar no ecrã com a conferência a fechar;
+  - o ficheiro descarregado é igual ao importado; a tesouraria não mexe;
+  - o extracto seguinte com saldo inicial errado é apontado e recusado, e o certo entra;
+  - o mesmo ficheiro outra vez é recusado;
+  - o extracto anterior não se anula, o último sim, com motivo;
+  - o leitor vê sem importar nem anular;
+  - no telemóvel, sem deslocamento horizontal.
+
+### Pendências
+
+- Formatos dos bancos e ISO 20022 (camt.053): só com a especificação oficial verificada, no conector bancário (11.12).
+- Conciliação das linhas com os movimentos e pagamentos (11.6).
+- Ficheiros acima de 700 KB têm de ser divididos (o ficheiro vai no corpo JSON).

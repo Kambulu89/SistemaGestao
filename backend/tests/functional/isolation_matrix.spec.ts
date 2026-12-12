@@ -1117,8 +1117,25 @@ async function populate(client: any) {
       [tenant.id, le.id, financialAccount.id]
     )
   ).rows[0] as { id: string }
+  // Extracto bancário importado da empresa A (11.5), com uma linha, inserido directamente.
+  const bankStatement = (
+    await owner.rawQuery(
+      `insert into finance_bank_statements (tenant_id, legal_entity_id, financial_account_id, currency, period_from,
+         period_to, opening_balance, closing_balance, total_credits, total_debits, lines_count, format, file_name,
+         file_sha256, content, request_key)
+       values (?, ?, ?, 'AOA', '2026-05-01', '2026-05-31', 0, 10, 10, 0, 1, 'SG-EXTRACTO-1', 'a.csv', repeat('a', 64),
+         'x', 'isolamento-extracto-a') returning id`,
+      [tenant.id, le.id, financialAccount.id]
+    )
+  ).rows[0] as { id: string }
+  await owner.rawQuery(
+    `insert into finance_bank_statement_lines (tenant_id, statement_id, financial_account_id, line_no, booking_date,
+       direction, amount, description) values (?, ?, ?, 1, '2026-05-02', 'CREDIT', 10, 'Linha A')`,
+    [tenant.id, bankStatement.id, financialAccount.id]
+  )
   const audit = (await as(client, s).get('/api/v1/audit-events?limit=1')).body().data[0]
   return {
+    bankStatement,
     financeBatch,
     financePayment,
     financeTitle,
@@ -2230,6 +2247,37 @@ test.group('isolamento | matriz entre empresas', (group) => {
           amount: '100',
           valueDate: '2026-06-01',
           allocations: [{ titleId: a.financeTitle.id, amount: '100' }],
+        }),
+      ],
+      ['GET extracto alheio', B.get(`/api/v1/finance/statements/${a.bankStatement.id}`)],
+      [
+        'linhas de extracto alheio',
+        B.get(`/api/v1/finance/statements/${a.bankStatement.id}/lines`),
+      ],
+      [
+        'ficheiro de extracto alheio',
+        B.get(`/api/v1/finance/statements/${a.bankStatement.id}/file`),
+      ],
+      [
+        'anular extracto alheio',
+        B.post(`/api/v1/finance/statements/${a.bankStatement.id}/cancel`, {
+          ...v,
+          reason: 'xxxxxx',
+        }),
+      ],
+      [
+        'pré-visualizar extracto em conta alheia',
+        B.post('/api/v1/finance/statements/preview', {
+          accountId: a.financialAccount.id,
+          content: 'x',
+        }),
+      ],
+      [
+        'importar extracto em conta alheia',
+        B.post('/api/v1/finance/statements', {
+          requestKey: 'isolamento-extracto-b',
+          accountId: a.financialAccount.id,
+          content: 'x',
         }),
       ],
       ['GET lote alheio', B.get(`/api/v1/finance/batches/${a.financeBatch.id}`)],
@@ -3511,6 +3559,7 @@ test.group('isolamento | matriz entre empresas', (group) => {
       assert.lengthOf((await B.get(url)).body().data, 0, url)
     assert.lengthOf((await B.get('/api/v1/hr/interviews/mine')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/batches')).body().data, 0)
+    assert.lengthOf((await B.get('/api/v1/finance/statements')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/hr/loans')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/hr/payroll/runs')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/hr/payslips')).body().data, 0)

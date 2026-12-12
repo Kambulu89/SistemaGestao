@@ -1798,3 +1798,41 @@ ordem só, aprová-la e executá-la sem que um título entre em dois lotes nem s
   lote novo.
 - O lote não gera ficheiro bancário (formato do banco ou ISO 20022): fica para o conector bancário (11.12), com os
   formatos oficiais verificados. Os recebimentos em lote (cobranças) também não entram neste bloco.
+
+## D-077 Extractos bancários: formato do sistema documentado, conferido e contínuo por conta, importado inteiro e fixo (aceite)
+
+**Contexto.** O Prompt 11 pede a importação de extractos com "formato documentado, linhas únicas, saldo inicial/final
+conferido", como base da conciliação (11.6). O Contrato Universal proíbe alegar conformidade com normas bancárias sem
+as verificar na documentação oficial. Os formatos dos bancos angolanos e a especificação ISO 20022 (camt.053) não
+foram verificados nesta fase.
+
+**Decisão.**
+- **Formato `SG-EXTRACTO-1`, definido e documentado pelo sistema** (`docs/formats/extracto-sg-1.md`):
+  - CSV com `;`, UTF-8, metadados `#chave;valor` (moeda, período, saldos inicial e final, número opcional, fim do
+    identificador da conta opcional) e colunas com nome (data, data-valor, descrição, referência, contraparte, montante
+    com sinal);
+  - não se alega compatibilidade com nenhum banco nem com ISO 20022: os extractos convertem-se para este formato.
+    Os formatos bancários ficam para o conector bancário (11.12), com a especificação oficial verificada;
+  - a leitura é pura (`finance/domain/statements.ts`) e aponta cada problema à linha do ficheiro.
+- **Conferido e contínuo.** Um extracto entra inteiro ou não entra. É recusado quando:
+  - saldo inicial + créditos − débitos ≠ saldo final (também na base, por `CHECK`);
+  - uma data fica fora do período, ou o período ainda não terminou;
+  - a moeda não é a da conta, ou o fim do identificador não é o desta conta;
+  - o período não começa depois do último extracto da conta, ou o saldo inicial não é o saldo final desse extracto.
+    A conta fica bloqueada durante a importação, por isso dois extractos não entram ao mesmo tempo.
+- **Sem duplicados:**
+  - o mesmo ficheiro (SHA-256) e o mesmo número de extracto não se repetem na conta (índices únicos parciais);
+  - a referência do banco é única por conta entre as linhas activas;
+  - a chave do pedido torna a importação idempotente.
+- **Fixo.** O ficheiro original fica guardado (texto e SHA-256) e pode descarregar-se. Extracto e linhas não se
+  alteram nem se apagam (gatilhos). Só o último extracto de uma conta se anula, com motivo: as linhas deixam de estar
+  activas e o ficheiro corrigido pode entrar de novo.
+- **O extracto não mexe na tesouraria.** É a prova do banco; não cria movimentos nem altera saldos. A ligação das
+  linhas aos movimentos é a conciliação (11.6).
+- **Limites:** 700 KB e 5 000 movimentos por ficheiro, porque o ficheiro chega no corpo JSON (limite de 1 MB).
+- **Permissões** `finance.statements.read|import`, no âmbito da entidade da conta.
+
+**Consequências.**
+- A conciliação pode confiar que as linhas de uma conta são únicas, contínuas e somam ao saldo do banco.
+- Converter os extractos dos bancos para `SG-EXTRACTO-1` é, por agora, trabalho manual ou de uma ferramenta externa.
+- Um extracto do meio da cadeia não se corrige sem anular os seguintes.

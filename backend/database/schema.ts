@@ -2178,6 +2178,106 @@ export class FinanceAccountingEventSchema extends BaseModel {
   declare version: number
 }
 
+export class FinanceBankStatementLineSchema extends BaseModel {
+  static $columns = ['active', 'amount', 'bankReference', 'bookingDate', 'counterparty', 'createdAt', 'createdBy', 'description', 'direction', 'financialAccountId', 'id', 'lineNo', 'statementId', 'tenantId', 'updatedAt', 'updatedBy', 'valueDate', 'version'] as const
+  $columns = FinanceBankStatementLineSchema.$columns
+  @column()
+  declare active: boolean
+  @column()
+  declare amount: string
+  @column()
+  declare bankReference: string | null
+  @column.date()
+  declare bookingDate: DateTime
+  @column()
+  declare counterparty: string | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column()
+  declare description: string
+  @column()
+  declare direction: string
+  @column()
+  declare financialAccountId: string
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare lineNo: number
+  @column()
+  declare statementId: string
+  @column()
+  declare tenantId: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column.date()
+  declare valueDate: DateTime | null
+  @column()
+  declare version: number
+}
+
+export class FinanceBankStatementSchema extends BaseModel {
+  static $columns = ['cancelReason', 'cancelledAt', 'cancelledBy', 'closingBalance', 'content', 'createdAt', 'createdBy', 'currency', 'fileName', 'fileSha256', 'financialAccountId', 'format', 'id', 'legalEntityId', 'linesCount', 'openingBalance', 'periodFrom', 'periodTo', 'requestKey', 'statementNumber', 'status', 'tenantId', 'totalCredits', 'totalDebits', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = FinanceBankStatementSchema.$columns
+  @column()
+  declare cancelReason: string | null
+  @column.dateTime()
+  declare cancelledAt: DateTime | null
+  @column()
+  declare cancelledBy: string | null
+  @column()
+  declare closingBalance: string
+  @column()
+  declare content: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column()
+  declare currency: string
+  @column()
+  declare fileName: string
+  @column()
+  declare fileSha256: string
+  @column()
+  declare financialAccountId: string
+  @column()
+  declare format: string
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare legalEntityId: string
+  @column()
+  declare linesCount: number
+  @column()
+  declare openingBalance: string
+  @column.date()
+  declare periodFrom: DateTime
+  @column.date()
+  declare periodTo: DateTime
+  @column()
+  declare requestKey: string
+  @column()
+  declare statementNumber: string | null
+  @column()
+  declare status: string
+  @column()
+  declare tenantId: string
+  @column()
+  declare totalCredits: string
+  @column()
+  declare totalDebits: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
 export class FinancePaymentAllocationSchema extends BaseModel {
   static $columns = ['amount', 'createdAt', 'createdBy', 'id', 'originSettlementId', 'paymentId', 'tenantId', 'titleId', 'updatedAt', 'updatedBy', 'version'] as const
   $columns = FinancePaymentAllocationSchema.$columns

@@ -572,7 +572,7 @@ exportação CSV (`;`, vírgula decimal, fórmulas neutralizadas) e Excel (XLSX 
 conteúdo; `sendFile` é a resposta comum dos ficheiros privados. Configurações que nascem na primeira gravação são criadas com
 `on conflict do nothing` antes de serem bloqueadas (D-072).
 
-Prompt 11 em curso (ver `docs/reports/prompt-11.md`, D-073 a D-076). Módulo `finance`, funcionalidade `finance`. Tesouraria
+Prompt 11 em curso (ver `docs/reports/prompt-11.md`, D-073 a D-077). Módulo `finance`, funcionalidade `finance`. Tesouraria
 (11.1): `financial_accounts` sobre `bank_accounts` aprovadas (uma vez) ou caixas; `cash_sessions` (uma aberta por
 caixa, contagem com motivo na diferença); `treasury_categories`; `treasury_transactions` pendentes → confirmados por
 outra pessoa (excepção: operador na sua sessão de caixa e diferenças de contagem), confirmado fixo e corrigido por
@@ -597,5 +597,9 @@ segregação na base: quem preparou ou submeteu não aprova nem executa) com `fi
 e montante ≤ em aberto; índice único parcial: um título num só lote activo); aprovado não paga; a execução exige saldo
 para o lote todo e cria um pagamento das Finanças por contraparte (`createPaymentIn`/`executePaymentIn`, os mesmos do
 pagamento individual), cada um num savepoint, com as linhas recusadas pela origem falhadas com o motivo; permissões
-`finance.batches.read|manage|approve|execute`.
+`finance.batches.read|manage|approve|execute`. Extractos bancários (11.5): formato do sistema `SG-EXTRACTO-1`
+(`docs/formats/extracto-sg-1.md`, leitura pura em `finance/domain/statements.ts`); `finance_bank_statements` com o
+ficheiro original (texto e SHA-256) e `CHECK` de saldos que fecham, únicos por ficheiro e número por conta; linhas com
+referência única por conta; importação inteira ou nada, contínua com o último extracto da conta (sob bloqueio da conta),
+fixa por gatilhos; só o último se anula; não mexe nos saldos da tesouraria; permissões `finance.statements.read|import`.
 

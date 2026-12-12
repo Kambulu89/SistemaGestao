@@ -801,6 +801,14 @@ export type ScannedRoutes = {
     'batches.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.execute': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.index': { paramsTuple?: []; params?: {} }
+    'bank_statements.store': { paramsTuple?: []; params?: {} }
+    'bank_statements.options': { paramsTuple?: []; params?: {} }
+    'bank_statements.preview': { paramsTuple?: []; params?: {} }
+    'bank_statements.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.lines': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.file': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.settings': { paramsTuple?: []; params?: {} }
     'payments.update_settings': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
     'attachments.index': { paramsTuple?: []; params?: {} }
@@ -1130,6 +1138,11 @@ export type ScannedRoutes = {
     'batches.options': { paramsTuple?: []; params?: {} }
     'batches.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.candidates': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.index': { paramsTuple?: []; params?: {} }
+    'bank_statements.options': { paramsTuple?: []; params?: {} }
+    'bank_statements.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.lines': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.file': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.settings': { paramsTuple?: []; params?: {} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1446,6 +1459,11 @@ export type ScannedRoutes = {
     'batches.options': { paramsTuple?: []; params?: {} }
     'batches.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.candidates': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.index': { paramsTuple?: []; params?: {} }
+    'bank_statements.options': { paramsTuple?: []; params?: {} }
+    'bank_statements.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.lines': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.file': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.settings': { paramsTuple?: []; params?: {} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1834,6 +1852,9 @@ export type ScannedRoutes = {
     'batches.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.execute': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.store': { paramsTuple?: []; params?: {} }
+    'bank_statements.preview': { paramsTuple?: []; params?: {} }
+    'bank_statements.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'attachments.store': { paramsTuple?: []; params?: {} }
     'platform.create_plan': { paramsTuple?: []; params?: {} }
     'platform.publish_plan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
