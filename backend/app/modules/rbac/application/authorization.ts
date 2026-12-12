@@ -82,3 +82,16 @@ export async function permissionScope(
   }
   return result
 }
+
+/**
+ * Âmbitos de várias permissões, pela ordem pedida. Em série: as consultas partilham a ligação da transacção, que não
+ * aceita consultas em paralelo (o `pg` avisa e deixará de as aceitar).
+ */
+export async function permissionScopes(
+  scope: TenantScope,
+  permissions: readonly string[]
+): Promise<PermissionScope[]> {
+  const out: PermissionScope[] = []
+  for (const p of permissions) out.push(await permissionScope(scope, p))
+  return out
+}

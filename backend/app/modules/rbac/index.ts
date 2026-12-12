@@ -5,6 +5,7 @@ export {
   assertCan,
   effectivePermissions,
   permissionScope,
+  permissionScopes,
   permissionsFor,
   type PermissionScope,
 } from '#modules/rbac/application/authorization'

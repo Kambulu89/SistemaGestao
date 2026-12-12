@@ -34,6 +34,8 @@ import { fiscalProvider } from '#modules/sales/infrastructure/fiscal_providers'
 const money = (v: unknown) => scaledText(dbScaled(v, 2), 2)
 const today = () => new Date().toISOString().slice(0, 10)
 const LEASE_MINUTES = 5
+/** Chamadas ao fornecedor por clique em "Processar fila" (o agendador repete). */
+export const QUEUE_CALLS_PER_RUN = 20
 type DocType = 'SALES_INVOICE' | 'SALES_NOTE'
 
 async function scopesOf(scope: TenantScope) {
@@ -868,8 +870,27 @@ export class FiscalIntegrationService {
         throw ApiError.forbidden('OUT_OF_SCOPE', 'Não processa a fila fiscal.')
       return new Set(g.manage.legalEntityIds)
     })
-    const done = await processFiscalQueue(context, 20, les)
-    return { processed: done.length, results: done }
+    const done = await processFiscalQueue(context, QUEUE_CALLS_PER_RUN, les)
+    // Cada clique faz no máximo QUEUE_CALLS_PER_RUN chamadas: diz quanto ainda está vencido, para não parecer que a
+    // fila ficou vazia quando não ficou.
+    const remaining = await runInTenant(context, async (scope) => {
+      const params: unknown[] = [context.tenantId]
+      let where = `tenant_id = ? and status in ('QUEUED','AWAITING') and next_attempt_at <= now()`
+      if (les) {
+        if (!les.size) return 0
+        where += ` and legal_entity_id in (${[...les].map(() => '?').join(', ')})`
+        params.push(...les)
+      }
+      return (
+        (
+          await scope.trx.rawQuery(
+            `select count(*)::int as n from fiscal_submissions where ${where}`,
+            params as never[]
+          )
+        ).rows[0] as any
+      ).n as number
+    })
+    return { processed: done.length, remaining, results: done }
   }
 
   /** Processar já uma submissão (envio ou consulta), sem esperar pela hora marcada. */

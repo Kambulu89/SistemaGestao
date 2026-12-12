@@ -323,7 +323,7 @@ Permissões: `finance.payments.read`, `finance.payments.manage`, `finance.paymen
   "Processar fila" enviou três notas mais antigas e parou sem reclamar a factura libertada da contingência, que já
   estava vencida. Nada se perde (o clique seguinte envia-a), mas um clique não devia parar antes do fim. A causa não
   está confirmada; fica proposta uma investigação à parte (fila fiscal, `processFiscalQueue`/`claim`). Este bloco não
-  alterou esse código.
+  alterou esse código. **Resolvido** na verificação geral (`verificacao-geral-2026-12.md`).
 
 ## 11.4 Instruções e lotes de pagamento
 
@@ -504,8 +504,7 @@ Permissões: `finance.statements.read`, `finance.statements.import`.
     - a conta da tesouraria não muda; auditoria de cada importação;
     - anular: não o do meio (`STATEMENT_NOT_LAST`), não o leitor, com motivo; depois o mesmo ficheiro volta a entrar;
     - fixo na base: saldo, estado, apagar, linhas e extracto que não fecha;
-  - **âmbito**: só a entidade B não vê nem importa na A (404), importa na sua conta; sem permissão 403; outra empresa
-    404.
+  - **âmbito**: só a entidade B não vê nem importa na A (404), importa na sua conta; sem permissão 403; outra empresa 404.
 - `isolation_matrix`: 6 pedidos novos (extracto, linhas, ficheiro, anular, pré-visualizar e importar em conta alheia)
   dão 404 e a lista vem vazia. `routes_protection` com as 8 rotas.
 - Frontend: `statements-model.spec.ts` (dia seguinte, continuidade da cadeia, modelo, linha do problema).

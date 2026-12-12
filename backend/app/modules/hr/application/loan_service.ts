@@ -2,7 +2,7 @@ import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { isUuid } from '#shared/db/sql'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
 import { audit } from '#modules/audit/index'
-import { permissionScope, type PermissionScope } from '#modules/rbac/index'
+import { permissionScopes, type PermissionScope } from '#modules/rbac/index'
 import { covers, findRow, placementOf, scopeClause } from '#modules/hr/application/employee_service'
 import { contractTermsAt } from '#modules/hr/application/career_service'
 import { hrSettings } from '#modules/hr/application/recruitment_service'
@@ -44,9 +44,11 @@ interface LoanScopes {
 }
 
 async function loanScopes(scope: TenantScope): Promise<LoanScopes> {
-  const [read, manage, approve] = await Promise.all(
-    ['hr.loans.read', 'hr.loans.manage', 'hr.loans.approve'].map((p) => permissionScope(scope, p))
-  )
+  const [read, manage, approve] = await permissionScopes(scope, [
+    'hr.loans.read',
+    'hr.loans.manage',
+    'hr.loans.approve',
+  ])
   return { read, manage, approve }
 }
 

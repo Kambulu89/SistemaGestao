@@ -790,12 +790,12 @@ export class FinanceBatchService {
           executed += group.length
         } catch (error) {
           await scope.trx.rawQuery('rollback to savepoint batch_payment')
-          const msg =
-            error instanceof ApiError
-              ? [error.message, ...((error.details ?? []) as any[]).map((d) => d.message)]
-                  .join(' ')
-                  .slice(0, 500)
-              : String((error as Error).message ?? error).slice(0, 500)
+          // Só uma recusa de negócio (da origem ou das regras do pagamento) falha a linha; um erro inesperado (base,
+          // programação) aborta a execução inteira, sem escrever o texto interno na linha.
+          if (!(error instanceof ApiError)) throw error
+          const msg = [error.message, ...((error.details ?? []) as any[]).map((d) => d.message)]
+            .join(' ')
+            .slice(0, 500)
           await scope.trx.rawQuery(
             `update finance_payment_instructions set status = 'FAILED', error = ?, active = false, version = version + 1,
                 updated_at = now(), updated_by = ? where tenant_id = ? and id = any(?::uuid[])`,

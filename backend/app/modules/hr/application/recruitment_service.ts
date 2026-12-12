@@ -2,7 +2,7 @@ import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { constraintOf } from '#shared/db/sql'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
 import { audit } from '#modules/audit/index'
-import { permissionScope, type PermissionScope } from '#modules/rbac/index'
+import { permissionScope, permissionScopes, type PermissionScope } from '#modules/rbac/index'
 import { legalEntityFacts, orgReferenceFacts } from '#modules/organization/index'
 import {
   isActiveWorkflowFor,
@@ -44,10 +44,10 @@ interface RecruitmentScopes {
 }
 
 async function rScopes(scope: TenantScope): Promise<RecruitmentScopes> {
-  const [read, manage, approve] = await Promise.all([
-    permissionScope(scope, 'hr.recruitment.read'),
-    permissionScope(scope, 'hr.recruitment.manage'),
-    permissionScope(scope, 'hr.recruitment.approve'),
+  const [read, manage, approve] = await permissionScopes(scope, [
+    'hr.recruitment.read',
+    'hr.recruitment.manage',
+    'hr.recruitment.approve',
   ])
   return { read, manage, approve }
 }

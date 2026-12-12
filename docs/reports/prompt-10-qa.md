@@ -117,6 +117,8 @@ gravação da configuração fiscal corrigida neste bloco.
   processadas nesse clique. Não se reproduziu em 4 repetições nem em 3 pares p1008→p1009 seguidos. As submissões foram
   aceites no processamento seguinte (nada ficou preso). O registo do servidor dessa corrida perdeu-se com o reinício do
   contentor, por isso a causa não foi confirmada. Fica em aberto.
+  **Resolvido** na verificação geral (`verificacao-geral-2026-12.md`): um clique processa no máximo 20 chamadas e não
+  dizia o que faltava; agora diz quanto continua vencido.
 - Os scripts E2E vivem fora do repositório (scratchpad da sessão), por usarem contas de desenvolvimento.
 - Não houve teste de carga: a concorrência é exercida com pedidos paralelos num processo, não com vários processos nem
   volumes reais.

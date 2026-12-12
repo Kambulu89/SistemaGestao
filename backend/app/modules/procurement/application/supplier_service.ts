@@ -1,3 +1,4 @@
+import { inSeries } from '#shared/in_series'
 import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { isUuid } from '#shared/db/sql'
 import {
@@ -193,50 +194,57 @@ async function detail(scope: TenantScope, id: string, access: Access) {
   const s = await supplierOr404(scope, id)
   const t = scope.context.tenantId
   const partner = await partnerView(scope, s.partnerId as string)
-  const [accounts, docs, reviews, items, events, criteria, types] = await Promise.all([
-    scope.trx.rawQuery(
-      `select a.*, u.full_name as requested_name from supplier_bank_accounts a
+  const [accounts, docs, reviews, items, events, criteria, types] = await inSeries([
+    () =>
+      scope.trx.rawQuery(
+        `select a.*, u.full_name as requested_name from supplier_bank_accounts a
          left join users u on u.id = a.requested_by
         where a.tenant_id = ? and a.supplier_id = ? order by a.created_at desc`,
-      [t, id]
-    ),
-    scope.trx.rawQuery(
-      `select d.id, d.version, d.number, d.issued_on::text as issued_on, d.valid_until::text as valid_until,
+        [t, id]
+      ),
+    () =>
+      scope.trx.rawQuery(
+        `select d.id, d.version, d.number, d.issued_on::text as issued_on, d.valid_until::text as valid_until,
           d.attachment_id, d.status, d.inactive_reason, d.created_at, dt.id as type_id, dt.code as type_code,
           dt.name as type_name, dt.required, a.file_name
          from supplier_documents d
          join supplier_document_types dt on dt.tenant_id = d.tenant_id and dt.id = d.document_type_id
          left join attachments a on a.tenant_id = d.tenant_id and a.id = d.attachment_id
         where d.tenant_id = ? and d.supplier_id = ? order by d.status, dt.code, d.valid_until desc nulls first`,
-      [t, id]
-    ),
-    scope.trx.rawQuery(
-      `select r.*, su.full_name as submitted_name, du.full_name as decided_name from supplier_reviews r
+        [t, id]
+      ),
+    () =>
+      scope.trx.rawQuery(
+        `select r.*, su.full_name as submitted_name, du.full_name as decided_name from supplier_reviews r
          left join users su on su.id = r.submitted_by left join users du on du.id = r.decided_by
         where r.tenant_id = ? and r.supplier_id = ? order by r.submitted_at desc`,
-      [t, id]
-    ),
-    scope.trx.rawQuery(
-      `select i.* from supplier_review_items i join supplier_reviews r on r.tenant_id = i.tenant_id
+        [t, id]
+      ),
+    () =>
+      scope.trx.rawQuery(
+        `select i.* from supplier_review_items i join supplier_reviews r on r.tenant_id = i.tenant_id
           and r.id = i.review_id where i.tenant_id = ? and r.supplier_id = ? order by i.criterion_code`,
-      [t, id]
-    ),
-    scope.trx.rawQuery(
-      `select e.kind, e.from_status, e.to_status, e.reason, e.details, e.created_at, u.full_name
+        [t, id]
+      ),
+    () =>
+      scope.trx.rawQuery(
+        `select e.kind, e.from_status, e.to_status, e.reason, e.details, e.created_at, u.full_name
          from supplier_events e left join users u on u.id = e.created_by
         where e.tenant_id = ? and e.supplier_id = ? order by e.created_at desc, e.id`,
-      [t, id]
-    ),
-    scope.trx.rawQuery(
-      `select id, code, name, description, required from supplier_criteria
+        [t, id]
+      ),
+    () =>
+      scope.trx.rawQuery(
+        `select id, code, name, description, required from supplier_criteria
         where tenant_id = ? and status = 'ACTIVE' order by code`,
-      [t]
-    ),
-    scope.trx.rawQuery(
-      `select id, code, name, required from supplier_document_types
+        [t]
+      ),
+    () =>
+      scope.trx.rawQuery(
+        `select id, code, name, required from supplier_document_types
         where tenant_id = ? and status = 'ACTIVE' order by code`,
-      [t]
-    ),
+        [t]
+      ),
   ])
   const q = await qualificationOf(scope, id)
   const now = today()

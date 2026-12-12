@@ -381,10 +381,17 @@ export class FiscalIntegrationPage {
 
   protected async process() {
     const r = await this.act.run(() =>
-      this.api.post<{ processed: number }>('sales/fiscal/submissions/process', {}),
+      this.api.post<{ processed: number; remaining: number }>(
+        'sales/fiscal/submissions/process',
+        {},
+      ),
     );
     if (!r) return;
-    this.toasts.show(`Fila processada: ${r.processed} chamada(s) ao simulador.`);
+    this.toasts.show(
+      r.remaining
+        ? `Fila processada: ${r.processed} chamada(s) ao simulador; ainda há ${r.remaining} por processar — processe de novo.`
+        : `Fila processada: ${r.processed} chamada(s) ao simulador.`,
+    );
     await this.load();
     this.list.reload();
   }

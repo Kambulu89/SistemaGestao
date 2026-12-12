@@ -2,7 +2,7 @@ import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { constraintOf } from '#shared/db/sql'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
 import { audit } from '#modules/audit/index'
-import { permissionScope, type PermissionScope } from '#modules/rbac/index'
+import { permissionScopes, type PermissionScope } from '#modules/rbac/index'
 import {
   covers,
   EmployeeService,
@@ -52,7 +52,7 @@ async function employeeFor(
 ) {
   const e = await findRow(scope, employeeId, lock)
   if (!e) throw ApiError.notFound()
-  const [r, m] = await Promise.all([permissionScope(scope, read), permissionScope(scope, manage)])
+  const [r, m] = await permissionScopes(scope, [read, manage])
   const me = scope.context.membershipId
   const place = placementOf(e)
   if (!covers(r, place, me) && !covers(noOwn(m), place, me)) throw ApiError.notFound()
@@ -711,10 +711,7 @@ export class CareerService {
     return runInTenant(context, async (scope) => {
       const e = await findRow(scope, employeeId, true)
       const hr = new EmployeeService()
-      const [read, manage] = await Promise.all([
-        permissionScope(scope, 'hr.read'),
-        permissionScope(scope, 'hr.manage'),
-      ])
+      const [read, manage] = await permissionScopes(scope, ['hr.read', 'hr.manage'])
       const me = context.membershipId
       if (!e || (!covers(read, placementOf(e), me) && !covers(noOwn(manage), placementOf(e), me)))
         throw ApiError.notFound()

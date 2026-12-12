@@ -210,6 +210,7 @@ test.group('Vendas | integração fiscal electrónica em simulação (10.9)', (g
       run.results.map((r: any) => r.outcome),
       ['RECEIVED', 'ACCEPTED']
     )
+    assert.equal(run.remaining, 0)
     s = await o.sub(a.id)
     assert.deepEqual(
       [s.status, s.resultCode, s.attempts, s.requestId.startsWith('SIM-')],
@@ -343,6 +344,22 @@ test.group('Vendas | integração fiscal electrónica em simulação (10.9)', (g
       [a.id]
     )
     assert.equal(dup.rows[0].n, 1)
+  })
+
+  test('fila maior do que um clique: diz quanto falta e o clique seguinte termina', async ({
+    client,
+    assert,
+  }) => {
+    const o = await setup(client)
+    // 11 facturas = 22 chamadas (envio + consulta cada); um clique faz no máximo 20.
+    const docs = []
+    for (let n = 0; n < 11; n++) docs.push(await o.invoice())
+    let run = ok(await o.manager.post(`${F}/submissions/process`, {}))
+    assert.equal(run.processed, 20)
+    assert.isAbove(run.remaining, 0)
+    run = ok(await o.manager.post(`${F}/submissions/process`, {}))
+    assert.equal(run.remaining, 0)
+    for (const d of docs) assert.equal((await o.sub(d.id)).status, 'ACCEPTED')
   })
 
   test('contingência: documentos retidos e enviados depois; notas de crédito na mesma fila', async ({

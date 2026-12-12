@@ -1,4 +1,12 @@
-import { fromQueryParams, toApiQuery, toQueryParams } from './list-state';
+import { vi } from 'vitest';
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import type { Api } from '../core/api';
+import { fromQueryParams, ListState, toApiQuery, toQueryParams } from './list-state';
+
+@Component({ template: '' })
+class Blank {}
 
 describe('estado das listas na URL', () => {
   it('só põe na URL o que difere da predefinição', () => {
@@ -47,5 +55,34 @@ describe('estado das listas na URL', () => {
       limit: 25,
       offset: 25,
     });
+  });
+});
+
+describe('pesquisa com espera', () => {
+  it('abrir um registo antes de a pesquisa disparar não é cancelado pela pesquisa', async () => {
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'lista', component: Blank },
+          // Detalhe lento (como uma rota carregada a pedido numa máquina ocupada): ainda está a navegar aos 300 ms.
+          {
+            path: 'lista/:id',
+            component: Blank,
+            canActivate: [() => new Promise<boolean>((r) => setTimeout(() => r(true), 500))],
+          },
+        ]),
+      ],
+    });
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/lista');
+    const api = { page: async () => ({ items: [], total: 0 }) } as unknown as Api;
+    const list = TestBed.runInInjectionContext(() => new ListState(api, { url: 'x' }));
+    list.search('ana');
+    const opened = router.navigateByUrl('/lista/42');
+    await vi.advanceTimersByTimeAsync(600);
+    await opened;
+    expect(router.url).toBe('/lista/42');
+    vi.useRealTimers();
   });
 });

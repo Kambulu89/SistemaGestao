@@ -98,7 +98,7 @@ import { CREDIT_NOTE_STATUS, type CreditNoteStatus } from './credit-note-model';
               <dd class="whitespace-pre-line">{{ r.description }}</dd>
             </div>
           </dl>
-          @for (m of messages(r); track m) {
+          @for (m of messages(r); track $index) {
             <p class="text-sm text-muted">{{ m }}</p>
           }
           @if (r.postingId) {

@@ -1,3 +1,4 @@
+import { inSeries } from '#shared/in_series'
 import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { isUuid } from '#shared/db/sql'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
@@ -355,38 +356,43 @@ async function detail(scope: TenantScope, id: string) {
   const { r, manage } = await authorized(scope, id, 'read')
   const t = scope.context.tenantId
   const hidden = pricesHidden(r)
-  const [lines, invitations, quotes, qlines, events, le] = await Promise.all([
-    scope.trx.rawQuery(
-      `select l.*, p.sku, rq.number as req_number, rq.id as req_id from rfq_lines l
+  const [lines, invitations, quotes, qlines, events, le] = await inSeries([
+    () =>
+      scope.trx.rawQuery(
+        `select l.*, p.sku, rq.number as req_number, rq.id as req_id from rfq_lines l
          left join products p on p.tenant_id = l.tenant_id and p.id = l.product_id
          left join purchase_requisition_lines rl on rl.tenant_id = l.tenant_id and rl.id = l.requisition_line_id
          left join purchase_requisitions rq on rq.tenant_id = rl.tenant_id and rq.id = rl.requisition_id
         where l.tenant_id = ? and l.rfq_id = ? order by l.line_no`,
-      [t, id]
-    ),
-    scope.trx.rawQuery(
-      `select i.*, bp.code, bp.name from rfq_invitations i join suppliers s on s.tenant_id = i.tenant_id and s.id = i.supplier_id
+        [t, id]
+      ),
+    () =>
+      scope.trx.rawQuery(
+        `select i.*, bp.code, bp.name from rfq_invitations i join suppliers s on s.tenant_id = i.tenant_id and s.id = i.supplier_id
          join business_partners bp on bp.tenant_id = s.tenant_id and bp.id = s.partner_id
         where i.tenant_id = ? and i.rfq_id = ? order by bp.code`,
-      [t, id]
-    ),
-    scope.trx.rawQuery(
-      `select q.*, u.full_name as received_name, a.file_name from rfq_quotes q left join users u on u.id = q.received_by
+        [t, id]
+      ),
+    () =>
+      scope.trx.rawQuery(
+        `select q.*, u.full_name as received_name, a.file_name from rfq_quotes q left join users u on u.id = q.received_by
          left join attachments a on a.tenant_id = q.tenant_id and a.id = q.attachment_id
         where q.tenant_id = ? and q.rfq_id = ? order by q.supplier_id, q.quote_version desc`,
-      [t, id]
-    ),
-    scope.trx.rawQuery(
-      `select ql.* from rfq_quote_lines ql join rfq_quotes q on q.tenant_id = ql.tenant_id and q.id = ql.quote_id
+        [t, id]
+      ),
+    () =>
+      scope.trx.rawQuery(
+        `select ql.* from rfq_quote_lines ql join rfq_quotes q on q.tenant_id = ql.tenant_id and q.id = ql.quote_id
         where ql.tenant_id = ? and q.rfq_id = ? order by ql.alternative_no`,
-      [t, id]
-    ),
-    scope.trx.rawQuery(
-      `select e.*, u.full_name from rfq_events e left join users u on u.id = e.created_by
+        [t, id]
+      ),
+    () =>
+      scope.trx.rawQuery(
+        `select e.*, u.full_name from rfq_events e left join users u on u.id = e.created_by
         where e.tenant_id = ? and e.rfq_id = ? order by e.created_at desc, e.id`,
-      [t, id]
-    ),
-    legalEntityFacts(scope, r.legal_entity_id),
+        [t, id]
+      ),
+    () => legalEntityFacts(scope, r.legal_entity_id),
   ])
   const status = r.status as RfqStatus
   const invs = invitations.rows as any[]
@@ -608,16 +614,18 @@ export class RfqService {
       for (const x of sup.rows as any[])
         if ((await supplierStanding(scope, x.id))?.canOrder)
           suppliers.push({ id: x.id, code: x.code, name: x.name })
-      const [uoms, products] = await Promise.all([
-        scope.trx.rawQuery(
-          `select id, code, name from uoms where tenant_id = ? and status = 'ACTIVE' order by code`,
-          [t]
-        ),
-        scope.trx.rawQuery(
-          `select id, sku, name, coalesce(purchase_uom_id, base_uom_id) as uom_id from products
+      const [uoms, products] = await inSeries([
+        () =>
+          scope.trx.rawQuery(
+            `select id, code, name from uoms where tenant_id = ? and status = 'ACTIVE' order by code`,
+            [t]
+          ),
+        () =>
+          scope.trx.rawQuery(
+            `select id, sku, name, coalesce(purchase_uom_id, base_uom_id) as uom_id from products
             where tenant_id = ? and status = 'ACTIVE' and product_type <> 'KIT' order by sku limit 1000`,
-          [t]
-        ),
+            [t]
+          ),
       ])
       return {
         legalEntities: (les.rows as any[])

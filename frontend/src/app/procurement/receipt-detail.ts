@@ -72,7 +72,7 @@ type ReasonKind = 'cancel' | 'reverse';
               }}
             </span>
           </div>
-          @for (m of messages(r); track m) {
+          @for (m of messages(r); track $index) {
             <p class="text-sm text-muted">{{ m }}</p>
           }
           @if (r.postingId) {

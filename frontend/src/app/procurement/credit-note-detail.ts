@@ -88,7 +88,7 @@ import {
               · {{ money(n.totalFunctional, null) }} na moeda funcional ao câmbio da factura
             }
           </p>
-          @for (m of messages(n); track m) {
+          @for (m of messages(n); track $index) {
             <p class="text-sm text-muted">{{ m }}</p>
           }
           @if (!cancelOpen() && act.error(); as err) {

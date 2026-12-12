@@ -2,7 +2,7 @@ import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { constraintOf, isUuid } from '#shared/db/sql'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
 import { audit } from '#modules/audit/index'
-import { permissionScope, type PermissionScope } from '#modules/rbac/index'
+import { permissionScopes, type PermissionScope } from '#modules/rbac/index'
 import { submitForSubject, type ApprovalOutcome } from '#modules/approvals/index'
 import { covers, findRow, placementOf, scopeClause } from '#modules/hr/application/employee_service'
 import { contractTermsAt } from '#modules/hr/application/career_service'
@@ -134,14 +134,12 @@ export class PayComponentService {
   /** Catálogo (sem valores de ninguém): para quem configura e para quem vê, propõe ou aprova compensação. */
   list(context: TenantContext) {
     return runInTenant(context, async (scope) => {
-      const perms = await Promise.all(
-        [
-          'hr.compensation.settings',
-          'hr.compensation.read',
-          'hr.compensation.manage',
-          'hr.compensation.approve',
-        ].map((p) => permissionScope(scope, p))
-      )
+      const perms = await permissionScopes(scope, [
+        'hr.compensation.settings',
+        'hr.compensation.read',
+        'hr.compensation.manage',
+        'hr.compensation.approve',
+      ])
       if (!perms.some(anyScope))
         throw ApiError.forbidden('FORBIDDEN', 'Não tem acesso à compensação.')
       const r = await scope.trx.rawQuery(
@@ -397,11 +395,11 @@ interface CompScopes {
 }
 
 async function compScopes(scope: TenantScope): Promise<CompScopes> {
-  const [read, manage, approve] = await Promise.all(
-    ['hr.compensation.read', 'hr.compensation.manage', 'hr.compensation.approve'].map((p) =>
-      permissionScope(scope, p)
-    )
-  )
+  const [read, manage, approve] = await permissionScopes(scope, [
+    'hr.compensation.read',
+    'hr.compensation.manage',
+    'hr.compensation.approve',
+  ])
   return { read, manage, approve }
 }
 

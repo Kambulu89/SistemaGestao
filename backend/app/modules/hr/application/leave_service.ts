@@ -2,7 +2,7 @@ import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { constraintOf, isUuid } from '#shared/db/sql'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
 import { audit } from '#modules/audit/index'
-import { permissionScope, type PermissionScope } from '#modules/rbac/index'
+import { permissionScopes, type PermissionScope } from '#modules/rbac/index'
 import { workingDaysBetween } from '#modules/settings/index'
 import { covers, findRow, placementOf, scopeClause } from '#modules/hr/application/employee_service'
 import { normalizeFields } from '#modules/hr/domain/recruitment'
@@ -49,15 +49,13 @@ interface LeaveScopes {
 }
 
 async function leaveScopes(scope: TenantScope): Promise<LeaveScopes> {
-  const [read, request, manage, approve, sensitive] = await Promise.all(
-    [
-      'hr.leave.read',
-      'hr.leave.request',
-      'hr.leave.manage',
-      'hr.leave.approve',
-      'hr.sensitive',
-    ].map((p) => permissionScope(scope, p))
-  )
+  const [read, request, manage, approve, sensitive] = await permissionScopes(scope, [
+    'hr.leave.read',
+    'hr.leave.request',
+    'hr.leave.manage',
+    'hr.leave.approve',
+    'hr.sensitive',
+  ])
   return { read, request, manage, approve, sensitive }
 }
 
