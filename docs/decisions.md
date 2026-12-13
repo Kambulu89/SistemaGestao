@@ -1904,3 +1904,63 @@ ou geridas pela administração da plataforma. Auditadas todas as leituras e esc
 **Consequências.** Um teste de arquitectura (`tests/unit/architecture.spec.ts`) falha se outro ficheiro ler ou escrever
 estas tabelas; um teste funcional prova que as excepções de uma empresa nunca aparecem a outra. Uma tabela nova de
 tenant sem RLS exige o mesmo tratamento.
+
+## D-079 Limitador de entradas: só falhas, três contadores e dispositivo conhecido (aceite)
+
+**Contexto.** A auditoria de 2026-12 provou que a regra anterior (10 tentativas por email em 15 minutos, contadas antes de
+verificar a palavra-passe) deixava um terceiro bloquear a entrada de outra pessoa com 10 pedidos de IPs diferentes,
+mesmo com a palavra-passe certa, e dava 429 a entradas certas e simultâneas da mesma conta.
+
+**Decisão.** Contam-se só falhas (palavra-passe errada, conta inexistente ou inactiva), em janelas de 15 minutos no
+PostgreSQL (`rate_limit_counters`, partilhado pelas instâncias, incrementos atómicos):
+
+| Contador        | Limite | Efeito quando atingido                                                              |
+| --------------- | ------ | ----------------------------------------------------------------------------------- |
+| IP              | 100    | esse IP deixa de poder tentar (força bruta a partir de um sítio)                    |
+| email + IP      | 5      | só esse par fica bloqueado (o atacante, não a vítima noutro sítio)                  |
+| email (todos)   | 20     | ataque distribuído: bloqueia tentativas **sem** marca de dispositivo conhecido      |
+
+- **Dispositivo conhecido**: cada entrada certa emite um cookie HttpOnly de 180 dias (`sg_device`, `__Host-sg_device` em
+  produção) = aleatório + HMAC(APP_KEY, email + aleatório). Só serve para esse email; não dá sessão nem acesso; o
+  browser onde a pessoa já entrou continua a poder entrar durante um ataque distribuído (os limites por IP e por par
+  aplicam-se-lhe na mesma).
+- **Atraso progressivo** nas respostas de falha do mesmo par: 200, 400, 800, 1 600 ms, no máximo 2 s (sem ligação à base
+  ocupada durante a espera). Uma entrada certa não espera.
+- Uma entrada certa repõe o contador do par; não repõe o do email (o ataque continua a contar até a janela acabar).
+- Respostas iguais para conta inexistente e palavra-passe errada, também quando bloqueia (429 com `Retry-After`).
+- Registo `login.limit_reached` (nível warn) quando um limite é atingido: só o âmbito e um prefixo da chave derivada;
+  nunca email, IP, palavra-passe ou token. As chaves dos contadores são HMAC.
+- Concorrência: a verificação lê os contadores antes de validar; pedidos falhados em simultâneo podem ultrapassar o
+  limite no máximo pelo número de pedidos em curso (os incrementos são atómicos).
+- O IP é o de `request.ip()`, que só aceita `X-Forwarded-For` de proxies em `TRUSTED_PROXIES` (por omissão `loopback`).
+
+**Consequências.** Um atacante sem a palavra-passe já não bloqueia a vítima com poucos pedidos: precisa de um ataque
+distribuído (20 falhas) e, mesmo assim, só bloqueia browsers onde a vítima nunca entrou, durante 15 minutos. Uma pessoa
+num browser novo durante um ataque desses espera o fim da janela (decisão de produto possível no futuro: código por
+email como alternativa). A regra de recuperação de palavra-passe (5 por email por hora) não mudou.
+
+## D-080 Anexos com várias instâncias: volume partilhado já suportado; S3 pendente da arquitectura de produção (pendente)
+
+**Contexto.** A auditoria de 2026-12 provou que, com duas instâncias em pastas diferentes, um anexo carregado na
+instância A aparece na lista da B (os metadados estão no PostgreSQL) mas a B não o consegue servir. O repositório não
+define a arquitectura de produção (não há Dockerfile da aplicação, orquestração, balanceador nem armazenamento de
+objectos), por isso não se sabe se haverá uma ou várias instâncias, nem se existe volume partilhado ou S3.
+
+**Opções.**
+1. **Armazenamento compatível com S3** (AWS S3, MinIO, Cloudflare R2…): resolve várias instâncias e a substituição de
+   máquinas; exige uma dependência nova (SDK ou assinatura SigV4), credenciais e um serviço (pago, ou MinIO operado pela
+   empresa). Não implementado: não há serviço neste ambiente para o testar.
+2. **Volume de rede partilhado** (NFS/EFS/SMB) montado no mesmo `ATTACHMENTS_DIR` em todas as instâncias: funciona com o
+   código actual (provado com duas instâncias a partilhar a pasta, nos dois sentidos e depois de reiniciar); exige o
+   volume e cópias de segurança dele.
+3. **Afinidade de sessão** no balanceador: não resolve. O anexo carregado por uma pessoa fica só numa máquina; outra
+   pessoa (ou a mesma noutro dispositivo, ou depois de a máquina ser substituída) é servida por outra instância.
+4. **Uma única instância** com disco persistente: válido só se for a arquitectura oficial; perde-se a escala horizontal.
+
+**Decisão nesta fase.** Mantém-se o armazenamento em disco (`LocalStorage`, a única implementação da abstracção). Um
+anexo registado sem ficheiro legível passa a responder `503 ATTACHMENT_UNAVAILABLE` (antes `404`, que dava a entender que
+não existia) e um armazenamento ilegível `503 ATTACHMENT_STORAGE_UNAVAILABLE`, ambos com erro no log; conteúdo diferente
+do registado continua `500 INTEGRITY_ERROR`, agora também registado.
+
+**Pendente (infraestrutura).** Escolher 2 (com volume) ou 1 (com o serviço e as credenciais) antes de haver mais de uma
+instância; com 4, documentar a restrição como oficial.
