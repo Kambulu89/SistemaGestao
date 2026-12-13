@@ -3665,6 +3665,337 @@ test.group('isolamento | matriz entre empresas', (group) => {
     assert.deepEqual(entryA.rows[0], { status: 'DRAFT', description: 'Lançamento A' })
   })
 
+  test('auditoria: as rotas que faltavam na matriz também negam B e não mudam nada de A', async ({
+    client,
+    assert,
+  }) => {
+    const a = await populate(client)
+    const owner = db.connection('owner')
+    const { tenant, admin } = await tenantWithAdmin()
+    const b = await signIn(client, admin.email, tenant.id)
+    const B = as(client, b)
+    const v = { expectedVersion: 1 }
+    const reason = 'Tentativa de outra empresa'
+    // Ids de A que a matriz não guarda: lidos da base (null se A não tem esse registo).
+    const first = async (table: string) =>
+      (
+        (await owner.rawQuery(`select id from ${table} where tenant_id = ? limit 1`, [a.tenantId]))
+          .rows[0] as any
+      )?.id ?? null
+    // Registos de A que a matriz não criava: inseridos aqui para estas rotas serem testadas com ids reais de A.
+    const userA = (
+      (
+        await owner.rawQuery(`select user_id from tenant_memberships where tenant_id = ? limit 1`, [
+          a.tenantId,
+        ])
+      ).rows[0] as any
+    ).user_id
+    const ins = async (sql: string, params: unknown[]) =>
+      ((await owner.rawQuery(sql, params as never[])).rows[0] as any)?.id as string
+    const invitation = await ins(
+      `insert into rfq_invitations (tenant_id, rfq_id, supplier_id) values (?, ?, ?) returning id`,
+      [a.tenantId, a.rfq.id, a.supplier.id]
+    )
+    await ins(
+      `insert into rfq_quotes (tenant_id, rfq_id, invitation_id, supplier_id, quote_version, rfq_revision, currency,
+         valid_until, total_net, total_tax, total_amount, received_by)
+       values (?, ?, ?, ?, 1, 1, 'AOA', '2030-01-01', 10, 0, 10, ?) returning id`,
+      [a.tenantId, a.rfq.id, invitation, a.supplier.id, userA]
+    )
+    await ins(
+      `insert into sales_refunds (tenant_id, note_id, legal_entity_id, customer_id, currency, amount, method, refund_date,
+         request_key, request_hash) values (?, ?, ?, ?, 'AOA', 10, 'CASH', '2026-06-01', 'isolamento-reembolso-a', 'x')
+       returning id`,
+      [a.tenantId, a.salesNote.id, a.le.id, a.customer.id]
+    )
+    await ins(
+      `insert into termination_settlement_lines (tenant_id, termination_id, kind, component_id, description, amount, basis)
+       values (?, ?, 'OTHER_EARNING', ?, 'Linha A', 10, 'Teste') returning id`,
+      [a.tenantId, a.termination.id, a.payComponent.id]
+    )
+    await ins(
+      `insert into stock_document_confirmations (tenant_id, document_id, seq, idempotency_key, posting_id)
+       values (?, ?, 1, 'isolamento-confirmacao-a', ?) returning id`,
+      [a.tenantId, a.stockDocument.id, a.stockPosting.id]
+    )
+    const extra = {
+      terminationLine: await first('termination_settlement_lines'),
+      contact: await first('business_partner_contacts'),
+      rfqInvitation: await first('rfq_invitations'),
+      rfqQuote: await first('rfq_quotes'),
+      refund: await first('sales_refunds'),
+      confirmation: await first('stock_document_confirmations'),
+      assignment: await first('membership_roles'),
+    }
+    const RANDOM = '00000000-0000-4000-8000-000000000001'
+    const id = (x: string | null) => x ?? RANDOM
+    // Impressão digital de todas as tabelas de tenant de A (antes e depois dos pedidos de B).
+    const tables = (
+      await owner.rawQuery(
+        `select table_name from information_schema.columns where table_schema = 'public' and column_name = 'tenant_id'
+          order by table_name`
+      )
+    ).rows.map((r: any) => r.table_name as string)
+    const fingerprint = async () => {
+      const out: Record<string, string> = {}
+      for (const t of tables)
+        out[t] = (
+          (
+            await owner.rawQuery(
+              `select md5(coalesce(string_agg(x::text, '|' order by x::text), '')) as h from ${t} x where tenant_id = ?`,
+              [a.tenantId]
+            )
+          ).rows[0] as any
+        ).h
+      return out
+    }
+    const before = await fingerprint()
+
+    const attempts: [string, () => Promise<any>][] = [
+      ['reenviar convite', () => B.post(`/api/v1/members/${a.member}/invitation/resend`)],
+      ['revogar convite', () => B.delete(`/api/v1/members/${a.member}/invitation`)],
+      ['reactivar membro', () => B.post(`/api/v1/members/${a.member}/reactivate`, v)],
+      [
+        'atribuir perfil',
+        () =>
+          B.post(`/api/v1/members/${a.member}/roles`, { roleId: a.role.id, scopeType: 'TENANT' }),
+      ],
+      [
+        'retirar perfil',
+        () => B.delete(`/api/v1/members/${a.member}/roles/${id(extra.assignment)}`),
+      ],
+      [
+        'alterar calendário',
+        () => B.patch(`/api/v1/calendars/${a.calendar.id}`, { ...v, name: 'x' }),
+      ],
+      [
+        'alterar workflow',
+        () => B.patch(`/api/v1/approvals/workflows/${a.wf.id}`, { ...v, name: 'x' }),
+      ],
+      ['apagar workflow', () => B.delete(`/api/v1/approvals/workflows/${a.wf.id}`)],
+      ['publicar workflow', () => B.post(`/api/v1/approvals/workflows/${a.wf.id}/publish`, v)],
+      ['apagar regras salariais', () => B.delete(`/api/v1/hr/payroll/rule-sets/${a.ruleSet.id}`)],
+      [
+        'alterar linha de cessação',
+        () =>
+          B.patch(
+            `/api/v1/hr/terminations/${a.termination.id}/lines/${id(extra.terminationLine)}`,
+            { ...v, amount: '1' }
+          ),
+      ],
+      [
+        'apagar linha de cessação',
+        () =>
+          B.delete(
+            `/api/v1/hr/terminations/${a.termination.id}/lines/${id(extra.terminationLine)}`
+          ),
+      ],
+      [
+        'suspender contrato',
+        () =>
+          B.post(`/api/v1/hr/contracts/${a.contract.id}/suspend`, {
+            ...v,
+            reason,
+            date: '2026-06-01',
+          }),
+      ],
+      [
+        'retomar contrato',
+        () =>
+          B.post(`/api/v1/hr/contracts/${a.contract.id}/resume`, {
+            ...v,
+            reason,
+            date: '2026-06-01',
+          }),
+      ],
+      [
+        'reabrir documento',
+        () => B.post(`/api/v1/inventory/documents/${a.stockDocument.id}/reopen`, { ...v, reason }),
+      ],
+      [
+        'fechar documento',
+        () => B.post(`/api/v1/inventory/documents/${a.stockDocument.id}/close`, { ...v, reason }),
+      ],
+      [
+        'estornar confirmação',
+        () =>
+          B.post(`/api/v1/inventory/document-confirmations/${id(extra.confirmation)}/reverse`, {
+            ...v,
+            reason,
+            idempotencyKey: 'isolamento-estorno-0001',
+          }),
+      ],
+      ...(['accept', 'reject', 'pick', 'dispatch', 'receive', 'close'] as const).map(
+        (x) =>
+          [
+            `transferência ${x}`,
+            () =>
+              B.post(`/api/v1/inventory/transfers/${a.stockTransfer.id}/${x}`, {
+                ...v,
+                reason,
+                lines: [],
+                idempotencyKey: `isolamento-transf-${x}-0001`,
+              }),
+          ] as [string, () => Promise<any>]
+      ),
+      ...(['reject', 'pick', 'issue', 'release'] as const).map(
+        (x) =>
+          [
+            `requisição interna ${x}`,
+            () =>
+              B.post(`/api/v1/inventory/requisitions/${a.stockRequisition.id}/${x}`, {
+                ...v,
+                reason,
+                lines: [],
+                idempotencyKey: `isolamento-req-${x}-0001`,
+              }),
+          ] as [string, () => Promise<any>]
+      ),
+      [
+        'retirar convite RFQ',
+        () => B.delete(`/api/v1/procurement/rfq-invitations/${id(extra.rfqInvitation)}`),
+      ],
+      [
+        'recusar convite RFQ',
+        () =>
+          B.post(`/api/v1/procurement/rfq-invitations/${id(extra.rfqInvitation)}/decline`, {
+            ...v,
+            reason,
+          }),
+      ],
+      [
+        'retirar proposta',
+        () =>
+          B.post(`/api/v1/procurement/rfq-quotes/${id(extra.rfqQuote)}/withdraw`, { ...v, reason }),
+      ],
+      [
+        'alterar contacto do cliente',
+        () =>
+          B.patch(`/api/v1/sales/customers/${a.customer.id}/contacts/${id(extra.contact)}`, {
+            ...v,
+            name: 'x',
+          }),
+      ],
+      ...(['approve', 'reject', 'deactivate'] as const).flatMap(
+        (x) =>
+          [
+            [
+              `tabela de preços ${x}`,
+              () => B.post(`/api/v1/sales/price-lists/${a.priceList.id}/${x}`, { ...v, reason }),
+            ],
+            [
+              `regra de desconto ${x}`,
+              () =>
+                B.post(`/api/v1/sales/discount-rules/${a.discountRule.id}/${x}`, { ...v, reason }),
+            ],
+          ] as [string, () => Promise<any>][]
+      ),
+      [
+        'retirar taxa',
+        () =>
+          B.post(`/api/v1/sales/fiscal/tax-rates/${a.taxRate.id}/retire`, {
+            ...v,
+            reason,
+            validTo: '2030-01-01',
+          }),
+      ],
+      [
+        'retirar isenção',
+        () =>
+          B.post(`/api/v1/sales/fiscal/exemptions/${a.taxExemption.id}/retire`, {
+            ...v,
+            reason,
+            validTo: '2030-01-01',
+          }),
+      ],
+      [
+        'alterar série',
+        () => B.patch(`/api/v1/sales/fiscal/series/${a.fiscalSeries.id}`, { ...v, prefix: 'X/' }),
+      ],
+      [
+        'fechar série',
+        () => B.post(`/api/v1/sales/fiscal/series/${a.fiscalSeries.id}/close`, { ...v, reason }),
+      ],
+      ...(['suspend', 'resume', 'end'] as const).map(
+        (x) =>
+          [
+            `contrato recorrente ${x}`,
+            () =>
+              B.post(`/api/v1/sales/recurring/${a.recurringContract.id}/${x}`, {
+                ...v,
+                reason,
+                endDate: '2030-01-01',
+              }),
+          ] as [string, () => Promise<any>]
+      ),
+      [
+        'alterar versão recorrente',
+        () =>
+          B.patch(`/api/v1/sales/recurring-versions/${a.recurringVersion.id}`, {
+            ...v,
+            description: 'x',
+          }),
+      ],
+      ...(['confirm', 'reject', 'cancel'] as const).map(
+        (x) =>
+          [
+            `reembolso ${x}`,
+            () => B.post(`/api/v1/sales/refunds/${id(extra.refund)}/${x}`, { ...v, reason }),
+          ] as [string, () => Promise<any>]
+      ),
+      ...(['approve', 'reject', 'release', 'close'] as const).map(
+        (x) =>
+          [
+            `encomenda ${x}`,
+            () => B.post(`/api/v1/sales/orders/${a.salesOrder.id}/${x}`, { ...v, reason }),
+          ] as [string, () => Promise<any>]
+      ),
+      ...(['approve', 'reject', 'accept', 'decline', 'revise'] as const).map(
+        (x) =>
+          [
+            `orçamento ${x}`,
+            () => B.post(`/api/v1/sales/quotes/${a.salesQuote.id}/${x}`, { ...v, reason }),
+          ] as [string, () => Promise<any>]
+      ),
+    ]
+    const wrong: string[] = []
+    for (const [name, call] of attempts) {
+      const r = await call()
+      if (r.status() !== 404)
+        wrong.push(
+          `${name} → ${r.status()} ${r.body()?.error?.code ?? ''} ${JSON.stringify((r.body()?.error?.details ?? []).map((d: any) => d.path))}`
+        )
+    }
+    assert.deepEqual(wrong, [])
+    // Preferências: são da pessoa na empresa; B nunca recebe o valor guardado por alguém de A.
+    const membershipA = (
+      (
+        await owner.rawQuery(`select id from tenant_memberships where tenant_id = ? limit 1`, [
+          a.tenantId,
+        ])
+      ).rows[0] as any
+    ).id
+    await owner.rawQuery(
+      `insert into member_preferences (tenant_id, membership_id, key, value) values (?, ?, 'favorites', ?::jsonb)
+       on conflict (tenant_id, membership_id, key) do update set value = excluded.value`,
+      [a.tenantId, membershipA, JSON.stringify(['/SEGREDO-DE-A'])]
+    )
+    const before2 = await fingerprint()
+    const pref = await B.get('/api/v1/me/preferences/favorites')
+    assert.equal(pref.status(), 200)
+    assert.notInclude(JSON.stringify(pref.body()), 'SEGREDO-DE-A')
+    Object.assign(before, { member_preferences: before2.member_preferences })
+    const after = await fingerprint()
+    const changed = tables.filter((t: string) => before[t] !== after[t])
+    assert.deepEqual(changed, [])
+    // Registos que a matriz não tem e que este teste só exercitou com um id aleatório (relatados, não escondidos).
+    const missing = Object.entries(extra)
+      .filter(([, x]) => !x)
+      .map(([k]) => k)
+    if (missing.length)
+      console.log(`[auditoria] sem registo de A, testado com id aleatório: ${missing.join(', ')}`)
+  })
+
   test('com a sessão de B e X-Tenant-Id de A todas as rotas de empresa são negadas', async ({
     client,
     assert,

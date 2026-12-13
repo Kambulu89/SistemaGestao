@@ -1,0 +1,12 @@
+{
+  "name": "e2e",
+  "private": true,
+  "type": "module",
+  "description": "Scripts de browser (Playwright) contra uma instância local com os dados de demonstração.",
+  "scripts": {
+    "all": "bash run-all.sh"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

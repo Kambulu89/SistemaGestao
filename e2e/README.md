@@ -1,0 +1,37 @@
+# Testes de browser (E2E)
+
+Scripts Playwright que percorrem os fluxos reais no browser contra uma instância **local** com os dados de demonstração
+(`npm run seed:demo`). Cada script imprime `OK`/`FAIL` por passo e os erros da consola do browser.
+
+## Proveniência
+
+| Ficheiros                    | Origem                                                                                     |
+| ---------------------------- | ------------------------------------------------------------------------------------------ |
+| `p0902.mjs` … `p0911.mjs`    | **Originais recuperados** (Prompt 09, blocos 9.2 a 9.11), escritos durante cada bloco.     |
+| `p1001.mjs` … `p1013.mjs`    | **Originais recuperados** (Prompt 10, blocos 10.1 a 10.13).                                |
+| `p1101.mjs` … `p1105.mjs`    | **Originais recuperados** (Prompt 11, blocos 11.1 a 11.5).                                 |
+| `lib.mjs`                    | Original, alterado na auditoria: configuração só por variáveis de ambiente e só local.    |
+| `fixtures/bomba-partida.png` | Original (imagem de evidência de 8×8 usada pelo `p0909`).                                  |
+
+Alterações aos originais, ambas na verificação geral de 2026-12 e justificadas em
+`docs/reports/verificacao-geral-2026-12.md`:
+
+- `p0910`: pesquisa a obrigação em vez de contar com a primeira página da lista (dependia do volume de dados);
+- `p1009`: processa a fila de novo enquanto o ecrã disser que ainda há documentos por processar.
+
+Os scripts dos **Prompts 03 a 9.1 perderam-se** com reinícios do contentor em sessões anteriores e **não foram
+recriados aqui**. Esses fluxos estão cobertos pelos testes funcionais do backend e unitários do frontend, mas não por
+testes de browser; a situação de cada um está no relatório da auditoria.
+
+## Executar
+
+1. Uma base **só para testes** (nunca a de desenvolvimento nem a de produção) com as migrações, os catálogos, os dados de
+   demonstração e `node ace platform:admin --email=admin@demo.invalid` (os scripts ligam funcionalidades pela API da
+   plataforma).
+2. O backend e o frontend a correr contra essa base.
+3. `cp e2e/.env.example e2e/.env` e preencher `E2E_BASE_URL` (URL do frontend) e `E2E_PASSWORD` (a `DEMO_PASSWORD`).
+4. `bash e2e/run-all.sh` (todos) ou `bash e2e/run-all.sh p0909 p1105` (alguns). Os resultados ficam em `e2e/out/`.
+
+Os scripts recusam um `E2E_BASE_URL` que não seja `localhost`/`127.0.0.1` (salvo `E2E_ALLOW_REMOTE=1`). Criam dados em
+cada execução (com sufixos aleatórios) e não os apagam: por isso nunca devem correr contra uma base com dados reais.
+O Playwright usado é o 1.63.0 (`e2e/package.json`).

@@ -324,6 +324,50 @@ test.group('subscrições | funcionalidades e limites aplicados', (group) => {
     second.assertBodyContains({ error: { code: 'LIMIT_REACHED' } })
   })
 
+  test('tabelas sem RLS: a subscrição e as excepções de uma empresa nunca aparecem a outra', async ({
+    client,
+    assert,
+  }) => {
+    const p = await platformAdmin(client)
+    const a = await tenantWithAdmin('ISOA')
+    const b = await tenantWithAdmin('ISOB')
+    const sa = await signIn(client, a.admin.email, a.tenant.id)
+    const sb = await signIn(client, b.admin.email, b.tenant.id)
+    // Excepção só na empresa B: desliga a organização.
+    ;(
+      await as(client, p).put(`${P}/tenants/${b.tenant.id}/entitlements/organization`, {
+        enabled: false,
+        reason: 'Só na empresa B',
+      })
+    ).assertStatus(200)
+    const orgOf = async (s: Session) =>
+      (await as(client, s).get('/api/v1/tenant/subscription'))
+        .body()
+        .data.entitlements.find((e: any) => e.code === 'organization')
+    assert.deepInclude(await orgOf(sb), { enabled: false, source: 'OVERRIDE' })
+    const mine = await orgOf(sa)
+    assert.isTrue(mine.enabled)
+    assert.notEqual(mine.source, 'OVERRIDE')
+    ;(await as(client, sa).get('/api/v1/organization/legal-entities')).assertStatus(200)
+    ;(await as(client, sb).get('/api/v1/organization/legal-entities')).assertStatus(403)
+    // A empresa A não chega à B, nem trocando o selector nem pelas rotas da plataforma.
+    const cross = { ...sa, tenantId: b.tenant.id }
+    for (const url of ['/api/v1/tenant/subscription', '/api/v1/context']) {
+      const r = await as(client, cross).get(url)
+      r.assertStatus(403)
+      assert.equal(r.body().error.code, 'TENANT_ACCESS_DENIED')
+    }
+    ;(
+      await as(client, sa).put(`${P}/tenants/${b.tenant.id}/entitlements/organization`, {
+        enabled: true,
+        reason: 'Tentativa da empresa A',
+      })
+    ).assertStatus(403)
+    ;(await as(client, sa).get(`${P}/tenants/${b.tenant.id}/subscription`)).assertStatus(403)
+    // Nada mudou na B por causa dos pedidos da A.
+    assert.deepInclude(await orgOf(sb), { enabled: false, source: 'OVERRIDE' })
+  })
+
   test('a empresa vê a própria subscrição com subscription.read', async ({ client, assert }) => {
     const { tenant, admin } = await tenantWithAdmin('VER')
     const s = await signIn(client, admin.email, tenant.id)
