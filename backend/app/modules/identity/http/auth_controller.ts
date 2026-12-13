@@ -4,7 +4,9 @@ import { ok } from '#shared/http/respond'
 import { AuthService } from '#modules/identity/application/auth_service'
 import {
   clearSessionCookies,
+  readDeviceToken,
   readSessionToken,
+  setDeviceCookie,
   setSessionCookies,
 } from '#modules/identity/http/cookies'
 import { TenantRepository, userTenantLinks } from '#modules/tenancy/index'
@@ -46,11 +48,13 @@ async function myTenants(userId: string) {
 export default class AuthController {
   async login(ctx: HttpContext) {
     const body = await ctx.request.validateUsing(loginValidator)
-    const { user, sessionToken } = await auth.login(body, {
+    const { user, sessionToken, deviceToken } = await auth.login(body, {
       ip: ctx.request.ip(),
       userAgent: ctx.request.header('user-agent') ?? null,
+      deviceToken: readDeviceToken(ctx),
     })
     setSessionCookies(ctx, sessionToken)
+    setDeviceCookie(ctx, deviceToken)
     return ok(ctx, { user: presentUser(user), tenants: await myTenants(user.id) })
   }
 

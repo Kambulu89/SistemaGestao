@@ -28,3 +28,13 @@ export function clearSessionCookies(ctx: HttpContext) {
 
 export const readSessionToken = (ctx: HttpContext): string | undefined =>
   ctx.request.plainCookie(SESSION_COOKIE, { encoded: false }) || undefined
+
+/** Marca de dispositivo conhecido (D-079): só HttpOnly, 180 dias; não dá sessão nem acesso. */
+export const DEVICE_COOKIE = app.inProduction ? '__Host-sg_device' : 'sg_device'
+
+export function setDeviceCookie(ctx: HttpContext, token: string) {
+  ctx.response.plainCookie(DEVICE_COOKIE, token, { ...base, httpOnly: true, maxAge: '180d' })
+}
+
+export const readDeviceToken = (ctx: HttpContext): string | null =>
+  ctx.request.plainCookie(DEVICE_COOKIE, { encoded: false }) || null
