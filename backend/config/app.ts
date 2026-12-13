@@ -9,6 +9,18 @@ import { defineConfig } from '@adonisjs/core/http'
  */
 export const appUrl = env.get('APP_URL')
 
+/** Lista de proxies de confiança; recusa "confiar em todos" (qualquer cliente poderia escolher o próprio IP). */
+export function trustedProxies(value: string | undefined): string {
+  const v = (value ?? '').trim()
+  if (!v) return 'loopback'
+  if (
+    /^(true|\*|0\.0\.0\.0\/0|::\/0)$/i.test(v) ||
+    v.split(',').some((x) => /^(\*|0\.0\.0\.0\/0|::\/0)$/.test(x.trim()))
+  )
+    throw new Error('TRUSTED_PROXIES não pode confiar em todos os endereços.')
+  return v
+}
+
 /**
  * The configuration settings used by the HTTP server
  */
@@ -18,6 +30,10 @@ export const http = defineConfig({
    * Useful to correlate logs and debug a request flow.
    */
   generateRequestId: true,
+  // IP do cliente (limites de tentativas e auditoria): X-Forwarded-For só de proxies de confiança. Por omissão só a
+  // própria máquina (o comportamento do framework). Atrás de um balanceador noutra máquina, configure TRUSTED_PROXIES
+  // com o endereço ou a sub-rede dele; caso contrário todos os clientes parecem vir do mesmo IP.
+  trustProxy: trustedProxies(env.get('TRUSTED_PROXIES')),
 
   /**
    * Allow HTTP method spoofing via the "_method" form/query parameter.

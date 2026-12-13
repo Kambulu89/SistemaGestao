@@ -88,10 +88,15 @@ router
     router.get('health', [HealthController, 'show'])
 
     // Públicas (com limites de tentativas e respostas genéricas).
-    router.post('auth/login', [AuthController, 'login'])
-    router.post('auth/password/forgot', [AccountController, 'forgotPassword'])
-    router.post('auth/password/reset', [AccountController, 'resetPassword'])
-    router.post('auth/invitations/accept', [InvitationController, 'accept'])
+    // Só JSON: sem sessão não há token CSRF, e um formulário de outro site não passa pelo preflight do CORS.
+    router
+      .group(() => {
+        router.post('auth/login', [AuthController, 'login'])
+        router.post('auth/password/forgot', [AccountController, 'forgotPassword'])
+        router.post('auth/password/reset', [AccountController, 'resetPassword'])
+        router.post('auth/invitations/accept', [InvitationController, 'accept'])
+      })
+      .use(middleware.jsonOnly())
 
     router
       .group(() => {

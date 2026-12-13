@@ -46,4 +46,7 @@ export default await Env.create(new URL('../', import.meta.url), {
 
   // CORS: origens permitidas separadas por vírgula (ex.: o frontend em desenvolvimento)
   CORS_ORIGIN: Env.schema.string.optional(),
+  // Proxies de confiança (proxy-addr): só destes se aceita X-Forwarded-For para obter o IP do cliente (limites de
+  // tentativas, auditoria). Por omissão "loopback". Ex.: "loopback, 10.0.0.0/8". Nunca confiar em qualquer endereço.
+  TRUSTED_PROXIES: Env.schema.string.optional(),
 })

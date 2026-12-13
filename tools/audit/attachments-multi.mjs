@@ -1,0 +1,20 @@
+// Anexos com duas instâncias em "máquinas" diferentes (pastas de anexos diferentes), na app_audit.
+import { PW } from './http.mjs';
+const A = 'http://127.0.0.1:3405', B = 'http://127.0.0.1:3406';
+const lr = await fetch(`${A}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'admin@demo.invalid', password: PW }) });
+const cookies = lr.headers.getSetCookie().map((c) => c.split(';')[0]);
+const cookie = cookies.join('; ');
+const xsrf = decodeURIComponent(cookies.find((c) => c.startsWith('XSRF-TOKEN=')).split('=')[1]);
+const tenant = (await (await fetch(`${A}/api/v1/auth/me`, { headers: { cookie } })).json()).data.tenants[0].id;
+const h = { cookie, 'x-xsrf-token': xsrf, 'x-tenant-id': tenant };
+const fd = new FormData();
+fd.set('subjectType', 'tenant_profile');
+fd.set('subjectId', tenant);
+fd.set('file', new Blob(['%PDF-1.4\n% anexo de teste (varias instancias)\n'], { type: 'application/pdf' }), 'multi-instancia.pdf');
+const up = await fetch(`${A}/api/v1/attachments`, { method: 'POST', headers: h, body: fd });
+const att = (await up.json()).data;
+const listB = await (await fetch(`${B}/api/v1/attachments?subjectType=tenant_profile&subjectId=${tenant}`, { headers: h })).json();
+const dlA = await fetch(`${A}/api/v1/attachments/${att.id}/content`, { headers: h });
+const dlB = await fetch(`${B}/api/v1/attachments/${att.id}/content`, { headers: h });
+const bodyB = await dlB.text();
+console.log(JSON.stringify({ carregadoNoServidorA: up.status, listadoNoServidorB: listB.data?.some((x) => x.id === att.id), descarregarNoA: dlA.status, descarregarNoB: dlB.status, respostaB: bodyB.slice(0, 160) }, null, 1));
