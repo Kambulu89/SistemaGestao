@@ -751,7 +751,7 @@ export class CompensationService {
       }
       const clause = where.join(' and ')
       const rows = await scope.trx.rawQuery(
-        `${PROP_SELECT} where ${clause} order by p.created_at desc limit ? offset ?`,
+        `${PROP_SELECT} where ${clause} order by p.created_at desc, p.id limit ? offset ?`,
         [...all, f.limit, f.offset] as never[]
       )
       const count = await scope.trx.rawQuery(

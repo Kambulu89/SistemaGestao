@@ -269,7 +269,7 @@ export class FinanceStatementService {
       ).n as number
       const rows = (
         await scope.trx.rawQuery(
-          `${STATEMENT_SELECT} where ${where} order by st.period_to desc, st.created_at desc limit ? offset ?`,
+          `${STATEMENT_SELECT} where ${where} order by st.period_to desc, st.created_at desc, st.id limit ? offset ?`,
           [...params, f.limit, f.offset] as never[]
         )
       ).rows as any[]

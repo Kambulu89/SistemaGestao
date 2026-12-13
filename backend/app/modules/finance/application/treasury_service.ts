@@ -1184,7 +1184,7 @@ export class TreasuryTransactionService {
       ).n as number
       const rows = (
         await scope.trx.rawQuery(
-          `${TX_SELECT} where ${where} order by x.value_date desc, x.created_at desc limit ? offset ?`,
+          `${TX_SELECT} where ${where} order by x.value_date desc, x.created_at desc, x.id limit ? offset ?`,
           [...params, f.limit, f.offset] as never[]
         )
       ).rows as any[]
@@ -1599,7 +1599,7 @@ export class TreasuryTransactionService {
           `select e.*, e.occurred_on::text as d, je.number as entry_number, pe.entry_id from finance_accounting_events e
              left join posting_events pe on pe.tenant_id = e.tenant_id and pe.id = e.posting_event_id
              left join journal_entries je on je.tenant_id = e.tenant_id and je.id = pe.entry_id
-            where ${where} order by e.created_at desc limit ? offset ?`,
+            where ${where} order by e.created_at desc, e.id limit ? offset ?`,
           [...params, f.limit, f.offset] as never[]
         )
       ).rows as any[]

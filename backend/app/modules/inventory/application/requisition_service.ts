@@ -652,7 +652,7 @@ export class RequisitionService {
            join warehouses w on w.tenant_id = r.tenant_id and w.id = r.warehouse_id
            join tenant_memberships m on m.tenant_id = r.tenant_id and m.id = r.requested_by_membership_id
            join users u on u.id = m.user_id
-          where ${cl} order by r.created_at desc limit ? offset ?`,
+          where ${cl} order by r.created_at desc, r.id limit ? offset ?`,
         [...all, f.limit, f.offset] as never[]
       )
       const count = await scope.trx.rawQuery(
@@ -1075,7 +1075,7 @@ export async function activeReservations(
          join products p on p.tenant_id = ? and p.id = g.product_id
          join uoms u on u.tenant_id = p.tenant_id and u.id = p.base_uom_id
          left join product_variants v on v.tenant_id = ? and v.id = g.variant_id
-        order by g.last_at desc limit ? offset ?`,
+        order by g.last_at desc, g.source_type, g.source_id, g.warehouse_id, g.product_id, g.variant_id nulls first limit ? offset ?`,
       [
         ...params,
         context.tenantId,

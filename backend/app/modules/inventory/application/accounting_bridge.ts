@@ -288,7 +288,7 @@ export class InventoryAccountingService {
            left join stock_postings s on s.tenant_id = a.tenant_id and s.id = a.posting_id
            left join posting_events pe on pe.tenant_id = a.tenant_id and pe.id = a.posting_event_id
            left join journal_entries je on je.tenant_id = a.tenant_id and je.id = pe.entry_id
-          where ${cl} order by a.created_at desc limit ? offset ?`,
+          where ${cl} order by a.created_at desc, a.id limit ? offset ?`,
         [...params, f.limit, f.offset] as never[]
       )
       const count = await scope.trx.rawQuery(

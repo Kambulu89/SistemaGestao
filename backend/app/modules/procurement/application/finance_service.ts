@@ -919,7 +919,7 @@ export class PayableService {
       const rows = (
         await scope.trx.rawQuery(
           `select p.*, i.number as invoice_internal, i.invoice_number, bp.code as sup_code, bp.name as sup_name ${from}
-            order by p.due_date, p.created_at limit ? offset ?`,
+            order by p.due_date, p.created_at, p.id limit ? offset ?`,
           [...params, f.limit, f.offset] as never[]
         )
       ).rows as any[]

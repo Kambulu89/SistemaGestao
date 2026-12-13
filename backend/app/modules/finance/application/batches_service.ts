@@ -251,7 +251,7 @@ export class FinanceBatchService {
       ).n as number
       const rows = (
         await scope.trx.rawQuery(
-          `${BATCH_SELECT} where ${where} order by b.created_at desc limit ? offset ?`,
+          `${BATCH_SELECT} where ${where} order by b.created_at desc, b.id limit ? offset ?`,
           [...params, f.limit, f.offset] as never[]
         )
       ).rows as any[]

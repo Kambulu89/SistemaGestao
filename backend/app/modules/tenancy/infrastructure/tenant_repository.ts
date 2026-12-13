@@ -69,7 +69,7 @@ export class TenantRepository {
     }
     const clause = where.join(' and ')
     const rows = await conn().rawQuery(
-      `select ${COLUMNS} from tenants where ${clause} order by name limit ? offset ?`,
+      `select ${COLUMNS} from tenants where ${clause} order by name, id limit ? offset ?`,
       [...params, filter.limit, filter.offset] as never[]
     )
     const count = await conn().rawQuery(

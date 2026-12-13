@@ -453,7 +453,7 @@ export class LoanService {
       }
       const clause = where.join(' and ')
       const rows = await scope.trx.rawQuery(
-        `${LOAN_SELECT} where ${clause} order by l.created_at desc limit ? offset ?`,
+        `${LOAN_SELECT} where ${clause} order by l.created_at desc, l.id limit ? offset ?`,
         [...all, f.limit, f.offset] as never[]
       )
       const count = await scope.trx.rawQuery(

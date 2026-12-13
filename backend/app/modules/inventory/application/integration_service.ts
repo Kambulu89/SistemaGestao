@@ -567,7 +567,7 @@ export class IntegrationService {
         }
       const cl = where.join(' and ')
       const rows = await scope.trx.rawQuery(
-        `select e.id from inventory_integration_events e where ${cl} order by e.created_at desc limit ? offset ?`,
+        `select e.id from inventory_integration_events e where ${cl} order by e.created_at desc, e.id limit ? offset ?`,
         [...params, f.limit, f.offset] as never[]
       )
       const count = await scope.trx.rawQuery(

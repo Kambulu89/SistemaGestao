@@ -49,7 +49,7 @@ const SUPPLIER_SPEC: CrudSpec = {
   table: 'suppliers',
   columns: SUPPLIER_COLUMNS,
   searchColumns: [],
-  orderBy: 'created_at',
+  orderBy: 'created_at, id',
   uniqueErrors: {
     suppliers_partner_unique: {
       code: 'ALREADY_SUPPLIER',

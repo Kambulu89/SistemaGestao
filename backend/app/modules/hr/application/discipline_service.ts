@@ -202,7 +202,7 @@ export class DisciplineService {
       }
       const clause = where.join(' and ')
       const rows = await scope.trx.rawQuery(
-        `${CASE_SELECT} where ${clause} order by c.occurred_on desc, c.created_at desc limit ? offset ?`,
+        `${CASE_SELECT} where ${clause} order by c.occurred_on desc, c.created_at desc, c.id limit ? offset ?`,
         [...all, f.limit, f.offset] as never[]
       )
       const count = await scope.trx.rawQuery(

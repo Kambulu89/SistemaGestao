@@ -404,7 +404,7 @@ export class RequisitionService {
       const clause = where.join(' and ')
       const order = f.sort
         ? `${REQ_SORT[f.sort.field]} ${f.sort.direction === 'desc' ? 'desc' : 'asc'} nulls last, r.code`
-        : 'r.created_at desc'
+        : 'r.created_at desc, r.id'
       const rows = await scope.trx.rawQuery(
         `${REQ_SELECT} where ${clause} order by ${order} limit ? offset ?`,
         [...params, f.limit, f.offset] as never[]

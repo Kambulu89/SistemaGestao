@@ -623,7 +623,7 @@ export class StockDocumentService {
         `select d.*, d.document_date::text as date_text, w.code as warehouse_code,
             (select count(*)::int from stock_document_lines l where l.tenant_id = d.tenant_id and l.document_id = d.id) as line_count
            from stock_documents d join warehouses w on w.tenant_id = d.tenant_id and w.id = d.warehouse_id
-          where ${cl} order by d.document_date desc, d.created_at desc limit ? offset ?`,
+          where ${cl} order by d.document_date desc, d.created_at desc, d.id limit ? offset ?`,
         [...params, f.limit, f.offset] as never[]
       )
       const count = await scope.trx.rawQuery(

@@ -511,7 +511,7 @@ export class LotService {
         left join warehouse_locations l on l.tenant_id = se.tenant_id and l.id = se.location_id`
       const rows = await scope.trx.rawQuery(
         `select se.*, p.sku, p.name as product_name, lt.code as lot_code, w.code as wh_code, l.path_code
-           ${from} where ${cl} order by se.serial limit ? offset ?`,
+           ${from} where ${cl} order by se.serial, se.id limit ? offset ?`,
         [...params, f.limit, f.offset] as never[]
       )
       const count = await scope.trx.rawQuery(
