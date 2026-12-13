@@ -177,7 +177,7 @@ await step('telemóvel: lista e lote sem deslocamento horizontal', async () => {
   for (const url of [`${BASE}/financas/lotes`, `${BASE}/financas/lotes/${L.batchId}`]) {
     await mp.goto(url);
     await mp.getByRole('heading').first().waitFor();
-    await mp.waitForTimeout(500);
+    await mp.waitForLoadState('networkidle');
     const over = await mp.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (over > 1) throw new Error(`deslocamento horizontal ${over}px em ${url}`);
   }

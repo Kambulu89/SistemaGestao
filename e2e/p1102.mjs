@@ -107,7 +107,7 @@ await step('telemóvel: carteira e título sem deslocamento horizontal', async (
   for (const url of [`${BASE}/financas/titulos`, `${BASE}/financas/titulos/${L.titleId}`]) {
     await mp.goto(url);
     await mp.getByRole('heading').first().waitFor();
-    await mp.waitForTimeout(500);
+    await mp.waitForLoadState('networkidle');
     const over = await mp.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (over > 1) throw new Error(`deslocamento horizontal ${over}px em ${url}`);
   }

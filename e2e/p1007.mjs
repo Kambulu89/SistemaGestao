@@ -20,7 +20,8 @@ const confirmAs = async (url, kind) => {
   await appr.goto(url);
   await appr.getByTestId('rcd-confirm').click();
   await appr.getByRole('dialog').getByText('entraram efectivamente').waitFor();
-  await appr.waitForTimeout(300);
+  // A lista de séries só aparece quando há escolha: espera-a até 3 s em vez de um tempo fixo.
+  await appr.getByTestId('rcd-series').waitFor({ timeout: 3000 }).catch(() => {});
   if (await appr.getByTestId('rcd-series').count()) await appr.getByTestId('rcd-series').selectOption({ value: L.series[kind].id });
   await appr.getByTestId('rcd-ok').click();
   await toast2(/confirmado/i);

@@ -4,6 +4,15 @@ if (!PW) throw new Error('Defina AUDIT_PASSWORD (a DEMO_PASSWORD das contas @dem
 export const I1 = 'http://127.0.0.1:3401';
 export const I2 = 'http://127.0.0.1:3402';
 
+/**
+ * Guarda: estas ferramentas só correm com as instâncias de auditoria (app_audit). Se houver qualquer ligação da conta
+ * da aplicação à base de desenvolvimento `app` (um servidor de desenvolvimento a correr), recusa: as portas podiam
+ * pertencer-lhe e os pedidos escreveriam na `app`.
+ */
+import { execFileSync } from 'node:child_process';
+const toApp = execFileSync('su', ['postgres', '-c', "psql -d postgres -Atc \"select count(*) from pg_stat_activity where usename = 'app' and datname = 'app'\""], { encoding: 'utf8' }).trim();
+if (toApp !== '0') throw new Error(`RECUSADO: há ${toApp} ligação(ões) da aplicação à base de desenvolvimento app.`);
+
 /** Sessão numa instância: entra, escolhe a empresa DEMO e devolve `call(method, path, body)` e `on(outraInstância)`. */
 export async function session(base, email, password = PW) {
   const r = await fetch(`${base}/api/v1/auth/login`, {

@@ -111,7 +111,8 @@ await step('o rascunho mostra o contrato e o preço fixo; a emissão é manual',
   await admin.getByTestId('id-payable').filter({ hasText: '1 100,00' }).waitFor();
   await admin.getByTestId('id-issue').click();
   await admin.getByRole('dialog').getByText('Preços e impostos são recalculados').waitFor();
-  await admin.waitForTimeout(300);
+  // A lista de séries só aparece quando há escolha: espera-a até 3 s em vez de um tempo fixo.
+  await admin.getByTestId('id-series').waitFor({ timeout: 3000 }).catch(() => {});
   if (await admin.getByTestId('id-series').count())
     await admin.getByTestId('id-series').selectOption({ value: L.series[Number(monthStart(-1).slice(0, 4))].id });
   await admin.getByTestId('id-ok').click();

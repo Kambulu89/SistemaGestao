@@ -134,7 +134,7 @@ await step('telemóvel: lista e extracto sem deslocamento horizontal', async () 
   for (const url of [`${BASE}/financas/extractos`, `${BASE}/financas/extractos/${L.nov}`, `${BASE}/financas/extractos/importar`]) {
     await mp.goto(url);
     await mp.getByRole('heading').first().waitFor();
-    await mp.waitForTimeout(500);
+    await mp.waitForLoadState('networkidle');
     const over = await mp.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (over > 1) throw new Error(`deslocamento horizontal ${over}px em ${url}`);
   }

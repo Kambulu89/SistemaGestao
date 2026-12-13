@@ -15,7 +15,8 @@ const year = Number(today.slice(0, 4));
 const issueAs = async (p, kind) => {
   await p.getByTestId('nd-issue').click();
   await p.getByRole('dialog').getByText('fica numerada e imutável').waitFor();
-  await p.waitForTimeout(300);
+  // A lista de séries só aparece quando há escolha: espera-a até 3 s em vez de um tempo fixo.
+  await p.getByTestId('nd-series').waitFor({ timeout: 3000 }).catch(() => {});
   if (await p.getByTestId('nd-series').count()) await p.getByTestId('nd-series').selectOption({ value: L.series[kind].id });
   await p.getByTestId('nd-ok').click();
 };
