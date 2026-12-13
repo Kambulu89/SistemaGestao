@@ -1,3 +1,4 @@
+import { failureReason } from '#shared/failure_reason'
 import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { isUuid } from '#shared/db/sql'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
@@ -444,10 +445,15 @@ export async function generateContract(context: TenantContext, contractId: strin
       out.push(step)
     } catch (e: any) {
       if (k < 0) throw e
+      // Recusa de negócio: o código e as mensagens; erro inesperado: mensagem segura (o detalhe só no log).
       const reason =
         e instanceof ApiError
           ? `${e.code}: ${e.message}${e.details?.length ? ' ' + e.details.map((d) => d.message).join(' ') : ''}`
-          : String(e?.message ?? e)
+          : failureReason(e, 'facturação recorrente', {
+              requestId: context.requestId,
+              tenantId: context.tenantId,
+              subjectId: contractId,
+            }).message
       await recordFailure(context, contractId, k, reason)
       out.push({ periodStart: '', failed: reason })
       break

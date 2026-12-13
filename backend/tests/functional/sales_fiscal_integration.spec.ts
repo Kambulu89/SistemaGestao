@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { LEAKS, withFailingInsert } from '#tests/support/failing'
 import db from '@adonisjs/lucid/services/db'
 import {
   as,
@@ -344,6 +345,35 @@ test.group('Vendas | integração fiscal electrónica em simulação (10.9)', (g
       [a.id]
     )
     assert.equal(dup.rows[0].n, 1)
+  })
+
+  test('falha técnica do adaptador: nova tentativa com mensagem segura, sem o texto interno', async ({
+    client,
+    assert,
+  }) => {
+    const o = await setup(client)
+    const inv = await o.invoice()
+    const run = await withFailingInsert('fiscal_simulator_requests', async () =>
+      ok(await o.manager.post(`${F}/submissions/process`, {}))
+    )
+    assert.deepEqual(
+      run.results.map((r: any) => r.outcome),
+      ['TRANSIENT']
+    )
+    const s = await o.sub(inv.id)
+    // Fica para nova tentativa (não se perde nem se dá por aceite) e o motivo não leva o texto técnico.
+    assert.deepEqual([s.status, s.failures], ['QUEUED', 1])
+    for (const leak of LEAKS) assert.notInclude(JSON.stringify(s), leak)
+    assert.match(s.resultMessage, /^Erro técnico inesperado; ficou registado para análise/)
+    const stored = (
+      await db
+        .connection('owner')
+        .rawQuery(`select message from fiscal_submission_attempts where submission_id = ?`, [s.id])
+    ).rows as any[]
+    for (const leak of LEAKS) assert.notInclude(JSON.stringify(stored), leak)
+    // Resolvida a causa, processar já esta submissão envia-a e é aceite.
+    const again = ok(await o.manager.post(`${F}/submissions/${s.id}/process`, {}))
+    assert.include(['AWAITING', 'ACCEPTED'], again.status)
   })
 
   test('fila maior do que um clique: diz quanto falta e o clique seguinte termina', async ({

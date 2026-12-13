@@ -1,3 +1,4 @@
+import { failureReason } from '#shared/failure_reason'
 import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { isUuid } from '#shared/db/sql'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
@@ -502,7 +503,17 @@ async function run(context: TenantContext, c: Claimed) {
       )
   } catch (e: any) {
     // Falha de comunicação ou do adaptador: transitória (repete com espera), nunca perde o documento.
-    res = { outcome: 'TRANSIENT', code: 'ERROR', message: String(e?.message ?? e).slice(0, 300) }
+    // A mensagem do adaptador (ligação, endereços internos, respostas cruas) fica só no log interno.
+    const f = failureReason(e, 'integração fiscal', {
+      requestId: context.requestId,
+      tenantId: context.tenantId,
+      subjectId: c.id,
+    })
+    res = {
+      outcome: 'TRANSIENT',
+      code: f.code === 'INTERNAL_ERROR' ? 'ERROR' : f.code,
+      message: f.message,
+    }
   }
   await record(context, c, res, Date.now() - started)
   return { id: c.id, outcome: res.outcome as string }

@@ -1,3 +1,4 @@
+import { failureReason } from '#shared/failure_reason'
 import { createHash } from 'node:crypto'
 import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { isUuid } from '#shared/db/sql'
@@ -427,10 +428,11 @@ async function send(scope: TenantScope, id: string) {
     return status
   } catch (error) {
     await scope.trx.rawQuery('rollback to savepoint finance_accounting')
-    const msg =
-      error instanceof ApiError
-        ? ((error.details?.[0] as any)?.message ?? error.message)
-        : String((error as Error).message ?? error)
+    const msg = failureReason(error, 'contabilização da tesouraria', {
+      requestId: scope.context.requestId,
+      tenantId: t,
+      subjectId: id,
+    }).message
     await scope.trx.rawQuery(
       `update finance_accounting_events set status = 'FAILED', error = ?, attempts = attempts + 1, updated_at = now(),
           updated_by = ?, version = version + 1 where tenant_id = ? and id = ?`,
