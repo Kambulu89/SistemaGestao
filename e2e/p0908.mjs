@@ -1,4 +1,4 @@
-import { apiOn, BASE, confirmOn, day, devices, login, start, toastOn } from './lib.mjs';
+import { BASE, apiOn, confirmOn, day, demoEntity, devices, login, start, toastOn } from './lib.mjs';
 
 const OUT = process.argv[2];
 const S = String(Date.now() % 100000).padStart(5, '0');
@@ -14,7 +14,7 @@ await step('preparar: ordem emitida com 6 bombas e a instalação recebidas (API
   for (const f of ['procurement', 'inventory'])
     await api('PUT', `platform/tenants/${L.tenantId}/entitlements/${f}`, { enabled: true, reason: 'E2E do Prompt 09' });
   await admin.goto(`${BASE}/painel`);
-  L.le = (await api('GET', 'organization/legal-entities'))[0];
+  L.le = await demoEntity(api);
   for (const [t, c] of [['PURCHASE_ORDER', 'OF'], ['PURCHASE_RECEIPT', 'RF'], ['PURCHASE_INVOICE', 'FF']])
     await api('POST', 'document-series', { legalEntityId: L.le.id, documentType: t, code: `${c}${S}`, prefix: `${c}${S}/` });
   for (const l of await api('GET', 'procurement/approval-levels'))

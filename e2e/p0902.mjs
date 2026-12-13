@@ -1,4 +1,4 @@
-import { apiOn, BASE, confirmOn, day, devices, login, start, toastOn } from './lib.mjs';
+import { BASE, apiOn, confirmOn, day, demoEntity, departmentOf, devices, login, start, toastOn } from './lib.mjs';
 
 const OUT = process.argv[2];
 const S = String(Date.now() % 100000);
@@ -15,8 +15,8 @@ await step('preparar: compras e inventário activos, série, etapas, produto e p
   for (const f of ['procurement', 'inventory'])
     await api('PUT', `platform/tenants/${L.tenantId}/entitlements/${f}`, { enabled: true, reason: 'E2E do Prompt 09' });
   await admin.goto(`${BASE}/painel`);
-  L.le = (await api('GET', 'organization/legal-entities'))[0];
-  L.dept = (await api('GET', 'organization/departments'))[0];
+  L.le = await demoEntity(api);
+  L.dept = await departmentOf(api, L.le);
   await api('POST', 'document-series', { legalEntityId: L.le.id, documentType: 'PURCHASE_REQUISITION', code: `RC${S}`, prefix: `RC${S}/` });
   for (const l of await api('GET', 'procurement/approval-levels'))
     if (l.status === 'ACTIVE') await api('PATCH', `procurement/approval-levels/${l.id}`, { expectedVersion: l.version, status: 'INACTIVE' });

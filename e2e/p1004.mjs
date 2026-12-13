@@ -1,4 +1,4 @@
-import { apiOn, BASE, confirmOn, devices, login, start, toastOn } from './lib.mjs';
+import { BASE, apiOn, confirmOn, demoEntity, devices, login, start, toastOn } from './lib.mjs';
 
 const OUT = process.argv[2];
 const S = String(Date.now() % 100000).padStart(5, '0');
@@ -23,7 +23,7 @@ await step('preparar: stock, produto e serviço, cliente com limite 500, orçame
   L.tenantId = await admin.evaluate(() => localStorage.getItem('sg.tenantId'));
   for (const f of ['sales', 'inventory'])
     await api('PUT', `platform/tenants/${L.tenantId}/entitlements/${f}`, { enabled: true, reason: 'E2E do Prompt 10' });
-  L.le = (await api('GET', 'organization/legal-entities'))[0];
+  L.le = await demoEntity(api);
   L.series = await api('POST', 'document-series', { legalEntityId: L.le.id, documentType: 'SALES_ORDER', code: `EV${S}`, prefix: `EV${S}-` });
   const qs = await api('POST', 'document-series', { legalEntityId: L.le.id, documentType: 'SALES_QUOTE', code: `OQ${S}`, prefix: `OQ${S}-` });
   const un = await api('POST', 'inventory/settings/uoms', { code: `E${S}`, name: `Unidade ${S}`, category: 'UNIT' });

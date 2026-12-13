@@ -1,4 +1,4 @@
-import { apiOn, BASE, devices, login, start, toastOn } from './lib.mjs';
+import { BASE, apiOn, demoEntity, devices, login, start, toastOn } from './lib.mjs';
 
 const OUT = process.argv[2];
 const S = String(Date.now() % 100000).padStart(5, '0');
@@ -25,7 +25,7 @@ await step('preparar: imposto, séries FT, serviço e cliente; aprovador com sal
   await login(admin, 'admin@demo.invalid');
   L.tenantId = await admin.evaluate(() => localStorage.getItem('sg.tenantId'));
   await api('PUT', `platform/tenants/${L.tenantId}/entitlements/sales`, { enabled: true, reason: 'E2E do Prompt 10' });
-  L.le = (await api('GET', 'organization/legal-entities'))[0];
+  L.le = await demoEntity(api);
   const members = await api('GET', 'members?limit=50');
   const role = await api('POST', 'roles', {
     code: `rec11_${S}`, name: `recorrência ${S}`,

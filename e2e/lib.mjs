@@ -84,3 +84,20 @@ export const confirmOn = (p) => async (label) => {
   await p.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
 };
 export const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Entidade legal dos dados de demonstração (DEMO-SA). Os scripts não usam "a primeira da lista": a ordem muda com as
+ * entidades que outros testes criam e os dados ficariam espalhados por entidades diferentes.
+ */
+export const demoEntity = async (api) => {
+  const all = await api('GET', 'organization/legal-entities?limit=200');
+  const le = all.find((x) => x.code === 'DEMO-SA');
+  if (!le) throw new Error('Entidade DEMO-SA não encontrada (correr npm run seed:demo na base de testes).');
+  return le;
+};
+/** Departamento da entidade indicada (nunca "o primeiro" da empresa, que pode ser de outra entidade). */
+export const departmentOf = async (api, le) => {
+  const d = (await api('GET', 'organization/departments?limit=200')).find((x) => x.legalEntityId === le.id);
+  if (!d) throw new Error(`Sem departamento na entidade ${le.code}.`);
+  return d;
+};
