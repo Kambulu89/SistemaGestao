@@ -153,3 +153,17 @@ export function bucketTone(b: string): string {
   if (b === 'D1_30') return 'bg-warning-soft text-warning-text';
   return 'bg-danger-soft text-danger-text';
 }
+
+/**
+ * Entidade pré-escolhida ao registar uma promessa ou um contacto: a primeira das que a pessoa gere onde o cliente tem
+ * facturas em dívida; sem dívida em nenhuma, a primeira que gere. (Antes era sempre a primeira da lista, que com várias
+ * entidades podia não ter nenhuma factura do cliente.)
+ */
+export function defaultCollectionEntity(
+  managed: readonly { id: string }[],
+  invoices: readonly { legalEntity: { id: string } }[],
+): string {
+  return (
+    managed.find((e) => invoices.some((i) => i.legalEntity.id === e.id))?.id ?? managed[0]?.id ?? ''
+  );
+}

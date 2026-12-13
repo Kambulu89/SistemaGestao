@@ -16,6 +16,7 @@ import {
   ACTIVITY_KIND,
   ACTIVITY_OUTCOME,
   BUCKET,
+  defaultCollectionEntity,
   bucketTone,
   type Promise_,
   PROMISE_STATUS,
@@ -560,8 +561,12 @@ export class CollectionDetail {
     this.act.error.set(null);
     this.dialog.set(d);
   }
+  /** A entidade onde o cliente tem dívida (e que a pessoa gere), em vez da primeira da lista. */
+  private defaultLe() {
+    return defaultCollectionEntity(this.managed(), this.x()?.receivables.invoices ?? []);
+  }
   protected openPromise() {
-    const le = this.managed()[0]?.id ?? '';
+    const le = this.defaultLe();
     const d = new Date();
     d.setUTCDate(d.getUTCDate() + 7);
     this.pf = {
@@ -576,7 +581,7 @@ export class CollectionDetail {
   }
   protected openActivity() {
     this.af = {
-      legalEntityId: this.managed()[0]?.id ?? '',
+      legalEntityId: this.defaultLe(),
       kind: 'CALL',
       outcome: 'REACHED',
       contactName: '',
