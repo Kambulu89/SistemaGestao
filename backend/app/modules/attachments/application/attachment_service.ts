@@ -1,3 +1,4 @@
+import logger from '@adonisjs/core/services/logger'
 import { createHash, randomUUID } from 'node:crypto'
 import { isUuid } from '#shared/db/sql'
 import { ApiError } from '#shared/http/api_error'
@@ -402,14 +403,22 @@ export class AttachmentService {
       const row = await findActive(scope, id)
       if (!row) throw ApiError.notFound()
       await authorize(scope, row.subject_type, row.subject_id, 'read')
-      const content = await storage.get(row.storage_key)
-      if (!content) throw ApiError.notFound()
-      if (createHash('sha256').update(content).digest('hex') !== row.sha256)
+      const content = await readStored(scope, row)
+      if (createHash('sha256').update(content).digest('hex') !== row.sha256) {
+        logger.error(
+          {
+            event: 'attachment.integrity_error',
+            attachmentId: row.id,
+            tenantId: scope.context.tenantId,
+          },
+          'Anexo com conteúdo diferente do registado'
+        )
         throw new ApiError(
           500,
           'INTEGRITY_ERROR',
           'O ficheiro guardado não corresponde ao registado.'
         )
+      }
       await audit(scope, {
         action: 'attachment.downloaded',
         entityType: 'attachment',
@@ -457,6 +466,45 @@ export async function storageUsedBytes(scope: TenantScope) {
  * Conteúdo de um anexo activo da empresa (contrato interno, sem verificação de permissões: quem chama já decidiu, p.
  * ex. o logótipo da empresa nos documentos). Null se não existir, estiver removido ou o ficheiro faltar.
  */
+/**
+ * Conteúdo guardado de um anexo activo. O registo existe; se o ficheiro não estiver neste servidor (armazenamento não
+ * partilhado entre instâncias, cópia perdida) ou não se conseguir ler, é uma falha do armazenamento: 503 explícito e
+ * registo para quem opera, nunca "inexistente" nem detalhes internos (caminhos, códigos do sistema).
+ */
+async function readStored(scope: TenantScope, row: any): Promise<Buffer> {
+  let content: Buffer | null
+  try {
+    content = await storage.get(row.storage_key)
+  } catch (error) {
+    logger.error(
+      {
+        err: error,
+        event: 'attachment.storage_error',
+        attachmentId: row.id,
+        tenantId: scope.context.tenantId,
+      },
+      'Armazenamento de anexos ilegível'
+    )
+    throw new ApiError(
+      503,
+      'ATTACHMENT_STORAGE_UNAVAILABLE',
+      'O armazenamento de anexos não está disponível. Tente mais tarde ou contacte o suporte.'
+    )
+  }
+  if (!content) {
+    logger.error(
+      { event: 'attachment.unavailable', attachmentId: row.id, tenantId: scope.context.tenantId },
+      'Anexo registado sem ficheiro neste servidor (armazenamento partilhado?)'
+    )
+    throw new ApiError(
+      503,
+      'ATTACHMENT_UNAVAILABLE',
+      'O ficheiro deste anexo não está disponível neste momento. Contacte o suporte.'
+    )
+  }
+  return content
+}
+
 export async function attachmentContent(scope: TenantScope, id: string) {
   if (!isUuid(id)) return null
   const r = (
@@ -466,6 +514,11 @@ export async function attachmentContent(scope: TenantScope, id: string) {
     )
   ).rows[0] as { content_type: string; storage_key: string } | undefined
   if (!r) return null
-  const content = await storage.get(r.storage_key)
+  const content = await storage.get(r.storage_key).catch(() => null)
+  if (!content)
+    logger.error(
+      { event: 'attachment.unavailable', attachmentId: id, tenantId: scope.context.tenantId },
+      'Anexo registado sem ficheiro legível neste servidor'
+    )
   return content ? { contentType: r.content_type, content } : null
 }
