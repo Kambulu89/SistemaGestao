@@ -362,6 +362,35 @@ test.group('Finanças | carteira de títulos (11.2)', (group) => {
     assert.lengthOf(ok(await B.get(T), 200), 0)
   })
 
+  test('consultar a carteira sem nada mudado não bloqueia títulos (leituras não esperam umas pelas outras)', async ({
+    client,
+    assert,
+  }) => {
+    const o = await setup(client)
+    await o.invoice('2')
+    ok(await o.reader.get(T), 200)
+    const title = (
+      await owner().rawQuery(`select id from finance_titles where tenant_id = ? limit 1`, [
+        o.tenant.id,
+      ])
+    ).rows[0] as any
+    // Outra transacção segura a linha (como uma execução de pagamento em curso).
+    const trx = await owner().transaction()
+    try {
+      await trx.rawQuery(`select id from finance_titles where id = ? for update`, [title.id])
+      const started = Date.now()
+      const r = await Promise.race([
+        o.reader.get(T),
+        new Promise((resolve) => setTimeout(() => resolve('BLOQUEADA'), 3000)),
+      ])
+      assert.notEqual(r, 'BLOQUEADA', 'a consulta ficou à espera do bloqueio')
+      assert.equal((r as any).status(), 200)
+      assert.isBelow(Date.now() - started, 3000)
+    } finally {
+      await trx.commit()
+    }
+  })
+
   test('liquidado e notas copiados das origens; prestações replaneadas com motivo e histórico; factos fixos', async ({
     client,
     assert,

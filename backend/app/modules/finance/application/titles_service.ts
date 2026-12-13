@@ -121,11 +121,32 @@ export async function syncTitles(scope: TenantScope, les: string[]) {
   const t = scope.context.tenantId
   let created = 0
   let updated = 0
-  for (const le of les)
+  for (const le of les) {
+    // Estado actual da carteira, lido sem bloqueio: só se escreve o que é novo ou mudou. Um `insert … on conflict do
+    // update … where` bloqueia a linha mesmo quando nada muda, e com isso cada consulta esperava pelas outras.
+    const current = new Map<string, any>(
+      (
+        (
+          await scope.trx.rawQuery(
+            `select origin_type, origin_id, adjustments, settled, status from finance_titles
+              where tenant_id = ? and legal_entity_id = ?`,
+            [t, le]
+          )
+        ).rows as any[]
+      ).map((x) => [`${x.origin_type}:${x.origin_id}`, x])
+    )
     for (const s of await sourcesOf(scope, le)) {
       const total = dbCents(s.amount) + dbCents(s.adjustments)
       const status = total - dbCents(s.settled) <= 0n ? 'SETTLED' : 'OPEN'
       const kind: TitleKind = s.originType === 'SALES_INVOICE' ? 'RECEIVABLE' : 'PAYABLE'
+      const was = current.get(`${s.originType}:${s.originId}`)
+      if (
+        was &&
+        dbCents(was.adjustments) === dbCents(s.adjustments) &&
+        dbCents(was.settled) === dbCents(s.settled) &&
+        was.status === status
+      )
+        continue
       const r = (
         await scope.trx.rawQuery(
           `insert into finance_titles (tenant_id, legal_entity_id, kind, origin_type, origin_id, origin_ref, partner_id,
@@ -178,6 +199,7 @@ export async function syncTitles(scope: TenantScope, les: string[]) {
           )
       } else updated++
     }
+  }
   return { created, updated }
 }
 
