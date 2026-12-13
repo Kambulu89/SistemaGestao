@@ -3,7 +3,8 @@
 Base: `7fb4c05` (branch `claude/pensive-clarke-5gm075`). Commits locais da auditoria: `29bb9cc`, `51538cc`, `e7aa34e`,
 `f0f158c`, `89da77d`, `a23223c` (e o deste relatório). **Nenhum push, PR ou deploy.**
 
-Conclusão: **auditoria parcialmente concluída**, com os riscos e as limitações da secção 7 pendentes.
+Conclusão (actualizada na segunda fase, secção 9): **auditoria parcialmente concluída**, com os riscos e as decisões
+pendentes da secção 9.8.
 
 ## 1. Resumo executivo
 
@@ -128,14 +129,7 @@ Os scripts dos Prompts 03 a 9.1 **perderam-se** e **não foram reconstruídos** 
 
 ## 7. Riscos pendentes e decisões necessárias
 
-- **R1 — limitador por email (decisão de negócio, não alterado).** Reproduzido: 10 tentativas erradas (de 10 IPs
-  diferentes) bloqueiam a entrada da vítima durante 15 min, mesmo com a palavra-passe certa; e entradas legítimas
-  simultâneas da mesma conta recebem 429. Sem enumeração (mesma resposta e tempo semelhante para conta inexistente).
-  Opções: (a) manter (protege contra força bruta, permite bloqueio dirigido); (b) contar só falhas por (email + IP) e
-  manter um tecto alto por email com atrasos crescentes; (c) após o limite, exigir um passo extra (código por email) em
-  vez de bloquear. Recomendação: (b), por preservar a protecção contra força bruta distribuída sem permitir bloquear
-  alguém com 10 pedidos. Correcção técnica possível sem mudar a política: verificar o limite **depois** de contar só as
-  falhas, para entradas certas e simultâneas não se bloquearem entre si.
+- **R1 — limitador por email.** Corrigido na segunda fase (D-079, secção 9.1).
 - **R2 — anexos em disco local (infraestrutura, ALTO com várias máquinas).** Demonstrado: anexo carregado numa instância
   aparece na lista da outra mas descarrega 404. Com uma só máquina (ou um volume partilhado) não há problema. Proposta:
   armazenamento partilhado (compatível com S3 ou volume de rede) atrás da interface `local_storage`.
@@ -143,8 +137,9 @@ Os scripts dos Prompts 03 a 9.1 **perderam-se** e **não foram reconstruídos** 
   noutra máquina, defina `TRUSTED_PROXIES` com o endereço dele, senão todos os clientes partilham um IP e o limite por IP
   (100/15 min) passa a ser da empresa toda. Valor de produção por decidir.
 - **R4 — CI não corre neste branch** (só `main` e PR). Nada do Prompt 10 e 11 passou no CI.
-- **R5 — dependências:** actualizar `typescript-eslint`/`minimatch` e mover `@adonisjs/assembler` para desenvolvimento.
-- **R6 — `README.md` desactualizado** (descreve só o Prompt 03).
+- **R5 — dependências:** actualizar `typescript-eslint`/`minimatch`. **Correcção da segunda fase:** o `@adonisjs/assembler`
+  já está em `devDependencies`; entra em produção como dependência do próprio `@adonisjs/core` (secção 9.4).
+- **R6 — `README.md` desactualizado.** Corrigido na segunda fase.
 
 ## 8. Não verificado (e porquê)
 
@@ -157,3 +152,116 @@ Os scripts dos Prompts 03 a 9.1 **perderam-se** e **não foram reconstruídos** 
 - Instalação limpa (`npm ci`) — usadas as dependências instaladas.
 - Carga com volumes de produção, várias máquinas reais e métricas de CPU por intervalo.
 - Fornecedor fiscal real (só o simulador local; o adaptador oficial continua bloqueado sem especificação).
+
+## 9. Segunda fase: revisão final e correcção dos riscos pendentes
+
+Sem push, PR, deploy nem alteração da `app` (totais iguais do princípio ao fim; contadores de escrita a 0 em todos os
+controlos). Commits locais da segunda fase: `987db8b`, `1df8dc7`, `08451e9`, `229906d`, `fd96125`, `e28c08a`, `f32d25c`,
+`dd13947` e o deste relatório.
+
+### 9.1 Limitador de entradas (D-079) — corrigido
+
+Defeito reproduzido antes da correcção: 7 de 9 testes novos falham na versão anterior (vítima bloqueada por 10 falhas
+de terceiros; 25 entradas certas simultâneas recebiam 429). Política nova: só falhas contam; IP 100, email+IP 5, email 20
+por 15 min; o limite por email não se aplica ao browser com marca de dispositivo conhecido (cookie HttpOnly assinado e
+ligado ao email); atrasos progressivos de 200 ms a 2 s nas falhas do mesmo par; respostas iguais para conta inexistente;
+registo só com hashes. Testes: `login_rate_limit.spec.ts` (9), `login_policy.spec.ts` (3, incluindo IP com proxy de
+confiança e sem ele). Entre duas instâncias (`tools/audit/ratelimit-probe.mjs`): vítima entra (200) depois de 10 falhas
+de terceiros; 25 entradas certas simultâneas → 25 × 200; par bloqueado ao 6.º pedido com contadores partilhados; ataque
+distribuído: browser novo 429, dispositivo conhecido (cookie emitido pela outra instância) 200; sem enumeração.
+
+### 9.2 Anexos com várias instâncias (D-080) — parcialmente resolvido; implantação pendente
+
+A arquitectura de produção não está definida no repositório (não há Dockerfile da aplicação, orquestração, balanceador
+nem armazenamento de objectos). Opções e impacto em D-080. Feito: anexo registado sem ficheiro → `503
+ATTACHMENT_UNAVAILABLE` (antes 404 enganador); armazenamento ilegível → `503 ATTACHMENT_STORAGE_UNAVAILABLE`; conteúdo
+alterado → `500 INTEGRITY_ERROR`; todos registados no log (teste que falhava antes). Entre instâncias:
+
+| Cenário                                                    | Volume partilhado (3401/3402) | Pastas separadas (3405/3406) |
+| ---------------------------------------------------------- | ----------------------------- | ---------------------------- |
+| Carregar em A, descarregar em B / carregar em B, em A      | 200 / 200                     | 503 / 503 (registado)        |
+| Depois de reiniciar as instâncias                          | 200 nas duas                  | —                            |
+| Apagar em B, descarregar em A                              | 404                           | 404 (ficheiro órfão em A)    |
+| Anexo inexistente                                          | 404                           | 404                          |
+
+Acesso de outra empresa: 404 (matriz de isolamento). S3 não implementado (dependência nova e serviço inexistente aqui).
+
+### 9.3 Proxies de confiança — documentado; valor de produção pendente
+
+`README.md` e `.env.example` com exemplos (desenvolvimento: vazio; proxy local: `loopback`; sub-rede interna:
+`loopback, 10.0.4.0/24`) e o alerta contra `*`, `0.0.0.0/0`, `::/0` e `true` (a API recusa arrancar). Só se aceita
+`X-Forwarded-For` de proxies da lista; o cabeçalho enviado directamente por um cliente é ignorado; com o balanceador
+fora da lista todos os clientes partilham o IP dele (testes unitários e instância real). **Informação que o
+administrador tem de fornecer:** o endereço ou a sub-rede de onde o proxy/balanceador de produção liga à API e se ele
+acrescenta o IP do cliente ao `X-Forwarded-For`.
+
+### 9.4 Revisão dos commits e instalação limpa
+
+- Sem segredos (a palavra-passe da auditoria não aparece no histórico), sem `.env` versionado, sem caminhos locais, sem
+  migrações nem lockfiles alterados; nova dependência só `e2e/package.json` (Playwright 1.63.0, desenvolvimento).
+- Corrigido na revisão (`08451e9`): esperas fixas frágeis nos E2E (séries e medições no telemóvel); as ferramentas de
+  auditoria passam a recusar correr com qualquer ligação da aplicação à base `app`; `tools/audit/.gitignore`. Na
+  verificação final (`f32d25c`): 18 scripts usavam "a primeira entidade" da empresa e falhavam com dados acumulados.
+- `npm ci` numa cópia limpa do `HEAD` (`git archive`, sem tocar no repositório): backend e frontend instalam sem erros;
+  lint, formatação, tipos, builds, testes unitários do backend (220) e testes do frontend (236) passam.
+- `npm audit --omit=dev`: frontend 0; backend 1 crítica (cross-spawn, só Windows) e 2 moderadas, todas trazidas pelo
+  `@adonisjs/assembler` **como dependência do `@adonisjs/core`** (o projecto já o tem só em `devDependencies`; a
+  conclusão contrária da primeira fase estava errada).
+
+- **Defeito do produto desmascarado pela correcção dos E2E (`dd13947`, BAIXO/UX):** ao registar uma promessa ou um
+  contacto de cobrança, a entidade vinha pré-escolhida como a primeira da lista; com várias entidades podia não ter
+  nenhuma factura do cliente e o diálogo mostrava a lista vazia. Agora pré-escolhe a primeira entidade gerida onde o
+  cliente tem dívida. Reproduzido pelo p1010 (falhava) e coberto por teste unitário; p1010 6/6 depois.
+
+### 9.5 Auditoria automatizada das rotas (`tools/audit/routes-fuzz.mjs`)
+
+827 rotas, 7 762 pedidos à `app_audit`. Sem sessão: as 822 rotas não públicas dão 401. Payloads vazios, com campos
+extra, tipos errados, nulos, negativos, datas impossíveis, textos de 5 000 caracteres, poluição de protótipo, listas e
+JSON malformado, ids e parâmetros de consulta inválidos, administrador e utilizador sem permissões: **um** 500 encontrado
+e corrigido (`fd96125`: classe de activos sem entidade válida → 422) e nenhuma resposta com stack ou SQL. Limitação: com
+ids aleatórios, as rotas de actualização respondem 404 antes de validar o corpo; a validação foi exercida a fundo nas
+rotas de criação.
+
+### 9.6 Máquinas de estados
+
+`docs/reports/maquinas-de-estado.md`: finanças, vendas e fiscal, compras; estados e transições confirmados nas
+restrições da base e nos gatilhos. Decisões pendentes: data dos pagamentos de um lote, estorno de pagamentos executados
+(11.7), alerta para submissões fiscais falhadas, ficheiros órfãos sem volume partilhado.
+
+### 9.7 Acessibilidade (`tools/audit/a11y.mjs`)
+
+axe-core 4.10.3, regras WCAG 2.0/2.1 A e AA: **0 violações** em 12 ecrãs (entrar, entrar com erro, painel, pagamentos,
+facturas, obrigações, carteira, novo pagamento, extractos, colaboradores, novo lote com erros de validação, paleta de
+comandos). Teclado no login: email → palavra-passe → "Esqueci-me" com foco visível (o botão desactivado não recebe foco);
+o foco entra no diálogo da paleta. Não testado: leitores de ecrã reais, todas as telas, zoom a 200 %, tabelas extensas
+e mensagens anunciadas (`aria-live`) — as verificações automáticas cobrem só parte dos critérios WCAG.
+
+### 9.8 Verificação final e riscos pendentes
+
+| Verificação (código final)                              | Resultado                                                    |
+| ------------------------------------------------------- | ------------------------------------------------------------ |
+| Backend lint, formatação, tipos, build                  | sem erros                                                    |
+| Backend testes (`app_test`)                             | **498 passados**; sem aviso de consultas em paralelo         |
+| Frontend lint, formatação, testes, build                | sem erros; **237 passados**                                  |
+| Migrações (base descartável, depois apagada)            | aplicar 70, reverter 70 (ficam 2 tabelas), reaplicar 70, repetir sem alterações |
+| Concorrência S1–S6 (2 instâncias + comando fiscal)      | 6/6; o comando repartiu a fila com as instâncias (97 chamadas) sem envios duplicados |
+| Limitador entre instâncias / anexos entre instâncias    | secções 9.1 e 9.2                                            |
+| Carga 20 / 50 (30 s)                                    | 100 % sucesso; p95 415 / 644 ms; p99 573 / 890 ms            |
+| E2E (28 scripts, 2 instâncias, código final)            | **28/28, 180 passos, 0 falhas, 0 erros de consola**          |
+
+**Riscos e decisões pendentes:**
+
+1. **Desempenho da carteira de títulos (MÉDIO).** Cada consulta sincroniza todas as entidades visíveis; com a base de
+   auditoria a crescer (34 entidades, 292 títulos) o p95 de `finance/titles` subiu para 628 ms (20 em simultâneo) e
+   956 ms (50), contra 130–210 ms das outras rotas; os bloqueios aparecem só na primeira sincronização de títulos novos.
+   Recomendação: sincronizar quando as origens mudam (ou só as alteradas), o que muda a frescura dos dados mostrados —
+   decisão de desenho.
+2. **Anexos com várias máquinas:** escolher volume partilhado ou S3 (D-080) antes de mais de uma instância.
+3. **`TRUSTED_PROXIES` de produção:** endereço/sub-rede do balanceador (9.3).
+4. **CI** só corre em `main` e PR: nada desta auditoria passou no CI.
+5. **Pool de ligações** (10 por instância) é o gargalo seguinte sob carga.
+6. Regras ambíguas listadas em `maquinas-de-estado.md`.
+
+**Não verificado:** testes de browser dos Prompts 03 a 9.1 (perdidos; não reconstruídos); leitores de ecrã; carga com
+volumes de produção e várias máquinas reais; fornecedor fiscal real; validação do corpo nas rotas de actualização com
+registos reais; métricas de CPU por intervalo.
