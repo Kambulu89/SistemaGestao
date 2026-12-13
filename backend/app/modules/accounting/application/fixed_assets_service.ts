@@ -269,8 +269,14 @@ export class FixedAssetSetupService {
       const values: Record<string, unknown> = {}
       const legalEntityId = current ? current.legalEntityId : text(input.legalEntityId)
       if (!current) {
-        if (!UUID.test(legalEntityId) || !(await legalEntityOk(scope, legalEntityId)))
+        if (!UUID.test(legalEntityId) || !(await legalEntityOk(scope, legalEntityId))) {
+          // Sem entidade válida não há diário nem contas a verificar: responde já (antes, um id vazio chegava às
+          // consultas seguintes e dava 500).
           issues.push({ path: 'legalEntityId', code: 'NOT_FOUND', message: 'Entidade legal.' })
+          if (!CODE.test(text(input.code)))
+            issues.push({ path: 'code', code: 'INVALID', message: 'Código: até 30 caracteres.' })
+          throw ApiError.validation(issues)
+        }
         values.legalEntityId = legalEntityId
         if (!CODE.test(text(input.code)))
           issues.push({ path: 'code', code: 'INVALID', message: 'Código: até 30 caracteres.' })
