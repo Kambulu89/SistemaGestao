@@ -541,6 +541,19 @@ export class FinanceStatementService {
           'STATEMENT_NOT_LAST',
           'Só se anula o último extracto da conta (anule primeiro os seguintes).'
         )
+      const reconciled = (
+        await scope.trx.rawQuery(
+          `select count(*)::int as n from finance_reconciliation_items i
+             join finance_bank_statement_lines l on l.tenant_id = i.tenant_id and l.id = i.statement_line_id
+            where i.tenant_id = ? and i.active and l.statement_id = ?`,
+          [t, id]
+        )
+      ).rows[0] as any
+      if (Number(reconciled.n) > 0)
+        throw ApiError.conflict(
+          'STATEMENT_RECONCILED',
+          `O extracto tem ${reconciled.n} linha(s) conciliada(s): desfaça essas conciliações antes de o anular.`
+        )
       const reason = typeof raw.reason === 'string' ? raw.reason.trim().slice(0, 300) : ''
       if (reason.length < 5)
         fail([{ path: 'reason', code: 'REQUIRED', message: 'Motivo (pelo menos 5 caracteres).' }])

@@ -1,6 +1,7 @@
 # Relatório — Prompt 11 (finanças, tesouraria, bancos, crédito e orçamentos)
 
-Estado: **Prompt 11 em curso** — 11.1 a 11.5 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 a D-077.
+Estado: **Prompt 11 em curso** — 11.1 a 11.6 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 a D-077 e
+D-081.
 
 O Prompt 11 não traz sub-blocos: pede o inventário AS-IS, o TO-BE com as dependências, uma proposta de sub-blocos e o
 primeiro bloco viável de ponta a ponta. Esta é essa proposta.
@@ -315,7 +316,7 @@ Permissões: `finance.payments.read`, `finance.payments.manage`, `finance.paymen
 
 ### Pendências
 
-- ~~Lotes de pagamento (11.4)~~ (feito); extractos e conciliação (11.5–11.6).
+- ~~Lotes de pagamento (11.4)~~ (feito); ~~extractos e conciliação (11.5–11.6)~~ (feitos).
 - Estornos de pagamentos executados e reembolsos pelas Finanças (11.7).
 - Pagamento em moeda diferente da do título (conversão na liquidação).
 - **E2E intermitente p1009 (integração fiscal, Prompt 10.9):** voltou a falhar uma vez na regressão deste bloco, com
@@ -520,5 +521,121 @@ Permissões: `finance.statements.read`, `finance.statements.import`.
 ### Pendências
 
 - Formatos dos bancos e ISO 20022 (camt.053): só com a especificação oficial verificada, no conector bancário (11.12).
-- Conciliação das linhas com os movimentos e pagamentos (11.6).
+- ~~Conciliação das linhas com os movimentos e pagamentos (11.6)~~ (feita).
 - Ficheiros acima de 700 KB têm de ser divididos (o ficheiro vai no corpo JSON).
+
+## 11.6 Conciliação bancária
+
+Decisão D-081.
+
+### Diagnóstico
+
+Os extractos (11.5) traziam a prova do banco e a tesouraria tinha os movimentos confirmados, mas nada os ligava: não
+se sabia que linhas do banco já estavam explicadas, que movimentos ainda não tinham passado no banco, nem se a
+diferença entre os dois saldos estava explicada. Os recebimentos registados ficavam pendentes até alguém os executar à
+mão, mesmo quando o dinheiro já estava no extracto.
+
+### Modelo e migração (`0071_create_finance_reconciliation`)
+
+- `finance_reconciliation_rules`: uma por conta. Janela de datas (0–31 dias) e tolerância de montante. Sem regra vale o
+  mais estrito.
+- `finance_reconciliations`:
+  - colunas: conta, entidade, tipo (automática ou manual), critérios (JSON), somas do extracto e da tesouraria, número
+    de linhas e de movimentos, nota, estado, motivo e quem desfez;
+  - `CHECK`: somas iguais, pelo menos dois itens, nunca N:M;
+  - gatilho: activa é fixa, só passa a desfeita com motivo; nada se apaga.
+- `finance_reconciliation_items`:
+  - uma linha do extracto ou um movimento, com o montante com sinal;
+  - índices únicos parciais: uma linha e um movimento numa só conciliação activa;
+  - gatilho: só deixa de estar activo (ao desfazer); nada se altera nem se apaga.
+- Gatilho novo nas linhas dos extractos: uma linha conciliada não deixa de estar activa (`LINE_RECONCILED`).
+
+### Regras e API (`/api/v1/finance/reconciliation`)
+
+- `GET accounts`: contas bancárias visíveis com as linhas por conciliar, o último extracto e os recebimentos pendentes.
+- `GET accounts/:id` (área de trabalho):
+  - resumo banco × tesouraria no período dos extractos;
+  - regras da conta;
+  - linhas e movimentos confirmados por conciliar (as 500 mais antigas de cada lado);
+  - por linha, a proposta automática com os critérios, a ambiguidade com os candidatos, ou os candidatos próximos
+    (tolerância);
+  - recebimentos pendentes, com quem os pode executar.
+- `PUT accounts/:id/rules`: janela e tolerância, com versão.
+- `POST accounts/:id/auto`: conciliação automática 1:1 só para as escolhas únicas e explicáveis; devolve conciliadas,
+  ambíguas e sem candidato.
+- `POST matches`: conciliação manual.
+  - 1:N, tem de fechar: `UNBALANCED` com a diferença, `MANY_TO_MANY`, `TOO_FEW`.
+  - Só movimentos confirmados (`TRANSACTION_NOT_CONFIRMED`) e linhas activas da conta.
+  - Recebimentos pendentes executados ao conciliar, por outra pessoa com `finance.payments.confirm`
+    (`SELF_CONFIRMATION`). As somas conferem antes de executar.
+  - `ALREADY_RECONCILED` quando uma linha ou movimento já está noutra conciliação.
+- `GET matches` (conta e estado), `GET matches/:id` (com as linhas e os movimentos), `POST matches/:id/undo` (motivo).
+- Anular um extracto com linhas conciliadas: `STATEMENT_RECONCILED`.
+
+Permissões: `finance.reconciliation.read`, `finance.reconciliation.manage`.
+
+### Interface
+
+- **Conciliação bancária** (Tesouraria): contas com o saldo, o último extracto, as linhas por conciliar e os
+  recebimentos pendentes.
+- **Área de trabalho da conta**:
+  - resumo: saldo final do banco, saldo da tesouraria no fim do período, diferença, o que está por conciliar de cada
+    lado e o que fica por explicar;
+  - regras (modal) e "Conciliar automaticamente" (com confirmação e o resultado);
+  - selecção fixa no topo com as duas somas, a diferença, o estado ("pode conciliar", "vários a vários", "explique a
+    diferença") e "Conciliar", que só fica activo quando fecha;
+  - linhas do extracto com a sugestão (critérios em texto e "Escolher o par", ambiguidade, candidatos próximos com a
+    diferença);
+  - movimentos com o filtro "só os candidatos das linhas escolhidas";
+  - recebimentos pendentes (bloqueados a quem os registou; confirmação antes de executar);
+  - histórico com os critérios, a nota e "Desfazer" com motivo.
+
+### Testes e evidências
+
+- Unitários `finance_reconciliation_domain.spec.ts` (5):
+  - regras sem vírgula flutuante;
+  - automática única nos dois sentidos: referência que desempata, linhas disputadas, nada escolhido pela ordem,
+    referências curtas ignoradas;
+  - candidatos próximos só com tolerância;
+  - grupo 1:N com comissão, N:M recusado, um só lado a somar zero;
+  - resumo.
+- Funcionais `finance_reconciliation.spec.ts` (2):
+  - **ciclo completo**:
+    - permissões (sem permissão 403; leitor não concilia);
+    - propostas com critérios e ambiguidade; o movimento pendente não entra;
+    - resumo antes e depois (tudo conciliado: diferença 0);
+    - automática 3 + 1 ambígua, e a seguinte resolve a ambígua;
+    - regras validadas, com versão, e a janela de 3 dias liga a linha com 2 dias de diferença;
+    - candidato próximo com a diferença; `UNBALANCED`; comissão registada e 1:N fechado;
+    - recusas: já conciliada, N:M, pendente, linha de outra conta;
+    - **recebimento pendente**: quem o registou não o executa (`SELF_CONFIRMATION`); somas erradas não executam
+      nada; conciliar executa-o, move a conta e a factura fica paga;
+    - extracto conciliado não se anula (serviço e base); conciliação e itens fixos na base;
+    - desfazer com motivo (leitor 403); o recebimento continua executado;
+    - **concorrência**: a mesma linha e movimento ao mesmo tempo dá 201 + 409; automática em paralelo com a manual
+      não duplica;
+    - auditoria;
+  - **âmbito**: só a entidade B não vê a conta da A (404); conta de caixa `ACCOUNT_KIND`; outra empresa 404 e listas
+    vazias.
+- `isolation_matrix`: 6 pedidos novos dão 404 (área de trabalho, regras, automática, conciliar, conciliação, desfazer)
+  e as listas vêm vazias. `routes_protection` com as 8 rotas.
+- Frontend: `reconciliation-model.spec.ts` (somas sem vírgula flutuante e estados da selecção; critérios em texto).
+- Browser `p1106` (6 passos):
+  - preparar pela API;
+  - resumo e propostas; automática liga as duas únicas;
+  - regras; diferença de 3 bloqueia; comissão e 1:N;
+  - o recebimento pendente está bloqueado a quem o registou; outra pessoa concilia e executa, a factura fica paga e
+    nada fica por explicar;
+  - desfazer com motivo;
+  - telemóvel sem deslocamento horizontal.
+
+### Pendências
+
+- **Decisão de negócio:** conciliar com diferença dentro da tolerância, e com que conta e categoria se lança a
+  diferença. Por agora, regista-se o movimento que falta.
+- Confirmar movimentos manuais pendentes ao conciliar (hoje confirmam-se primeiro na tesouraria).
+- Executar pagamentos (saídas) pendentes ao conciliar com o débito do banco.
+- Conciliação automática 1:N (soma de vários movimentos) não é feita: não é explicável sem regra.
+- O movimento de saldo inicial (anterior ao primeiro extracto) fica na lista de movimentos por conciliar; o resumo
+  compara-o com o saldo inicial do primeiro extracto ("diferença inicial"). Marcá-lo como coberto pelo saldo inicial
+  do banco fica por decidir.

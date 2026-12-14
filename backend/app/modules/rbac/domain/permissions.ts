@@ -959,6 +959,18 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
     description:
       'Importar extractos bancários no formato documentado (conferidos e contínuos) e anular o último de uma conta com motivo.',
   },
+  {
+    code: 'finance.reconciliation.read',
+    module: 'finance',
+    description:
+      'Consultar a conciliação bancária: linhas e movimentos por conciliar, propostas, conciliações e resumo (por entidade legal).',
+  },
+  {
+    code: 'finance.reconciliation.manage',
+    module: 'finance',
+    description:
+      'Conciliar extractos com movimentos (automática por critérios explicáveis ou manual 1:N sem diferença), desfazer com motivo e definir as regras da conta.',
+  },
 ]
 
 export const PERMISSION_CODES: ReadonlySet<string> = new Set(PERMISSIONS.map((p) => p.code))

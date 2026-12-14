@@ -1128,14 +1128,51 @@ async function populate(client: any) {
       [tenant.id, le.id, financialAccount.id]
     )
   ).rows[0] as { id: string }
+  const bankStatementLine = (
+    await owner.rawQuery(
+      `insert into finance_bank_statement_lines (tenant_id, statement_id, financial_account_id, line_no, booking_date,
+         direction, amount, description) values (?, ?, ?, 1, '2026-05-02', 'CREDIT', 10, 'Linha A') returning id`,
+      [tenant.id, bankStatement.id, financialAccount.id]
+    )
+  ).rows[0] as { id: string }
+  // Conciliação da empresa A (11.6): a linha com um movimento confirmado de 10, inseridos directamente.
+  const reconciledTx = (
+    await owner.rawQuery(
+      `insert into treasury_transactions (tenant_id, legal_entity_id, financial_account_id, direction, kind, amount,
+         currency, value_date, description, status, confirmed_by, confirmed_at)
+       values (?, ?, ?, 'IN', 'MANUAL', 10, 'AOA', '2026-05-02', 'Movimento A', 'CONFIRMED', gen_random_uuid(), now())
+       returning id`,
+      [tenant.id, le.id, financialAccount.id]
+    )
+  ).rows[0] as { id: string }
+  const reconciliation = (
+    await owner.rawQuery(
+      `insert into finance_reconciliations (tenant_id, legal_entity_id, financial_account_id, method, criteria,
+         lines_total, transactions_total, lines_count, transactions_count)
+       values (?, ?, ?, 'MANUAL', '{}', 10, 10, 1, 1) returning id`,
+      [tenant.id, le.id, financialAccount.id]
+    )
+  ).rows[0] as { id: string }
   await owner.rawQuery(
-    `insert into finance_bank_statement_lines (tenant_id, statement_id, financial_account_id, line_no, booking_date,
-       direction, amount, description) values (?, ?, ?, 1, '2026-05-02', 'CREDIT', 10, 'Linha A')`,
-    [tenant.id, bankStatement.id, financialAccount.id]
+    `insert into finance_reconciliation_items (tenant_id, reconciliation_id, financial_account_id, statement_line_id,
+       transaction_id, amount) values (?, ?, ?, ?, null, 10), (?, ?, ?, null, ?, 10)`,
+    [
+      tenant.id,
+      reconciliation.id,
+      financialAccount.id,
+      bankStatementLine.id,
+      tenant.id,
+      reconciliation.id,
+      financialAccount.id,
+      reconciledTx.id,
+    ]
   )
   const audit = (await as(client, s).get('/api/v1/audit-events?limit=1')).body().data[0]
   return {
     bankStatement,
+    bankStatementLine,
+    reconciledTx,
+    reconciliation,
     financeBatch,
     financePayment,
     financeTitle,
@@ -2278,6 +2315,40 @@ test.group('isolamento | matriz entre empresas', (group) => {
           requestKey: 'isolamento-extracto-b',
           accountId: a.financialAccount.id,
           content: 'x',
+        }),
+      ],
+      [
+        'área de conciliação de conta alheia',
+        B.get(`/api/v1/finance/reconciliation/accounts/${a.financialAccount.id}`),
+      ],
+      [
+        'regras de conciliação de conta alheia',
+        B.put(`/api/v1/finance/reconciliation/accounts/${a.financialAccount.id}/rules`, {
+          dateWindowDays: 1,
+          amountTolerance: '0',
+        }),
+      ],
+      [
+        'conciliação automática em conta alheia',
+        B.post(`/api/v1/finance/reconciliation/accounts/${a.financialAccount.id}/auto`, {}),
+      ],
+      [
+        'conciliar linha e movimento alheios',
+        B.post('/api/v1/finance/reconciliation/matches', {
+          accountId: a.financialAccount.id,
+          lineIds: [a.bankStatementLine.id],
+          transactionIds: [a.reconciledTx.id],
+        }),
+      ],
+      [
+        'GET conciliação alheia',
+        B.get(`/api/v1/finance/reconciliation/matches/${a.reconciliation.id}`),
+      ],
+      [
+        'desfazer conciliação alheia',
+        B.post(`/api/v1/finance/reconciliation/matches/${a.reconciliation.id}/undo`, {
+          ...v,
+          reason: 'xxxxxx',
         }),
       ],
       ['GET lote alheio', B.get(`/api/v1/finance/batches/${a.financeBatch.id}`)],
@@ -3560,6 +3631,8 @@ test.group('isolamento | matriz entre empresas', (group) => {
     assert.lengthOf((await B.get('/api/v1/hr/interviews/mine')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/batches')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/statements')).body().data, 0)
+    assert.lengthOf((await B.get('/api/v1/finance/reconciliation/accounts')).body().data, 0)
+    assert.lengthOf((await B.get('/api/v1/finance/reconciliation/matches')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/hr/loans')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/hr/payroll/runs')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/hr/payslips')).body().data, 0)

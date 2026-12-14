@@ -1964,3 +1964,56 @@ do registado continua `500 INTEGRITY_ERROR`, agora também registado.
 
 **Pendente (infraestrutura).** Escolher 2 (com volume) ou 1 (com o serviço e as credenciais) antes de haver mais de uma
 instância; com 4, documentar a restrição como oficial.
+
+## D-081 Conciliação bancária: automática só por critérios explicáveis, manual 1:N sem diferença (aceite)
+
+**Contexto.** O plano do Prompt 11 (11.6) pede conciliação "automática só por critérios explicáveis (montante,
+referência, data), 1:N, ambiguidades para revisão, tolerâncias; confirma os recebimentos pendentes". Os extractos
+(D-077) são únicos, contínuos e fecham com o saldo do banco; os movimentos confirmados da tesouraria (D-073, incluindo
+os das liquidações, D-075) são fixos. Não há regra de negócio dada para tratar diferenças de montante.
+
+**Decisão.**
+
+- **Conciliação = grupo fixo.** Linhas do extracto e movimentos confirmados da mesma conta cujas somas com sinal são
+  iguais (`CHECK` na base). Uma linha e um movimento só estão numa conciliação activa (índices únicos parciais). Activa
+  é fixa; desfaz-se com motivo e as linhas e os movimentos voltam a estar por conciliar. Nada se apaga.
+- **Automática, 1:1, explicável.** Liga uma linha a um movimento só quando:
+  - o sentido é o mesmo, o montante é igual e a data está dentro da janela da conta;
+  - a escolha é única nos dois sentidos: um só candidato (ou um só com a referência, quando há vários), e nenhuma outra
+    linha disputa esse movimento.
+  Os critérios ficam gravados (montante, diferença de dias, janela, referência) e aparecem a quem revê. Tudo o resto com
+  candidatos é ambíguo e fica para revisão; nada se escolhe pela ordem.
+- **Referência.** Conta quando a referência do movimento (3 ou mais letras e algarismos) aparece na referência do banco
+  ou na descrição da linha, ignorando maiúsculas, espaços e pontuação.
+- **Regras por conta.** Janela de datas (0–31 dias) e tolerância de montante. Sem regra gravada vale o mais estrito
+  (data e montante exactos); nenhum valor é pré-carregado.
+- **A tolerância nunca concilia com diferença.** Só mostra candidatos próximos. A diferença tem de ser explicada antes
+  de conciliar: registar o movimento que falta (por exemplo, a comissão, com a sua categoria e a confirmação de outra
+  pessoa) e juntá-lo à conciliação, que então fecha. Conciliar com diferença (e lançar a diferença automaticamente)
+  exigiria uma regra de negócio que não foi dada.
+- **Manual 1:N.** Uma linha com vários movimentos ou vários movimentos com uma linha; nunca vários a vários. Também um
+  só lado a somar zero (o movimento e o seu estorno; um débito e o crédito que o anula no banco).
+- **Recebimentos pendentes.** Conciliar uma linha com um recebimento pendente das Finanças executa-o
+  (`executePaymentIn`, a mesma execução do 11.3): exige `finance.payments.confirm` e que não tenha sido registado por
+  quem concilia. As somas conferem antes de executar; se algo falhar, nada fica feito. Desfazer a conciliação não
+  desfaz a execução (corrige-se pelos estornos, 11.7). Os pagamentos pendentes e os movimentos manuais pendentes não
+  se confirmam ao conciliar: confirmam-se primeiro no seu circuito.
+- **Concorrência.** Tudo sob o bloqueio da conta financeira (conciliar, automática, desfazer, anular extracto); os
+  índices únicos são a segunda barreira. Com recebimentos, bloqueia-se primeiro o pagamento e depois a conta, a mesma
+  ordem da execução individual.
+- **Extracto conciliado.** Não se anula enquanto tiver linhas conciliadas (`STATEMENT_RECONCILED` no serviço e
+  `LINE_RECONCILED` no gatilho das linhas).
+- **Resumo.** No período coberto pelos extractos: saldos do banco e da tesouraria, o que está por conciliar de cada
+  lado e a diferença por explicar (zero quando tudo o que foi conciliado se compensa).
+- **Sem efeito contabilístico.** A conciliação não mexe em saldos nem lança; só liga a prova do banco aos movimentos que
+  já contam.
+- **Permissões** `finance.reconciliation.read|manage`, no âmbito da entidade da conta.
+
+**Consequências.**
+
+- A automática é conservadora: com movimentos repetidos (o mesmo montante no mesmo dia, sem referência), tudo fica para
+  revisão manual.
+- Comissões e diferenças de câmbio do banco exigem registar o movimento antes de conciliar.
+- Pendente de decisão de negócio: conciliar com diferença dentro da tolerância (e com que conta e categoria se lança a
+  diferença).
+

@@ -809,6 +809,14 @@ export type ScannedRoutes = {
     'bank_statements.lines': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'bank_statements.file': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'bank_statements.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.accounts': { paramsTuple?: []; params?: {} }
+    'reconciliation.workspace': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.rules': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.auto': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.index': { paramsTuple?: []; params?: {} }
+    'reconciliation.store': { paramsTuple?: []; params?: {} }
+    'reconciliation.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.undo': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.settings': { paramsTuple?: []; params?: {} }
     'payments.update_settings': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
     'attachments.index': { paramsTuple?: []; params?: {} }
@@ -1143,6 +1151,10 @@ export type ScannedRoutes = {
     'bank_statements.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'bank_statements.lines': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'bank_statements.file': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.accounts': { paramsTuple?: []; params?: {} }
+    'reconciliation.workspace': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.index': { paramsTuple?: []; params?: {} }
+    'reconciliation.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.settings': { paramsTuple?: []; params?: {} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1464,6 +1476,10 @@ export type ScannedRoutes = {
     'bank_statements.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'bank_statements.lines': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'bank_statements.file': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.accounts': { paramsTuple?: []; params?: {} }
+    'reconciliation.workspace': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.index': { paramsTuple?: []; params?: {} }
+    'reconciliation.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.settings': { paramsTuple?: []; params?: {} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1855,6 +1871,9 @@ export type ScannedRoutes = {
     'bank_statements.store': { paramsTuple?: []; params?: {} }
     'bank_statements.preview': { paramsTuple?: []; params?: {} }
     'bank_statements.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.auto': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.store': { paramsTuple?: []; params?: {} }
+    'reconciliation.undo': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'attachments.store': { paramsTuple?: []; params?: {} }
     'platform.create_plan': { paramsTuple?: []; params?: {} }
     'platform.publish_plan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1987,6 +2006,7 @@ export type ScannedRoutes = {
     'pricing.set_limit': { paramsTuple?: []; params?: {} }
     'fiscal.set_rounding': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
     'fiscal_integration.update_settings': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
+    'reconciliation.rules': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.update_settings': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
     'platform.set_override': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'feature': ParamValue} }
   }

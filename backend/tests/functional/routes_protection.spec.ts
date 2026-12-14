@@ -1022,6 +1022,22 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
   'POST /api/v1/finance/statements/:id/cancel':
     'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/reconciliation/accounts':
+    'âmbito RBAC de finance.reconciliation.read/manage por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/reconciliation/accounts/:id':
+    'âmbito RBAC de finance.reconciliation.read/manage por entidade legal, verificado no serviço',
+  'PUT /api/v1/finance/reconciliation/accounts/:id/rules':
+    'âmbito RBAC de finance.reconciliation.read/manage por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/reconciliation/accounts/:id/auto':
+    'âmbito RBAC de finance.reconciliation.read/manage por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/reconciliation/matches':
+    'âmbito RBAC de finance.reconciliation.read/manage por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/reconciliation/matches':
+    'âmbito RBAC de finance.reconciliation.read/manage por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/reconciliation/matches/:id':
+    'âmbito RBAC de finance.reconciliation.read/manage por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/reconciliation/matches/:id/undo':
+    'âmbito RBAC de finance.reconciliation.read/manage por entidade legal, verificado no serviço',
   'GET /api/v1/finance/batches':
     'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
   'POST /api/v1/finance/batches':
