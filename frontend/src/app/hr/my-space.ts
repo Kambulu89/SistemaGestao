@@ -27,7 +27,7 @@ import {
 import { LOAN_KIND, LOAN_STATUS, type LoanKind, type LoanStatus } from './loans-model';
 import { monthName, type MyPayslip } from './payroll-model';
 import { type MySpace, SELF_FIELD_LABEL } from './portal-model';
-import { saveFile } from './save-file';
+import { saveFile } from '../ui/save-file';
 
 /**
  * O meu espaço (self-service): a própria ficha, contratos, férias e pedidos, recibos, formação e empréstimos. Só os

@@ -1,10 +1,9 @@
 # Projecto
 
 ERP SaaS multiempresa em construção: **frontend Angular 22 + Tailwind CSS 4** e **API AdonisJS 7** sobre **PostgreSQL 16**.
-Estado actual: **fundação do Prompt 03 concluída** (blocos 3.1–3.8): empresas isoladas por RLS, identidade e sessão,
-RBAC com âmbitos, estrutura organizacional, planos e subscrições, auditoria, aprovações, anexos, notificações e a interface
-de todas estas áreas. Ainda sem módulos de negócio (contabilidade, RH, inventário…). Ver `docs/architecture.md`,
-`docs/decisions.md` e o relatório `docs/reports/prompt-03.md`.
+Estado actual: fundação SaaS (Prompt 03), interface, administração empresarial, contabilidade, RH, inventário, compras,
+vendas e facturação e finanças (Prompt 11 em curso). O estado detalhado de cada bloco está em `CLAUDE.md` e em
+`docs/reports/`; arquitectura em `docs/architecture.md`, decisões em `docs/decisions.md`.
 
 ## Requisitos
 
@@ -69,6 +68,30 @@ fictícios: não usar como referência fiscal ou legal.
 2. Entrar com `aprovacao@demo.invalid` → o pedido aparece em **As minhas tarefas** e nas notificações → aprovar.
 3. Entrar com `admin@demo.invalid` → **Auditoria** mostra o pedido e a decisão; **Organização** tem os registos
    de demonstração.
+
+## Implantação: proxies, anexos e várias instâncias
+
+Ainda não há ambiente de produção definido no repositório. Antes de implantar, o administrador tem de decidir:
+
+**Proxy ou balanceador (`TRUSTED_PROXIES`, D-078/D-079).** O IP do cliente (limites de tentativas de entrada, auditoria)
+vem de `X-Forwarded-For` **só** quando o pedido chega de um proxy da lista.
+
+| Situação                                         | Valor                                       |
+| ------------------------------------------------ | ------------------------------------------- |
+| Desenvolvimento, ou API exposta directamente     | vazio (= `loopback`)                        |
+| Proxy na mesma máquina (nginx/caddy)             | `loopback`                                  |
+| Balanceador numa sub-rede interna                | `loopback, 10.0.4.0/24` (a sub-rede real)   |
+
+Nunca `*`, `0.0.0.0/0`, `::/0` ou `true`: qualquer cliente escolheria o próprio IP (a API recusa arrancar). Se o
+balanceador não estiver na lista, todos os clientes parecem vir do IP dele e o limite por IP passa a ser de todos.
+O proxy deve **acrescentar** o IP do cliente ao `X-Forwarded-For` (ex.: nginx `proxy_add_x_forwarded_for`).
+
+**Anexos (`ATTACHMENTS_DIR`, D-080).** Ficam em disco. Com uma instância basta um disco persistente; com várias, todas
+têm de montar o **mesmo** volume partilhado no mesmo caminho. Sem isso, um anexo carregado numa instância responde
+`503 ATTACHMENT_UNAVAILABLE` nas outras (e fica registado no log). Armazenamento compatível com S3 não está
+implementado (decisão pendente, ver D-080).
+
+**Limites de entrada (D-079).** Partilhados pelas instâncias através do PostgreSQL; não é preciso Redis.
 
 ## Interface (frontend)
 

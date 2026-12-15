@@ -75,6 +75,19 @@ test.group('contabilidade | activos fixos', (group) => {
       lossAccountId: L.loss.id,
     })
     assert.equal(bad.status(), 422)
+    // Sem entidade (ou com uma inválida/de outra empresa): validação, nunca 500 (encontrado pela auditoria das rotas).
+    for (const body of [
+      {},
+      { legalEntityId: '', code: 'Y', name: 'Sem entidade' },
+      { legalEntityId: 'x' },
+    ]) {
+      const r = await L.api.post(`${A}/fixed-asset-classes`, body)
+      assert.equal(r.status(), 422, JSON.stringify(body))
+      assert.include(
+        r.body().error.details.map((d: any) => d.path),
+        'legalEntityId'
+      )
+    }
     const paths = bad.body().error.details.map((d: any) => d.path)
     assert.includeMembers(paths, ['usefulLifeMonths', 'decliningFactor', 'assetAccountId'])
     const dup = await L.api.post(`${A}/fixed-asset-classes`, {

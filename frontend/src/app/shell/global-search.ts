@@ -1,4 +1,12 @@
-import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import { Api } from '../core/api';
 import { Workspace } from '../core/workspace';
@@ -156,15 +164,30 @@ export class GlobalSearch {
     }
   }
 
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.cancel());
+  }
+
+  /** Anula a pesquisa à espera e qualquer resposta em curso (não podem mostrar resultados de outro texto). */
+  private cancel() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.seq++;
+    this.loading.set(false);
+  }
+
   protected onInput(value: string) {
     this.q.set(value);
     this.focused.set(true);
-    if (this.timer) clearTimeout(this.timer);
+    this.cancel();
     if (value.trim().length < 2) {
       this.hits.set([]);
       return;
     }
-    this.timer = setTimeout(() => void this.fetch(value.trim()), 250);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.fetch(value.trim());
+    }, 250);
   }
 
   private async fetch(q: string) {
@@ -194,6 +217,7 @@ export class GlobalSearch {
       event.preventDefault();
       this.go(this.hits()[this.active()]);
     } else if (event.key === 'Escape') {
+      this.cancel();
       this.q.set('');
       this.hits.set([]);
     } else {
@@ -202,6 +226,7 @@ export class GlobalSearch {
   }
 
   protected go(hit: SearchHit) {
+    this.cancel();
     this.q.set('');
     this.hits.set([]);
     void this.router.navigateByUrl(hitLink(hit));

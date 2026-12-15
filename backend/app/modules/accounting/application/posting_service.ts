@@ -751,7 +751,7 @@ export class PostingEngineService {
       }
       const clause = where.join(' and ')
       const ids = await scope.trx.rawQuery(
-        `select p.id from posting_events p where ${clause} order by p.updated_at desc limit ? offset ?`,
+        `select p.id from posting_events p where ${clause} order by p.updated_at desc, p.id limit ? offset ?`,
         [...params, filter.limit, filter.offset] as never[]
       )
       const count = await scope.trx.rawQuery(

@@ -435,7 +435,6 @@ escolher a regra de lançamento. **Preço comercial** de referência com moeda (
 Vendas. Nada se apaga: produtos, variantes, unidades, categorias e marcas inactivam-se ou descontinuam-se. Imagens e
 fichas técnicas usam os anexos (`product`: ler com `inventory.read`, acrescentar com `inventory.products.manage`).
 
-
 ## D-037 Armazéns: entidade legal fixa, localizações com caminho imutável e acesso por âmbito mais lista nos restritos (aceite)
 
 Um **armazém** pertence a uma entidade legal (fixa depois de criado, tal como o código, único na empresa) e opcionalmente
@@ -741,7 +740,6 @@ consolidadas** juntam o aberto das aprovadas por entidade, produto, variante, un
 parte), com a necessidade mais cedo, a prioridade mais alta e as origens — para `procurement.requisitions.process`
 (entidade/filial). Orçamento (compromisso) é do 9.10: aqui só a referência.
 
-
 ## D-049 Pedidos de cotação: emissão numerada, envelope fechado, versões de proposta e revisões com motivo (aceite)
 
 **Pedido.** Por entidade legal: título, especificações, prazo de resposta (data e hora), condições de entrega e
@@ -971,6 +969,7 @@ num bem em stock é diferença de preço). O pagamento (`PAYMENT`): `payable` ao
 ## D-057 Avaliação de fornecedores: indicadores das provas, pesos da empresa, publicação imutável (aceite)
 
 **Indicadores calculados das provas do período** (nunca introduzidos à mão), em pontos de 0 a 100:
+
 - **qualidade** — por linha de recepção confirmada, (aceite − devolvido do aceite) ÷ (aceite + recusado); média das
   linhas, cada linha conta igual, para não misturar unidades;
 - **prazo** — linhas recebidas até à data prevista (da linha ou da ordem) ÷ linhas com data;
@@ -985,6 +984,7 @@ provas nenhumas não há nota. Classes: A ≥ 85, B ≥ 70, C ≥ 50, D abaixo.
 **Mapa e provas.** `procurement.evaluations.read` vê o mapa e as provas só das entidades do âmbito: recepções
 atrasadas, com recusa ou devolução, facturas com excepção, cotações em que o fornecedor foi o mais barato, e o
 cumprimento dos SLA dos contratos que se medem automaticamente:
+
 - prazo — média de dias da emissão à recepção ≤ alvo;
 - taxa de entrega — recebido ÷ encomendado ≥ alvo;
 - taxa de qualidade — o indicador de qualidade ≥ alvo.
@@ -1004,3 +1004,963 @@ transição pode bloquear o documento-pai, bloqueia-o (`FOR UPDATE` ou advisory 
 O QA do Prompt 09 (9.12) encontrou duas operações sem a conversão (notas de crédito e verbas: o segundo pedido
 simultâneo dava 500) e passou a testá-las com pedidos em paralelo.
 
+## D-059 Cliente como papel do terceiro, com versões imutáveis dos dados usados nos documentos (aceite)
+
+O cliente (`customers`, módulo `sales`) é o **papel de venda** de um terceiro (`business_partners`, módulo `partners`),
+como o fornecedor é o papel de compra (D-047): um terceiro por NIF e país, no máximo um cliente por terceiro, e o
+mesmo terceiro pode ser fornecedor e cliente sem duplicar a ficha. Ao criar, o NIF de um terceiro existente dá
+`TAX_ID_TAKEN` com o terceiro, e o ecrã oferece "tornar este terceiro cliente". O cliente nunca se apaga nem muda de
+terceiro (gatilho na base): os documentos de venda vão referi-lo.
+
+**Condições e crédito.** Moeda, prazo (0–365 dias), segmento e notas são de `sales.customers.manage`. O limite de crédito
+(`numeric`, vazio = sem limite) é de `sales.customers.credit`, com motivo, e fica no histórico; a edição geral recusa-o.
+Bloquear e inactivar exigem motivo (`CHECK` na base); um cliente bloqueado não recebe documentos novos (regra aplicada
+pelos blocos 10.3 a 10.7).
+
+**Versões.** A identidade fiscal e a morada de facturação usadas nos documentos (código, nome, tipo, NIF, país, e-mail,
+morada de facturação por omissão ou a do terceiro) ficam em `customer_versions`, só de acréscimo (gatilho). Cada
+alteração que muda a impressão digital (sha256 dos dados) cria a versão seguinte, sob advisory lock por cliente; os
+documentos de venda guardarão a versão que usaram (`customerSnapshot`), e uma correcção posterior do cliente não altera
+documentos emitidos. Alterar só condições comerciais não cria versão.
+
+**Fiscal.** Este bloco não configura nada fiscal: códigos de isenção, regimes e requisitos da AGT (Decreto Presidencial
+n.º 71/25 e regulamentação) ficam para os blocos 10.5 e 10.9, depois de verificados nas fontes oficiais.
+
+## D-060 Preços e descontos: tabelas aprovadas e imutáveis, uma regra por linha e limite do desconto manual (aceite)
+
+**Tabelas.** Uma tabela de preços (`price_lists`) é geral, de um segmento ou de um cliente, numa moeda, de uma entidade
+legal (ou de todas), num período, com prioridade (0–1000). Tem preços por produto (ou variante) e escalão de quantidade
+mínima, na unidade base e sem impostos, com 4 casas (`numeric`). Prepara-se em rascunho (`sales.prices.manage`), é
+submetida e só fica activa com a aprovação de **outra pessoa** (`sales.prices.approve`; `CHECK` na base). Activa, a
+tabela e as suas linhas não mudam nem se apagam (gatilhos): para mudar preços copia-se para um rascunho novo e
+inactiva-se a antiga com motivo. Assim, o preço que um documento guardou continua explicável pela tabela de onde veio.
+Duas tabelas activas com o mesmo destino, moeda, entidade e prioridade não podem ter períodos sobrepostos: a aprovação
+recusa-o (`OVERLAP`) sob advisory lock, para que a prioridade decida sempre.
+
+**Resolução.** Ganha a tabela mais específica (cliente > segmento > geral), depois a de maior prioridade, depois a que
+começou mais tarde; dentro dela, a linha da variante antes da do produto e o maior escalão atingido. Sem tabela, vale o
+preço de venda do catálogo, se estiver na mesma moeda. Sem nenhum, o preço é manual e exige aprovação; sem preço manual,
+a linha fica `NO_PRICE`. Não há conversão de moeda nos preços.
+
+**Descontos automáticos.** As regras (`discount_rules`) dão uma percentagem a todos, a um segmento ou a um cliente, num
+produto, numa categoria (incluindo as subcategorias) ou em tudo, a partir de uma quantidade, num período. Têm o mesmo
+ciclo de aprovação. Numa linha aplica-se **uma só** regra (não acumulam): a de maior prioridade, depois a do destino e
+do âmbito mais específicos.
+
+**Desconto manual.** Aplica-se sobre o preço já com a regra. O limite sem aprovação (`discount_limits`, definido por quem
+aprova preços) é o do cliente, senão o do segmento, senão o geral; **sem nenhum, é 0 %** (qualquer desconto manual pede
+aprovação). O limite da linha da tabela, quando menor, prevalece. O desconto da regra não conta para o limite, porque a
+regra já foi aprovada. Um preço manual abaixo do preço com a regra conta como desconto, com a percentagem implícita
+arredondada para cima. Acima do limite, `requiresApproval`; a aprovação em si acontece nos documentos (10.3+).
+
+**Snapshot.** `resolvePrices` (contrato do módulo) não grava nada. Devolve por linha a origem (tabela, linha e escalão,
+ou catálogo, ou manual), o preço base, a regra e a percentagem, o desconto manual, o limite e a sua origem, o preço
+líquido (4 casas, arredondado a metade para cima), o valor (2 casas) e os motivos de aprovação. Devolve ainda uma
+impressão digital sha256 do conjunto, igual para o mesmo pedido com os mesmos dados. Os documentos de venda guardam este
+snapshot nas linhas.
+
+Ficam para depois:
+
+- limites de desconto por vendedor ou perfil;
+- preços noutra unidade que não a base;
+- promoções que acumulam.
+
+## D-061 Orçamentos: aprovação só por excepção, envio numerado com versão fotografada e conversão única (aceite)
+
+**Âmbito.** Os orçamentos são da entidade legal. `sales.quotes.read|manage|approve` valem no âmbito da empresa, de uma
+entidade legal ou só para os próprios (âmbito OWN: os orçamentos de que a pessoa é o comercial). Um comercial OWN não
+cria orçamentos para outro comercial. Um orçamento fora do âmbito responde 404.
+
+**Preços e imposto.** As linhas pedem o produto (ou variante), a quantidade e, se houver, um desconto ou preço manual.
+O preço vem sempre do motor do 10.2 (`resolvePrices`), à data do orçamento. É recalculado a cada gravação do rascunho
+e na submissão, e o snapshot fica em cada linha. Até ao motor fiscal (10.5), o imposto é uma taxa por linha (0–100 %):
+a 0 % exige o motivo da isenção em texto, sem códigos inventados. O imposto arredonda a 2 casas por linha e os totais
+somam as linhas (`CHECK` total = líquido + imposto).
+
+**Aprovação.** Submeter sem nenhuma linha acima do limite de desconto e sem preço manual aprova logo (a política de
+limites já foi aprovada). Com elas, o orçamento aguarda `sales.quotes.approve` de **outra pessoa**
+(`SELF_APPROVAL`; `CHECK` na base). Devolver exige motivo e volta a rascunho. Um cliente bloqueado ou inactivo impede
+criar, submeter e enviar (`CUSTOMER_BLOCKED`). Linhas sem preço impedem a submissão (`NO_PRICE`).
+
+**Envio e versões.** O primeiro envio atribui o número pela série `SALES_QUOTE` da entidade. Com várias séries
+activas, a escolha é explícita (`SERIES_REQUIRED`), nunca "a primeira". Cada versão enviada fica fotografada em
+`sales_quote_versions`, só de acréscimo, com impressão digital: cabeçalho, versão imutável dos dados do cliente
+(`customerSnapshot`), linhas com o snapshot de preço e totais. O envio é **registado** (canal e destinatário); o envio
+automático por e-mail com PDF fica para o 10.13. Rever (de aprovado, enviado ou recusado) exige motivo e volta a
+rascunho com a versão seguinte, mantendo o número. A aceitação ou recusa do cliente refere-se à versão enviada em vigor
+(`VERSION_MISMATCH`), e a aceitação só é possível dentro da validade (`EXPIRED`). "Expirado" é calculado na leitura,
+não guardado.
+
+**Imutabilidade.** Fora do rascunho, a base recusa alterar o conteúdo do cabeçalho, mexer nas linhas e mudar o número
+ou a série. Recusa também reabrir um anulado ou convertido, sair de aceite a não ser para convertido, e apagar.
+
+**Conversão.** A conversão única é um contrato para as encomendas (10.4). `acceptedQuote` devolve o orçamento aceite,
+a versão do cliente e a impressão digital da versão aceite. `markQuoteConverted` faz a passagem a convertido com
+`UPDATE … WHERE status = 'ACCEPTED' AND converted_order_id IS NULL`, e o índice único em `converted_order_id` garante
+uma encomenda por orçamento. Duas conversões simultâneas: uma passa, a outra recebe `ALREADY_CONVERTED`. O botão
+"Converter em encomenda" chega com o 10.4: não há encomenda provisória.
+
+## D-062 Encomendas de venda: estados separados, crédito na confirmação e stock só pelos contratos do Inventário (aceite)
+
+**Estados.** Uma encomenda tem cinco estados independentes:
+
+- ciclo: rascunho, confirmada, fechada ou anulada;
+- aprovação: não exigida, pendente, aprovada ou devolvida;
+- reserva: nenhuma, parcial, total ou não aplicável (só serviços);
+- entrega: nenhuma, parcial ou total;
+- facturação: nenhuma, parcial ou total.
+
+Reserva, entrega e facturação derivam das quantidades das linhas (encomendada, reservada em aberto, entregue,
+facturada e fechada sem entrega), com `encomendada ≥ reservada + entregue + fechada` garantido por `CHECK`. A
+facturação é actualizada pelo 10.6; até lá fica "por facturar".
+
+**Confirmação.** Submeter recalcula os preços pelo motor do 10.2, excepto numa encomenda vinda de orçamento, que mantém
+os preços aceites. Verifica também o limite de crédito do cliente:
+
+- Exposição = valor por facturar das outras encomendas confirmadas + esta. O valor por facturar é o total da linha ×
+  (encomendada − facturada − fechada) / encomendada. Tudo convertido para a moeda do cliente pelo câmbio da data.
+- Sem câmbio, a encomenda pede aprovação (`NO_RATE`).
+- As contas a receber entram na exposição quando existirem Finanças (10.10).
+
+Sem excepções (preço, crédito ou câmbio), a encomenda fica confirmada logo, com número da série `SALES_ORDER`. Com
+várias séries activas, a escolha é explícita. A encomenda fica também ligada à versão imutável dos dados do cliente.
+Com excepções, aguarda `sales.orders.approve` de **outra pessoa** e mostra os motivos e o cálculo do crédito. Cliente
+bloqueado ou inactivo impede submeter, aprovar e expedir.
+
+**Stock.** A encomenda nunca escreve stock: chama os contratos idempotentes do Inventário com o número como referência
+e chaves derivadas da encomenda.
+
+- **Reservar:** `reserveForSale`. Recusa acima do livre (`OVER_RESERVED`).
+- **Libertar:** `releaseSaleReservation`.
+- **Expedir:** `deliverSale`. Consome a reserva da encomenda e sai por FEFO.
+
+Os serviços não passam pelo inventário: a expedição dá-os por prestados. Cada expedição é idempotente pela chave do
+pedido (`IDEMPOTENCY_MISMATCH` com outro conteúdo). Fica só de acréscimo, com referência interna `número/En` e o
+evento do Inventário; não é um documento fiscal de transporte. Expedições simultâneas são ordenadas pelo bloqueio da
+encomenda: o excesso dá `OVER_DELIVERY`. Kits ainda não se vendem (`KIT_NOT_SUPPORTED`).
+
+**Fecho e anulação.** Fechar o resto exige motivo e entregas: liberta as reservas e fecha o que falta. Anular só é
+possível em rascunho ou numa confirmada sem entregas, e também liberta as reservas. O orçamento de origem continua
+convertido. A base protege preços e produtos depois do rascunho, a numeração, os estados finais e as expedições.
+
+**Conversão.** `POST /sales/orders/from-quote` exige `sales.orders.manage` no âmbito do orçamento. Chama o contrato do
+10.3 na mesma transacção: com duas conversões simultâneas, uma dá 201 e a outra 409 (`ALREADY_CONVERTED`). A encomenda
+herda cliente, condições, linhas e preços, que não se alteram (`LINES_FROM_QUOTE`).
+
+## D-063 Motor fiscal configurável sem valores pré-carregados; séries fiscais só em simulação (aceite)
+
+**Verificação das fontes (24/11/2026).** Confirmei por fontes secundárias (EY, PwC, Cegid, Afriwise, Abreu Advogados):
+
+- o Decreto Presidencial n.º 71/25, de 20 de Março (regime jurídico das facturas), que substitui o regime anterior e
+  torna obrigatória a facturação electrónica por software validado pela AGT;
+- o Decreto Executivo n.º 683/25 (estrutura de dados e modelo da facturação electrónica);
+- a exigência de comunicar as séries à AGT e de prever um regime de contingência.
+
+**Não obtive** o texto oficial no Diário da República nem a especificação técnica da AGT (estrutura, assinatura, hash,
+QR, códigos de isenção, validação de séries). As fontes secundárias divergem nas datas de entrada em vigor. Por isso:
+
+- **Nenhuma taxa, isenção, retenção, código de documento ou regra de arredondamento vem pré-carregada.** A empresa
+  introduz cada valor com a fonte legal (diploma, artigo, publicação). Uma **outra pessoa** (`sales.fiscal.confirm`)
+  confirma-o depois de o verificar na fonte oficial; a base impede quem prepara de confirmar. Confirmado, o valor
+  não muda: retira-se com motivo e cria-se nova vigência. Vigências confirmadas do mesmo imposto e âmbito não se
+  sobrepõem (`OVERLAP`).
+- Só valores **confirmados e em vigor na data** entram nos cálculos. A taxa da entidade prevalece sobre a do país.
+  Uma taxa de imposto a 0 % exige um motivo de isenção confirmado.
+- **As séries fiscais só existem em modo `SIMULATION`** (`CHECK` na base). A operação real fica bloqueada até haver
+  software certificado e a especificação oficial; não há comunicação com a AGT, assinatura, hash ou QR.
+- A "referência da comunicação à autoridade" é um registo manual, nunca verificado. Os ecrãs mostram o aviso de
+  simulação.
+
+**Cálculo.** Inteiros escalados com arredondamento a metade para cima:
+
+- **Por linha:** cada imposto de cada linha a 2 casas, somados.
+- **Por documento:** o total de cada imposto e taxa arredondado uma vez. O nível escolhe-se por entidade, e a empresa
+  deve confirmá-lo na fonte oficial.
+- **Retenções:** sobre a base do documento sujeita a cada uma, a partir da base mínima configurada.
+- **Totais:** líquido, imposto, bruto, retenção e a pagar.
+
+**Sequência.** `allocateFiscalNumber` corre na transacção do documento e bloqueia a série.
+
+- Exige série activa, da entidade e do tipo do documento, com data dentro do ano fiscal e não anterior à última
+  emissão.
+- Regista o número em `fiscal_numbers`, só de acréscimo, único por série e por documento.
+- Uma emissão que falha desfaz a atribuição, por isso não há saltos.
+- A base impede recuar ou saltar a numeração, alterar a configuração de uma série activa e reabrir uma fechada.
+- Várias séries do mesmo tipo podem estar activas em simultâneo; o documento escolhe-a explicitamente.
+
+**Pendente:**
+
+- verificar o texto oficial e a especificação da AGT;
+- só depois configurar valores reais e implementar o adaptador de comunicação (10.9), que nesta fase só terá
+  simulador identificado.
+
+## D-064 Facturas: três estados distintos, emissão demonstrativa que fotografa e fixa tudo, facturação da encomenda sem duplicar (aceite)
+
+**Estados.** A factura tem três estados independentes:
+
+- **negócio:** rascunho → emitida → corrigida (pelas notas do 10.8); um rascunho pode ser descartado com motivo;
+- **fiscal:** pendente na emissão; aceite, rejeitada ou contingência quando existir a integração do 10.9;
+- **cobrança:** por pagar → parcial → paga (pelos recibos do 10.7). "Vencida" calcula-se na leitura: emitida, não paga
+  e com o vencimento ultrapassado.
+
+**Emissão.** Acontece numa só transacção, sob bloqueio da factura:
+
+- recalcula preços (os da encomenda ou o motor de preços à data) e impostos (o motor fiscal, só valores confirmados
+  em vigor);
+- fotografa o cliente: versão imutável e dados (nome, NIF, morada);
+- fixa o vencimento (data + prazo) e o câmbio para a moeda funcional na data (`NO_RATE` sem câmbio);
+- regista o facturado na encomenda;
+- atribui o número da série fiscal (em simulação, 10.5; escolha explícita com várias séries do ano);
+- guarda uma impressão digital sha256 do conteúdo canónico. É controlo interno e **não** é a assinatura ou o hash da
+  AGT.
+
+Uma segunda emissão é recusada (`ALREADY_ISSUED`), por isso nunca há dois números. Uma emissão que falha não gasta
+número. Não se emite:
+
+- com data futura (`FUTURE`);
+- com cliente bloqueado;
+- sem linhas, ou com linhas sem preço;
+- com descontos acima do limite ou preços manuais numa factura sem encomenda (`PRICING_APPROVAL_REQUIRED`): a
+  aprovação faz-se no orçamento ou na encomenda.
+
+**Imutabilidade.** Emitida, a base recusa alterar qualquer campo do conteúdo ou das linhas, voltar a rascunho ou
+apagar. Só mudam o estado fiscal, a cobrança e a passagem a corrigida. Descartada é final.
+
+**Stock.** Produtos de stock só se facturam a partir de uma encomenda, e só o que foi expedido e ainda não facturado
+(`OVER_INVOICED`). Sem encomenda, a factura só leva serviços. Assim o stock nunca fica por movimentar nem é
+movimentado pela factura: a saída é da expedição. `recordInvoiced` corre na emissão, bloqueia as linhas da encomenda
+e recusa facturar acima do entregue. Duas emissões concorrentes sobre as mesmas unidades: uma passa, a outra é
+recusada e não gasta número. Toda entregue e facturada, a encomenda fecha.
+
+**Imposto vindo da encomenda.** Orçamentos e encomendas guardam uma taxa por linha (até ao 10.5). Ao facturar, a
+linha precisa dos códigos de imposto do motor fiscal. Propõe-se o único imposto confirmado em vigor com essa taxa; se
+houver mais de um, ou nenhum, a escolha é de quem factura.
+
+## D-065 Recibos e facturas-recibo: só contam depois da confirmação financeira por outra pessoa; adiantamentos sem duplicação (aceite)
+
+**Contexto.** O 10.7 pede recibos e facturas-recibo "conforme regime", que só contem depois da confirmação financeira,
+com afectação parcial ou total a facturas e adiantamentos sem duplicação. O módulo Finanças/Tesouraria (Prompt 11)
+ainda não existe.
+
+**Decisão.**
+
+- **Registo ≠ recebimento.** Registar um recebimento (valor, meio, conta, referência, data, afectações) cria-o
+  `PENDING`. Nada é abatido nas facturas até alguém **diferente de quem registou** o confirmar com
+  `sales.receipts.confirm` (a base recusa `confirmed_by = created_by`). Recusa e anulação exigem motivo e são finais.
+  Este é o contrato que a Tesouraria do Prompt 11 vai chamar (conciliação bancária); até lá a confirmação é manual. Não
+  se cria um módulo de Finanças provisório.
+- **Recibo (RC).** As afectações são só a facturas emitidas do mesmo cliente, entidade e moeda, cada uma ≤ ao valor por
+  receber, e somam ≤ ao valor recebido (`OVER_ALLOCATED`). Na confirmação, sob bloqueio de cada factura, aplica-se o
+  pagamento (`OVER_PAYMENT` se outra confirmação já a pagou entretanto, e tudo volta atrás), a cobrança passa a
+  parcial/paga e o recibo recebe o número da série `RECEIPT` em simulação. O excedente fica como **adiantamento**.
+- **Adiantamentos sem duplicação.** O saldo é `advance_total − advance_used`, com `CHECK advance_used ≤
+advance_total`. Usar um adiantamento bloqueia o recibo, grava uma aplicação só de acréscimo e abate a factura numa só
+  transacção. Duas aplicações simultâneas acima do saldo: uma passa, a outra recebe `OVER_ADVANCE`.
+- **Factura-recibo (FR).** É um rascunho de factura com `document_kind = INVOICE_RECEIPT`, que **não** se emite
+  directamente (`FR_NEEDS_PAYMENT`). Regista-se o recebimento do valor exacto a pagar (`AMOUNT_MISMATCH`) e, na
+  confirmação, a FR é emitida pela série `INVOICE_RECEIPT` (preços e impostos recalculados; se o valor mudou, nada é
+  feito) e fica paga. Só pode haver um recebimento pendente ou confirmado por FR (índice único parcial).
+- **Idempotência.** O registo leva `requestKey`; o mesmo pedido devolve o mesmo recebimento e um corpo diferente com
+  a mesma chave é recusado (`IDEMPOTENCY_MISMATCH`, por impressão digital do corpo).
+- **Imutabilidade.** Confirmado, o conteúdo do recebimento não muda; afectações e aplicações são só de acréscimo; a
+  cobrança da factura nunca desce (gatilhos). O tipo de documento da factura fica fixo depois do rascunho.
+- **"Conforme regime".** Quando se usa factura-recibo, recibo ou outro documento por regime (geral, simplificado,
+  exclusão) não foi verificado no texto oficial nem na especificação da AGT (ver D-063). Por isso a escolha é de quem
+  factura e nada está bloqueado por regime. As séries continuam só em simulação e **não** há qualquer declaração de
+  conformidade ou de validação pela AGT.
+
+**Consequências.** As facturas só ficam pagas por recebimentos confirmados. A contabilização (10.12) e a conciliação
+bancária (Prompt 11) ligam-se a `CONFIRMED`. Devoluções de adiantamentos e estornos de recebimentos confirmados ficam
+para as notas de crédito (10.8) e a Tesouraria.
+
+## D-066 Notas de crédito/débito, devolução física e reembolso: três documentos distintos (aceite)
+
+**Contexto.** O 10.8 pede notas de crédito e débito com:
+
+- referência à factura original;
+- motivo;
+- linhas, valores e imposto elegíveis;
+- devolução física distinta da correcção fiscal e do reembolso financeiro.
+
+A factura emitida é imutável (D-064).
+
+**Decisão.**
+
+- **Três documentos.** Cada um tem o seu documento, as suas permissões e a sua auditoria:
+  - **devolução física**: na encomenda, entra no stock pelo `returnFromSale` do Inventário;
+  - **correcção fiscal**: a nota;
+  - **reembolso financeiro**: o reembolso confirmado.
+
+  Nenhum dos três cria os outros automaticamente.
+
+- **Devolução física** (`sales_returns`):
+  - só linhas de stock, nunca acima do expedido ainda não devolvido (`OVER_RETURN`), com motivo;
+  - idempotente por chave e impressão digital;
+  - só de acréscimo.
+
+  O devolvido deixa de ser facturável: facturável = entregue − devolvido − facturado + devolvido já creditado. O
+  último termo é a parte do devolvido que uma nota ligada à devolução creditou depois de facturada. A encomenda fecha
+  quando o facturado líquido cobre o que ficou com o cliente.
+
+- **Nota** (`sales_notes`):
+  - referencia sempre uma factura emitida ou já corrigida e copia dela:
+    - a entidade e o cliente;
+    - a fotografia fiscal do cliente;
+    - a moeda e o câmbio da factura;
+    - o nível de arredondamento.
+  - o motivo vem de uma lista por tipo, com descrição obrigatória;
+  - cada linha referencia uma linha da factura:
+    - crédito por quantidade (devolução, quebra) ou por valor (preço, desconto);
+    - débito só por valor: mais quantidade é uma nova factura.
+  - o elegível conta só as notas de crédito emitidas, por quantidade e por valor;
+  - creditar toda a quantidade que resta credita exactamente o valor que resta, o que evita resíduos de
+    arredondamento.
+
+- **Imposto.** Usam-se os códigos e as taxas da linha original, nunca os de hoje, calculados pelo motor fiscal do
+  10.5. Uma retenção só entra se foi aplicada na factura.
+
+- **Ligação à devolução** (opcional, só crédito). O crédito por quantidade não passa o que voltou nessa devolução e
+  ainda não foi creditado (`OVER_RETURNED`).
+
+- **Emissão:**
+  - bloqueia a factura e recalcula o elegível;
+  - a nota de crédito é emitida por outra pessoa que não quem a preparou (`SELF_ISSUE`, também na base);
+  - numera pela série `CREDIT_NOTE`/`DEBIT_NOTE` em simulação, sem gastar número quando falha;
+  - fixa uma impressão digital interna.
+
+  Duas emissões concorrentes sobre o mesmo resto: uma passa, a outra é recusada.
+
+- **Efeito na factura.** A factura passa a corrigida e ganha `credited_total`/`debited_total`, que nunca descem.
+  Em dívida = a pagar + débitos − créditos − recebido.
+  - O crédito abate o que está em dívida.
+  - O resto fica como **crédito do cliente** na nota: pode compensar outra factura do mesmo cliente, entidade e moeda,
+    ou ser reembolsado.
+  - O débito aumenta a dívida, que os recibos do 10.7 cobram.
+
+- **Reembolso** (`sales_refunds`):
+  - registo idempotente com `sales.receipts.manage`;
+  - um reembolso pendente reserva o crédito;
+  - só conta quando outra pessoa o confirma com `sales.receipts.confirm`, como nos recebimentos; até à Tesouraria do
+    Prompt 11 a confirmação é manual;
+  - recusa e anulação exigem motivo.
+
+- **Fiscal.** Os tipos de nota e o modo de as comunicar não foram verificados na especificação oficial da AGT (D-063).
+  Fica só a simulação, sem qualquer declaração de conformidade.
+
+**Consequências.**
+
+- A factura original nunca muda.
+- O histórico fiscal fica nas notas.
+- O stock só se movimenta pela devolução.
+- O dinheiro só sai pelo reembolso confirmado.
+
+A contabilização dos três (10.12) e a ligação à conciliação bancária (Prompt 11) ficam por fazer. Também ficam por
+fazer a devolução para quarentena ou bloqueado (hoje a mercadoria entra como livre) e a nota sobre a factura-recibo
+com reembolso imediato.
+
+## D-067 Integração fiscal electrónica: contrato do adaptador, fila e contingência; só o simulador local (aceite)
+
+**Contexto.** O 10.9 pede:
+
+- adaptadores `FiscalIntegrationProvider`;
+- validação e o payload oficial conforme a especificação;
+- fila, tentativas, idempotência e contingência;
+- respostas e estados;
+- um mock local marcado como tal.
+
+Também proíbe comunicar com a AGT em produção e declarar certificação.
+
+**O que foi verificado (24/11/2026, fontes secundárias e índice oficial):**
+
+- A AGT publica documentação técnica da facturação electrónica no portal `quiosqueagt.minfin.gov.ao`. Pelo resumo da
+  pesquisa, descreve:
+  - uma API para software certificado;
+  - assinatura JWS e controlo de séries;
+  - processamento assíncrono: o envio devolve um `requestID` e o resultado consulta-se depois; as notificações por
+    callback ficam para versões futuras.
+- O DP 71/25 remete a estrutura de dados e as especificações técnicas para decreto executivo do Ministério das
+  Finanças; fontes de mercado citam o DE 683/25.
+- A obrigatoriedade começou em 1/1/2026 para grandes contribuintes e fornecedores do Estado.
+- O portal **não é acessível a partir deste ambiente** (DNS/rede). A especificação não foi lida, pelo que não se
+  conhecem os serviços, os campos, os códigos de resposta nem a assinatura.
+
+**Decisão.**
+
+- **Contrato.** `FiscalIntegrationProvider` tem:
+  - `availability()`;
+  - `submit()`: idempotente por chave, devolve um identificador de pedido, ou falha transitória, ou rejeição;
+  - `poll()`: o resultado assíncrono.
+
+  O contrato segue a forma descrita (envio → identificador → consulta), sem inventar nomes de serviços, campos ou
+  códigos.
+
+- **Fornecedores:**
+  - `LOCAL_SIMULATOR`: disponível; guarda os pedidos na própria base e responde `SIM-…` conforme o cenário (aceitar,
+    rejeitar, aceitar com atraso, indisponível);
+  - `AGT_OFFICIAL`: registado mas **indisponível**; a configuração recusa-o (`PROVIDER_UNAVAILABLE`) e qualquer
+    chamada é recusada.
+- **Payload.** Formato **interno** `SG-SIM-1`, marcado `simulation: true`. É fotografado na emissão (imutável, com
+  impressão digital). Não é o formato oficial: o adaptador oficial terá de fazer a sua própria transformação a partir
+  dos documentos emitidos.
+- **Fila (outbox).** A emissão da factura, da factura-recibo ou da nota cria a submissão na mesma transacção. Há uma
+  só submissão por documento, com chave de idempotência derivada do documento e da impressão digital.
+- **Validação local antes de enviar:**
+  - número, código fiscal da série e NIF do emitente;
+  - nome do cliente;
+  - data não futura e moeda;
+  - linhas e totais coerentes;
+  - isenção nas taxas de 0 %;
+  - referência ao original nas notas.
+
+  Se falhar, a submissão fica `INVALID` e a correcção faz-se por nota.
+
+- **Processamento separado da emissão:**
+  1. reclama submissões vencidas com `FOR UPDATE SKIP LOCKED` numa transacção curta, com reserva de 5 minutos para
+     envios interrompidos;
+  2. chama o fornecedor fora dessa transacção;
+  3. grava o resultado.
+
+  Falhas transitórias repetem com espera de 1, 2, 4… até 60 minutos, até ao máximo de tentativas configurado
+  (`FAILED`); a repetição exige motivo. A decisão final (`ACCEPTED`/`REJECTED`) actualiza o estado fiscal do documento
+  e não volta atrás (gatilho). Cada envio e consulta fica registado, só de acréscimo.
+
+- **Quem processa:**
+  - o comando `fiscal:process`, para o agendador: percorre todos os tenants no contexto de quem emitiu;
+  - o botão "Processar a fila" ou "Processar agora", com `sales.fiscal.manage` no âmbito da entidade.
+- **Contingência por entidade (com motivo).** Os documentos emitidos ficam `CONTINGENCY`, e o estado fiscal do
+  documento também. Ao terminar (com motivo), voltam à fila e são enviados; a marca "emitido em contingência" fica.
+- **Sem Redis.** A fila vive no PostgreSQL.
+
+**Consequências.**
+
+- Nada sai do sistema.
+- "Aceite" significa aceite **pelo simulador** e nunca é apresentado como validação da AGT.
+- Para operação real ficam por fazer: ler e verificar a especificação oficial (serviços, campos, JWS, códigos),
+  certificar o software, guardar com segurança as credenciais e chaves, implementar o adaptador oficial e testá-lo no
+  ambiente de testes da AGT.
+- O QR e a representação impressa ficam para o 10.13, também sem inventar.
+
+**Fontes consultadas:**
+
+- [Introdução :: Facturação Electrónica (AGT)](https://quiosqueagt.minfin.gov.ao/doc-agt/faturacao-electronica/1/index.html)
+  — só o resumo da pesquisa; a página não foi lida a partir deste ambiente.
+- [Decreto Presidencial n.º 71/25 — Regime Jurídico das Facturas (Angolex)](https://angolex.com/paginas/decreto-presidencial/regime-juridico-das-facturas-71a-25a.html)
+- [AGT começa a aplicar facturação electrónica em 1 de Janeiro de 2026 (Novo Jornal)](https://www.novojornal.co.ao/economia/detalhe/agt-comeca-a-aplicar-facturacao-electronica-em-1-de-janeiro-de-2026-68608.html)
+- [Facturação Electrónica em Angola: prazos e requisitos do RJFDE (Sisgesc)](https://sisgesc.net/blog/posts/facturacao-electronica-prazos-requisitos-rjfde)
+
+## D-068 Cobranças: contas a receber como contrato calculado dos documentos; promessa ≠ pagamento (aceite)
+
+**Contexto.** O 10.10 pede:
+
+- contas a receber em Finanças, ou só o contrato se o módulo ainda não existir;
+- saldos e vencimentos;
+- promessa de pagamento distinta de pagamento;
+- limites de crédito, contactos, crédito e adiantamentos.
+
+O módulo Finanças (Prompt 11) ainda não existe.
+
+**Decisão.**
+
+- **Sem livro de contas a receber provisório.** Não se cria um razão de clientes paralelo que depois tivesse de ser
+  migrado. As contas a receber são um **contrato de leitura** calculado dos documentos de venda:
+  - `customerReceivables(scope, customerId, entidades?, data?)` devolve:
+    - as facturas emitidas com valor em dívida (a pagar + débitos − créditos − recebido), com vencimento, dias de
+      atraso e antiguidade (por vencer, 1–30, 31–60, 61–90, >90);
+    - os adiantamentos por usar (10.7);
+    - o crédito de notas por usar (10.8), descontados os reembolsos pendentes;
+    - o resumo por entidade e moeda, com o líquido.
+  - `creditExposure(scope, customerId, data, encomenda?)` devolve, na moeda do cliente:
+    - as contas a receber líquidas e as encomendas confirmadas por facturar, convertidas ao câmbio da data;
+    - as moedas sem câmbio ficam indicadas, nunca são inventadas.
+
+  O módulo Finanças passará a servir o mesmo contrato.
+
+- **Limite de crédito.** A verificação na confirmação da encomenda (10.4) passa a contar também as contas a receber
+  líquidas: exposição = a receber + encomendas por facturar + esta encomenda.
+- **Promessa de pagamento** (`collection_promises`):
+  - registo: valor, data (não passada), facturas a que se refere (opcional), quem prometeu e notas;
+  - nunca acima do que está em dívida nessas facturas, ou na entidade e moeda (`OVER_PROMISE`);
+  - **não altera saldos**;
+  - o estado calcula-se:
+    - anulada, se foi anulada;
+    - cumprida, quando os recebimentos **confirmados** depois da promessa chegam ao valor (nas facturas indicadas,
+      ou do cliente na entidade e moeda);
+    - falhada, quando passou a data sem isso;
+    - senão, em aberto.
+  - só se anula em aberto e com motivo; o resto é imutável (gatilho).
+- **Contactos de cobrança** (`collection_activities`): tipo, pessoa, resultado, notas, próxima acção (data futura) e
+  promessa ligada. Só de acréscimo.
+- **Lista de cobrança.** Por cliente, entidade e moeda: em dívida, vencido, antiguidade, maior atraso, último contacto,
+  próxima acção, promessas em aberto e falhadas. Ordenada pelo vencido.
+- **Permissões** `sales.collections.read|manage` no âmbito da entidade legal.
+
+**Consequências.**
+
+- O Prompt 11 troca a fonte do contrato (razão de clientes, conciliação bancária) sem mudar quem o usa.
+- Ficam por fazer: juros de mora, cartas de cobrança e bloqueio automático por atraso.
+
+## D-069 Facturação recorrente: versões de preço aprovadas e geração só de rascunhos (aceite)
+
+**Contexto.** O 10.11 pede recorrência com agenda de versões de preço ou de contrato, geração segura e nenhuma
+emissão automática definitiva sem autorização.
+
+**Decisão.**
+
+- **Contrato recorrente.** Tem entidade, cliente, moeda, periodicidade (mensal, trimestral, semestral, anual), início e
+  fim, facturação no início ou no fim do período, e prazo.
+  - Estados: rascunho → activo → suspenso/terminado. Suspender e terminar exigem motivo; terminado é final.
+  - Activo, o essencial do contrato (início, periodicidade, cliente, entidade, moeda, momento da facturação) fica fixo,
+    garantido por gatilho.
+- **Períodos.** Calculam-se do início pelo índice k (início + k×meses, com o dia preso ao fim do mês), sem deriva. Só
+  se gera um período quando a data da factura já chegou.
+- **Versões de preço e linhas, com data de entrada em vigor.**
+  - Linhas só de serviços. Os produtos de stock continuam a facturar-se pela encomenda expedida.
+  - Preço fixo opcional: sem preço, usa-se o motor de preços à data da factura (tabelas do 10.2, também versionadas).
+  - A versão é aprovada por **outra pessoa** (`sales.recurring.approve`) e depois fica imutável (gatilho).
+  - A primeira versão começa no início do contrato. As seguintes nunca começam antes do próximo período por gerar,
+    para que os períodos já gerados não mudem de preço.
+  - A versão aplicável é a última aprovada com vigência até ao início do período.
+- **Geração segura:**
+  - cada período corre na sua transacção, com o contrato bloqueado (`FOR UPDATE SKIP LOCKED`);
+  - um índice único parcial garante um só período GERADO por índice;
+  - o índice só avança;
+  - uma falha (sem versão, cliente bloqueado, sem taxa) fica registada com o motivo, sem repetir a mesma falha
+    seguida, e volta a tentar-se na geração seguinte;
+  - no máximo 24 períodos por chamada.
+- **Só rascunhos, nunca emissão.** Cada período gera um **rascunho** de factura ligado à versão, com a referência do
+  contrato e o período. A emissão é sempre de uma pessoa com `sales.invoices.issue`, no ecrã da factura.
+  - A factura aceita a origem de preço `CONTRACT`. O preço fixado foi aprovado por outra pessoa, pelo que não exige a
+    aprovação de preço manual do 10.6.
+  - Nada vai para a fila fiscal antes da emissão.
+- **Comando** `node ace sales:recurring` para o agendador, no contexto de quem criou o contrato.
+
+**Consequências.**
+
+- A emissão em lote por quem tem autorização, se for pedida, terá de manter a emissão explícita e auditada.
+- Um rascunho descartado não regenera o período: fica registado como não facturado.
+- Rateio de períodos parciais e indexação automática de preços ficam por fazer, se pedidos.
+
+## D-070 Integração de Vendas: um evento por facto, contabilizado pelo motor; custo pelo Inventário; Finanças por contrato (aceite)
+
+**Contexto.** O 10.12 pede:
+
+- eventos de emissão, crédito e recebimento;
+- o Inventário para as entregas;
+- as Finanças para a liquidação;
+- a Contabilidade para vendas, IVA e obrigações;
+- idempotência ponta a ponta.
+
+O módulo Finanças (Prompt 11) ainda não existe.
+
+**Decisão.**
+
+- **Factos e eventos.** Cada facto que mexe em valores grava **um** evento em `sales_accounting_events`:
+  - emissão de factura ou factura-recibo: `INVOICE`;
+  - nota de crédito e nota de débito: `CREDIT_NOTE` e `DEBIT_NOTE`;
+  - recebimento confirmado: `RECEIPT`;
+  - uso de adiantamento: `ADVANCE`;
+  - reembolso confirmado: `REFUND`.
+
+  A chave é o tipo mais o id do facto, única. O evento fica na mesma transacção do documento e é enviado ao motor de
+  contabilização (origem `SALES`) num savepoint.
+
+- **Falhas.** Sem regra, sem câmbio ou com período fechado, o documento fica emitido e o evento fica `FAILED` com o
+  motivo. Repete-se à mão ou em lote, sem duplicar: o motor também é idempotente pela chave `sales:<chave>`. Depois de
+  lançado, o evento é imutável (gatilho).
+- **Montantes.** São calculados do documento no momento do envio, na moeda funcional. A conversão usa:
+  - o câmbio da factura ou da nota, fixado na emissão;
+  - o câmbio do dia, nos recebimentos e reembolsos.
+
+  O lançamento fica sempre equilibrado: o valor a receber é a soma das partes convertidas, e nas liquidações a
+  diferença de câmbio fecha o lançamento.
+
+- **Chaves dos montantes**, que as regras da empresa mapeiam para contas (nada é pré-configurado):
+  - **factura e notas:**
+    - `revenue_goods`, `revenue_services`, `revenue`;
+    - `tax`, e `tax_<código>` para cada imposto do país, mesmo a 0, para servir as obrigações de IVA por código;
+    - `withholding`, e `wht_<código>` (só as retenções aplicadas);
+    - `receivable`;
+  - **recebimento:** `received`, `received_<meio>`, `receivable`, `advance`, `fx_gain`, `fx_loss`;
+  - **uso de adiantamento:** `advance`, `receivable`, `fx_gain`, `fx_loss`;
+  - **reembolso:** `receivable`, `paid`, `paid_<meio>`, `fx_gain`, `fx_loss`.
+
+  O crédito de notas usado noutra factura não gera lançamento: o crédito e a dívida estão ambos em clientes.
+
+- **Inventário.** A expedição e a devolução de venda continuam a ser lançadas pelo Inventário (`ISSUE_SALE` e
+  `RECEIPT_RETURN`, ao custo, 8.10), com idempotência própria. As Vendas nunca lançam stock nem custo.
+- **Finanças.** O contrato de leitura `salesSettlements(entidade, período)` devolve os recebimentos e reembolsos
+  confirmados, com conta, meio, referência, moeda e sentido, para a tesouraria e a conciliação bancária. Não se cria
+  um módulo provisório.
+- **Permissões** `sales.integration.read|manage`.
+
+**Consequências.**
+
+- Nenhum documento de vendas fica preso por falta de configuração contabilística.
+- A empresa vê e repete os eventos falhados.
+- O razão de clientes e o IVA a pagar batem com as vendas, como mostram os testes.
+- Quando existir, o módulo Finanças passa a consumir `salesSettlements`.
+
+## D-071 Documentos de venda em PDF sem elementos fiscais oficiais; relatórios calculados com exportação no servidor (aceite)
+
+**Contexto.** O 10.13 pede o PDF dos documentos (logótipo, NIF, série, número, linhas, impostos e elementos fiscais
+oficialmente aplicáveis) e relatórios de vendas, dívidas, IVA, notas, recibos e comunicação fiscal em Excel/CSV. A
+especificação oficial da AGT (assinatura, código de controlo, QR, menções do software certificado) continua por obter
+e verificar (o portal não é acessível a partir deste ambiente), e as séries estão em simulação (D-063, D-067).
+
+**Decisão.**
+
+- **Só documentos finalizados.** Factura/FR emitida ou corrigida, nota emitida e recibo confirmado; um rascunho ou
+  pendente responde `409 NOT_ISSUED`. A permissão é a de leitura do próprio documento, no âmbito da entidade legal
+  (fora do âmbito: 404).
+- **Conteúdo gravado, não actual.** O emitente vem da entidade legal; o cliente da fotografia da emissão; linhas,
+  impostos (código, taxa, base, valor), isenções (código, descrição e fonte legal confirmada), totais, retenção,
+  câmbio, referência ao documento de origem e a impressão digital interna (dita como "não é a assinatura fiscal"). O
+  recibo não fotografa o cliente: usa os dados actuais e di-lo no PDF.
+- **Elementos fiscais oficiais.** Não são incluídos nem imitados. Cada página diz que é simulação, que o documento não
+  tem validade fiscal e não foi comunicado à AGT, e que a assinatura/código, o QR e as menções oficiais não estão
+  incluídos por a especificação estar por verificar. Quando existir a especificação, entram pelo adaptador fiscal
+  (D-067), não por texto fixo.
+- **Gerador próprio.** `SimplePdf` ganhou rectângulos e imagens (JPEG tal como está; PNG de 8 bits descodificado, com
+  transparência em SMask). Outros formatos de logótipo ficam de fora (o PDF sai sem logótipo, nunca com uma imagem
+  errada). Sem dependências novas.
+- **Relatórios** calculados na hora a partir dos documentos finalizados, permissão `sales.reports.read` por entidade
+  legal, período até 1096 dias e 5 000 linhas (acima disso o resultado diz que foi cortado). O IVA soma os resumos de
+  impostos de cada documento convertidos à moeda funcional com o câmbio do documento (notas de crédito a subtrair).
+  As dívidas são o saldo actual, com antiguidade à data de fim (mesmos escalões das cobranças).
+- **Exportação no servidor**, igual ao que se vê: CSV UTF-8 com BOM, `;` e vírgula decimal (Excel em português),
+  fórmulas neutralizadas; XLSX mínimo escrito sem dependências (números exactos a partir do texto decimal). Cada
+  exportação fica na auditoria (tipo, formato, período, entidade, linhas), sem o conteúdo. Os ficheiros saem por
+  `sendFile` (sem cache, `nosniff`, nome ASCII e UTF-8).
+
+**Consequências.**
+
+- Os documentos podem ser impressos e enviados para teste, sem nunca se passarem por documentos fiscais válidos.
+- A certificação continua bloqueada pela especificação oficial; o PDF não precisa de mudar de estrutura quando ela
+  chegar, só de receber os elementos do adaptador.
+- Os relatórios não guardam nada; para volumes grandes filtra-se o período ou a entidade.
+
+## D-072 Configuração criada na primeira gravação: a linha existe antes de ser bloqueada (aceite)
+
+**Contexto.** O QA do Prompt 10 (10.14) encontrou um caso que D-058 não cobria. A configuração da integração fiscal
+de cada entidade (`fiscal_integration_settings`) só é criada na primeira gravação. O serviço serializava as alterações
+com `select … for update`. Na primeira vez a linha ainda não existia, por isso nada ficava bloqueado: duas primeiras
+gravações em simultâneo (ou gravação e contingência) inseriam as duas, e a segunda dava **500** no índice único.
+
+**Decisão.** Uma configuração por chave (entidade, tenant…) que nasce na primeira gravação é primeiro criada com
+`insert … on conflict do nothing` e só depois bloqueada com `for update`. Quem a criou não tem versão anterior a
+conferir. Os outros pedidos esperam pelo bloqueio e são decididos pela versão (409 se a versão já não for a esperada).
+A resposta é a vista da configuração, nunca a linha da base.
+
+**Consequências.**
+
+- As primeiras gravações simultâneas resolvem-se por ordem, como as seguintes: 200 + 409, nunca 500.
+- A versão inicial continua a ser 1.
+- O teste `sales_lifecycle` exercita o caso com pedidos em paralelo, ao lado das unicidades de D-058.
+
+## D-073 Tesouraria: contas sobre bancos aprovados, registo ≠ confirmação, saldo derivado e correcção por contra-movimento (aceite)
+
+**Contexto.** O Prompt 11 põe as Finanças como fonte de verdade das disponibilidades e liquidações. Pede movimentação
+confirmada só de acréscimo e revertida por contra-movimento, idempotência por referência e chave, identificadores
+bancários restritos e mascarados, segregação de funções e eventos para a Contabilidade sem lançamentos duplicados. As
+contas bancárias já existem nas configurações, com aprovação (Prompt 05).
+
+**Decisão.**
+
+- **Contas financeiras** sobre as contas bancárias **aprovadas** (uma conta financeira por conta bancária, na moeda
+  dela) e **caixas** (moeda escolhida). Não se duplica o cadastro bancário.
+- **Saldo derivado.** Só os movimentos confirmados contam, por gatilho da base; o saldo nunca se edita. Não fica
+  negativo salvo se a conta o permitir (verificação na base e no serviço, sob bloqueio das contas por ordem fixa).
+- **Registo ≠ confirmação.** Movimentos manuais, saldo inicial e transferências nascem pendentes e contam quando
+  **outra pessoa** com `finance.treasury.confirm` os confirma; a base recusa a mesma pessoa. Duas excepções, ambas
+  registadas e auditadas:
+  - o movimento do operador na sessão de caixa que ele próprio abriu (controlado pela contagem no fecho);
+  - a diferença de contagem ao abrir ou fechar a caixa (com motivo obrigatório).
+- **Caixa.** O dinheiro só entra ou sai com a sessão aberta; uma sessão aberta por caixa; não fecha com pendentes;
+  sessão fechada é fixa.
+- **Correcção.** Pendente cancela-se com motivo. Confirmado é fixo (gatilho): corrige-se com um **estorno**, um
+  contra-movimento confirmado com motivo, um por movimento; a transferência estorna as duas pernas.
+- **Idempotência.** Cada pedido de registo traz uma chave; a mesma chave devolve o mesmo movimento, e com outro
+  conteúdo é recusada.
+- **Contabilidade** como nas vendas (D-070): um evento por facto confirmado (origem `FINANCE`), enviado num savepoint;
+  falhado repete-se sem duplicar e sem bloquear. Como o motor recusa uma linha de regra cuja chave falte, cada evento
+  traz o conjunto completo de chaves da entidade (as que não se aplicam a 0): `amount`, `cash`/`bank`,
+  `account_<código>` por conta, `category_<código>` por categoria; nas transferências `out_*`, `in_*` e
+  `fx_gain`/`fx_loss`. O estorno usa o evento `<evento>_REVERSAL` com os mesmos montantes (a regra inverte os lados).
+- **Mascaramento.** As respostas só mostram os últimos 4 caracteres do IBAN ou do número de conta.
+- **Âmbito.** Permissões por entidade legal; categorias são da empresa (gerir exige âmbito de empresa).
+- **Pagamentos e recebimentos** das Vendas, Compras e RH continuam nos módulos até à 11.3, que os passa para as
+  Finanças pelos contratos existentes sem criar um duplicado provisório.
+
+**Consequências.**
+
+- O saldo de cada conta é sempre a soma dos movimentos confirmados, e não há caminho para o alterar sem um movimento.
+- Os blocos seguintes (pagamentos, extractos, conciliação, previsão) assentam em movimentos confirmados e em
+  `financialBalances`.
+
+## D-074 Carteira de títulos: um por origem validada, copiado pelos contratos das origens; prestações por planos só de acréscimo (aceite)
+
+**Contexto.** O Prompt 11 pede contas a pagar e a receber nas Finanças: "obrigação nasce de origem validada", "Sales
+emite Receivable uma vez; Procurement emite Payable uma vez; Payroll cria obrigação", prestações e vencimentos,
+antiguidade. As origens já publicam contratos de leitura para este módulo (D-032, D-056, D-070), e os pagamentos ainda
+são registados nas origens até à 11.3.
+
+**Decisão.**
+
+- **Um título por documento de origem**, com índice único `(tenant, origem, id)`:
+  - factura e factura-recibo de venda emitidas → a receber;
+  - obrigação de compra (uma por factura validada) → a pagar;
+  - obrigação salarial do fecho do lote → a pagar.
+
+  As Finanças leem as origens por contratos (`salesTitleSources`, `procurementTitleSources`, `payrollObligations`). As
+  origens não conhecem as Finanças, por isso não há dependências circulares. Não se cria documento fiscal nem
+  lançamento: a contabilidade continua a ser feita pelas origens.
+
+- **Factos fixos, saldos copiados.** Entidade, tipo, contraparte, referência, datas, moeda, câmbio da origem e valor
+  original são fixos (gatilho). Os ajustes (notas de crédito/débito) e o liquidado são **copiados da origem** em cada
+  sincronização, porque enquanto os pagamentos viverem nas origens são elas a fonte de verdade desses valores. A
+  11.3 inverte isto.
+- **Sincronização idempotente** (`insert … on conflict do update` só quando algo muda):
+  - antes de cada consulta da carteira e da antiguidade, nas entidades que o membro vê;
+  - a pedido de quem gere a carteira;
+  - pelo comando `finance:sync-titles`, para o agendador.
+
+  Consultas em simultâneo nunca duplicam títulos. A sincronização não muda a versão do título, para não colidir com
+  um replaneamento.
+
+- **Prestações** em planos numerados, só de acréscimo:
+  - o plano 1 nasce com uma prestação, no vencimento da origem;
+  - um novo plano exige motivo e soma igual ao total, com datas crescentes e não anteriores à emissão;
+  - o plano anterior fica no histórico.
+
+  O liquidado abate as prestações mais antigas primeiro. Se o total mudar depois do plano (nota), a diferença ajusta
+  a última prestação (ou retira-se das últimas).
+
+- **Antiguidade** pelas prestações em aberto (não vencido, 1–30, 31–60, 61–90, mais de 90 dias), por entidade, tipo e
+  moeda, com o valor funcional pelo câmbio da origem (os títulos sem câmbio são contados à parte). Inclui a
+  **posição por contraparte**: o mesmo terceiro pode ser cliente e fornecedor, e aparece a receber, a pagar e o
+  líquido.
+- **Permissões** `finance.titles.read|manage` por entidade legal. Contrato `openTitles` para a 11.3 e a previsão.
+
+**Consequências.**
+
+- A carteira mostra tudo o que há a receber e a pagar da empresa num sítio, sem duplicar documentos nem lançamentos.
+- Até à 11.3 o liquidado pode estar desactualizado entre uma sincronização e a seguinte; como cada consulta
+  sincroniza antes de ler, isso não acontece em quem consulta.
+
+## D-075 Pagamentos e recebimentos nas Finanças: execução por outra pessoa que liquida nas origens pelos contratos; liquidações por entidade (aceite)
+
+**Contexto.** O Prompt 11 pede as Finanças como fonte de verdade das liquidações, com pagamentos parciais e
+multi-documento, afectação por moeda e saldo sem sobrepagamento não autorizado, e sem duplicar documentos fiscais nem
+lançamentos. Os pagamentos já existiam nas origens:
+
+- recibos das Vendas, com confirmação por outra pessoa, numeração e adiantamentos (D-065);
+- pagamentos das Compras (D-056);
+- pagamentos dos salários (D-032).
+
+Cada um com as suas regras e o seu evento contabilístico.
+
+**Decisão.**
+
+- **Documento de pagamento nas Finanças** (`finance_payments`): sentido (recebimento/pagamento), conta financeira da
+  entidade, meio, data, referência e afectações a títulos da carteira (`finance_payment_allocations`). As afectações
+  são todas do mesmo sentido, moeda da conta e contraparte, cada uma ≤ ao em aberto. Um pagamento é todo afectado; um
+  recebimento só fica com excedente se este for aceite como adiantamento do cliente (só em facturas de venda). As
+  facturas de fornecedores pagam-se de contas bancárias, porque as Compras exigem a conta.
+- **Registo ≠ execução.** Regista quem tem `finance.payments.manage`; executa **outra pessoa** com
+  `finance.payments.confirm` (a base recusa a mesma pessoa). Na execução, tudo na mesma transacção, com a carteira
+  sincronizada e os títulos bloqueados:
+  - o em aberto é verificado outra vez; duas execuções concorrentes pelo mesmo em aberto dão uma `OVER_PAYMENT`;
+  - cada título é liquidado **na origem pelo contrato**, com as regras dela:
+    - `settleSalesReceipt`: recibo registado por quem preparou e confirmado por quem executa, numerado, com
+      adiantamento;
+    - `settleProcurementPayable`;
+    - `settlePayrollObligation`;
+  - a conta move-se com um movimento `SETTLEMENT` já confirmado.
+
+  Se a origem recusar (por exemplo, data anterior à factura), nada fica feito.
+
+- **Sem lançamentos duplicados.** A liquidação é contabilizada pela origem (evento de recebimento das Vendas,
+  pagamento das Compras, pagamento salarial do RH), como antes. O movimento `SETTLEMENT` da tesouraria não gera evento
+  próprio e não se estorna na tesouraria: corrige-se pelo pagamento (estornos financeiros no 11.7).
+- **As origens não duplicam as regras.** O registo e a confirmação de cada origem passaram a funções no âmbito da
+  transacção, com a opção "directo" (permissões e versão da origem) ou "pelas Finanças" (verificadas nas Finanças). Os
+  pedidos directos continuam iguais.
+- **Liquidações por entidade** (`finance_settings`): enquanto uma entidade não passar as liquidações para as Finanças,
+  as origens continuam a aceitar o registo directo. Quando passar, recusam-no com `SETTLEMENT_IN_FINANCE`:
+  - recibos e facturas-recibo nas Vendas;
+  - pagamentos nas Compras;
+  - pagamentos de salários no RH.
+
+  O verificador é registado pelas Finanças no arranque (`registerSettlementGuard`), para as origens não dependerem
+  delas. A primeira gravação da definição cria a linha antes do bloqueio (D-072).
+
+- **Permissões** `finance.payments.read|manage|confirm`; a definição por entidade com `finance.accounts.manage`.
+
+**Consequências.**
+
+- Uma entidade pode passar a tesouraria para as Finanças quando quiser, sem migração de dados: o histórico das origens
+  fica, e a carteira mostra tudo.
+- Os reembolsos de notas de crédito e os estornos de pagamentos executados continuam a fazer-se nas origens até ao
+  11.7. Os pagamentos a fornecedores e salários em moeda diferente da do título também ficam por fazer (pagamento em
+  moeda cruzada).
+
+## D-076 Lotes de pagamento: preparação, aprovação e execução por pessoas diferentes; um pagamento por contraparte, falhas por linha (aceite)
+
+**Contexto.** O Prompt 11 pede instruções e lotes de pagamento com "lote aprovado diferente de executado", sem
+duplicação por referência, origem e chave de idempotência, e com segregação de funções. O pagamento individual das
+Finanças (D-075) já liquida nas origens pelos contratos, tudo ou nada. Faltava juntar muitos títulos a pagar numa
+ordem só, aprová-la e executá-la sem que um título entre em dois lotes nem seja pago duas vezes.
+
+**Decisão.**
+
+- **Lote** (`finance_payment_batches`):
+  - campos: entidade, conta de onde se paga, moeda da conta, data, meio (transferência, cheque, numerário, outro),
+    referência obrigatória (a ordem ao banco) e chave do pedido única;
+  - estados: rascunho → submetido → aprovado → executado, ou rejeitado ou cancelado;
+  - a base aceita só as transições válidas, fixa os estados finais e o total e as linhas fora do rascunho, e recusa
+    que quem preparou ou submeteu aprove ou execute. Nada se apaga.
+- **Instrução** (`finance_payment_instructions`): um título a pagar com o montante, até ao em aberto.
+  - Um título só pode estar num lote activo, por um índice único parcial (`title_id where active`). Dois lotes a
+    pedirem o mesmo título ao mesmo tempo: um passa, o outro recebe `TITLE_IN_BATCH`.
+  - Rejeitar ou cancelar liberta os títulos. Uma linha executada ou falhada também deixa de estar activa.
+- **Aprovado ≠ executado.** Aprovar não paga nem move a conta. Antes de submeter, aprovar e executar volta-se a ver o
+  em aberto de cada título.
+- **Execução** (`finance.batches.execute`, nunca quem preparou ou submeteu):
+  - o saldo da conta tem de cobrir o lote todo, senão nada começa (`INSUFFICIENT_FUNDS`);
+  - as instruções agrupam-se por contraparte; cada grupo é **um pagamento das Finanças (D-075)**, registado em nome de
+    quem preparou o lote e executado por quem executa, pela mesma função do pagamento individual (liquida nas
+    origens, um movimento `SETTLEMENT`, sem lançamentos duplicados);
+  - cada pagamento corre num savepoint: se a origem o recusar (por exemplo, o título foi entretanto pago por outro
+    lado), as suas linhas ficam **falhadas com o motivo** e o resto segue. O lote fica executado com o número de
+    linhas pagas e falhadas;
+  - duas execuções ao mesmo tempo: o lote é bloqueado, uma passa e a outra recebe 409.
+- **Idempotência**: a criação do lote pela chave do pedido (a mesma chave com outra conta ou referência dá
+  `IDEMPOTENCY_MISMATCH`); cada pagamento gerado tem a chave `batch:<lote>:<n>`.
+- **Restrições do meio**: numerário só numa caixa, e as facturas de fornecedor não se pagam em numerário (como no
+  pagamento individual).
+- **Permissões** `finance.batches.read|manage|approve|execute`, no âmbito da entidade legal.
+
+**Consequências.**
+
+- A segregação fica provada na base e na API: quem prepara não aprova nem executa, mesmo com as três permissões.
+- Uma falha numa contraparte não bloqueia as outras, e fica escrita na linha. Para repetir, junta-se o título a um
+  lote novo.
+- O lote não gera ficheiro bancário (formato do banco ou ISO 20022): fica para o conector bancário (11.12), com os
+  formatos oficiais verificados. Os recebimentos em lote (cobranças) também não entram neste bloco.
+
+## D-077 Extractos bancários: formato do sistema documentado, conferido e contínuo por conta, importado inteiro e fixo (aceite)
+
+**Contexto.** O Prompt 11 pede a importação de extractos com "formato documentado, linhas únicas, saldo inicial/final
+conferido", como base da conciliação (11.6). O Contrato Universal proíbe alegar conformidade com normas bancárias sem
+as verificar na documentação oficial. Os formatos dos bancos angolanos e a especificação ISO 20022 (camt.053) não
+foram verificados nesta fase.
+
+**Decisão.**
+
+- **Formato `SG-EXTRACTO-1`, definido e documentado pelo sistema** (`docs/formats/extracto-sg-1.md`):
+  - CSV com `;`, UTF-8, metadados `#chave;valor` (moeda, período, saldos inicial e final, número opcional, fim do
+    identificador da conta opcional) e colunas com nome (data, data-valor, descrição, referência, contraparte, montante
+    com sinal);
+  - não se alega compatibilidade com nenhum banco nem com ISO 20022: os extractos convertem-se para este formato.
+    Os formatos bancários ficam para o conector bancário (11.12), com a especificação oficial verificada;
+  - a leitura é pura (`finance/domain/statements.ts`) e aponta cada problema à linha do ficheiro.
+- **Conferido e contínuo.** Um extracto entra inteiro ou não entra. É recusado quando:
+  - saldo inicial + créditos − débitos ≠ saldo final (também na base, por `CHECK`);
+  - uma data fica fora do período, ou o período ainda não terminou;
+  - a moeda não é a da conta, ou o fim do identificador não é o desta conta;
+  - o período não começa depois do último extracto da conta, ou o saldo inicial não é o saldo final desse extracto.
+    A conta fica bloqueada durante a importação, por isso dois extractos não entram ao mesmo tempo.
+- **Sem duplicados:**
+  - o mesmo ficheiro (SHA-256) e o mesmo número de extracto não se repetem na conta (índices únicos parciais);
+  - a referência do banco é única por conta entre as linhas activas;
+  - a chave do pedido torna a importação idempotente.
+- **Fixo.** O ficheiro original fica guardado (texto e SHA-256) e pode descarregar-se. Extracto e linhas não se
+  alteram nem se apagam (gatilhos). Só o último extracto de uma conta se anula, com motivo: as linhas deixam de estar
+  activas e o ficheiro corrigido pode entrar de novo.
+- **O extracto não mexe na tesouraria.** É a prova do banco; não cria movimentos nem altera saldos. A ligação das
+  linhas aos movimentos é a conciliação (11.6).
+- **Limites:** 700 KB e 5 000 movimentos por ficheiro, porque o ficheiro chega no corpo JSON (limite de 1 MB).
+- **Permissões** `finance.statements.read|import`, no âmbito da entidade da conta.
+
+**Consequências.**
+
+- A conciliação pode confiar que as linhas de uma conta são únicas, contínuas e somam ao saldo do banco.
+- Converter os extractos dos bancos para `SG-EXTRACTO-1` é, por agora, trabalho manual ou de uma ferramenta externa.
+- Um extracto do meio da cadeia não se corrige sem anular os seguintes.
+
+## D-078 Tabelas de tenant sem RLS: plano de controlo, com acesso restrito a ficheiros auditados (aceite)
+
+**Contexto.** A auditoria técnica de 2026-12 encontrou 4 tabelas com `tenant_id` sem RLS: `one_time_tokens`,
+`subscriptions`, `subscription_events` e `tenant_entitlement_overrides` (registadas em `PLATFORM_TABLES`).
+
+**Decisão.** Ficam globais (plano de controlo), porque são lidas antes de haver contexto de tenant (convites, recuperação)
+ou geridas pela administração da plataforma. Auditadas todas as leituras e escritas:
+
+- `one_time_tokens`: consumo só pelo hash de um token aleatório de 32 bytes; as restantes consultas usam ids vindos do
+  servidor (membership lida sob RLS, tenant do contexto); um convite revogado não activa (`INVITATION_NOT_PENDING`).
+- subscrições e excepções: a leitura pela empresa usa sempre o tenant resolvido pelo servidor; as escritas só existem nas
+  rotas `/platform`, que exigem sessão e administrador da plataforma.
+
+**Consequências.** Um teste de arquitectura (`tests/unit/architecture.spec.ts`) falha se outro ficheiro ler ou escrever
+estas tabelas; um teste funcional prova que as excepções de uma empresa nunca aparecem a outra. Uma tabela nova de
+tenant sem RLS exige o mesmo tratamento.
+
+## D-079 Limitador de entradas: só falhas, três contadores e dispositivo conhecido (aceite)
+
+**Contexto.** A auditoria de 2026-12 provou que a regra anterior (10 tentativas por email em 15 minutos, contadas antes de
+verificar a palavra-passe) deixava um terceiro bloquear a entrada de outra pessoa com 10 pedidos de IPs diferentes,
+mesmo com a palavra-passe certa, e dava 429 a entradas certas e simultâneas da mesma conta.
+
+**Decisão.** Contam-se só falhas (palavra-passe errada, conta inexistente ou inactiva), em janelas de 15 minutos no
+PostgreSQL (`rate_limit_counters`, partilhado pelas instâncias, incrementos atómicos):
+
+| Contador        | Limite | Efeito quando atingido                                                              |
+| --------------- | ------ | ----------------------------------------------------------------------------------- |
+| IP              | 100    | esse IP deixa de poder tentar (força bruta a partir de um sítio)                    |
+| email + IP      | 5      | só esse par fica bloqueado (o atacante, não a vítima noutro sítio)                  |
+| email (todos)   | 20     | ataque distribuído: bloqueia tentativas **sem** marca de dispositivo conhecido      |
+
+- **Dispositivo conhecido**: cada entrada certa emite um cookie HttpOnly de 180 dias (`sg_device`, `__Host-sg_device` em
+  produção) = aleatório + HMAC(APP_KEY, email + aleatório). Só serve para esse email; não dá sessão nem acesso; o
+  browser onde a pessoa já entrou continua a poder entrar durante um ataque distribuído (os limites por IP e por par
+  aplicam-se-lhe na mesma).
+- **Atraso progressivo** nas respostas de falha do mesmo par: 200, 400, 800, 1 600 ms, no máximo 2 s (sem ligação à base
+  ocupada durante a espera). Uma entrada certa não espera.
+- Uma entrada certa repõe o contador do par; não repõe o do email (o ataque continua a contar até a janela acabar).
+- Respostas iguais para conta inexistente e palavra-passe errada, também quando bloqueia (429 com `Retry-After`).
+- Registo `login.limit_reached` (nível warn) quando um limite é atingido: só o âmbito e um prefixo da chave derivada;
+  nunca email, IP, palavra-passe ou token. As chaves dos contadores são HMAC.
+- Concorrência: a verificação lê os contadores antes de validar; pedidos falhados em simultâneo podem ultrapassar o
+  limite no máximo pelo número de pedidos em curso (os incrementos são atómicos).
+- O IP é o de `request.ip()`, que só aceita `X-Forwarded-For` de proxies em `TRUSTED_PROXIES` (por omissão `loopback`).
+
+**Consequências.** Um atacante sem a palavra-passe já não bloqueia a vítima com poucos pedidos: precisa de um ataque
+distribuído (20 falhas) e, mesmo assim, só bloqueia browsers onde a vítima nunca entrou, durante 15 minutos. Uma pessoa
+num browser novo durante um ataque desses espera o fim da janela (decisão de produto possível no futuro: código por
+email como alternativa). A regra de recuperação de palavra-passe (5 por email por hora) não mudou.
+
+## D-080 Anexos com várias instâncias: volume partilhado já suportado; S3 pendente da arquitectura de produção (pendente)
+
+**Contexto.** A auditoria de 2026-12 provou que, com duas instâncias em pastas diferentes, um anexo carregado na
+instância A aparece na lista da B (os metadados estão no PostgreSQL) mas a B não o consegue servir. O repositório não
+define a arquitectura de produção (não há Dockerfile da aplicação, orquestração, balanceador nem armazenamento de
+objectos), por isso não se sabe se haverá uma ou várias instâncias, nem se existe volume partilhado ou S3.
+
+**Opções.**
+1. **Armazenamento compatível com S3** (AWS S3, MinIO, Cloudflare R2…): resolve várias instâncias e a substituição de
+   máquinas; exige uma dependência nova (SDK ou assinatura SigV4), credenciais e um serviço (pago, ou MinIO operado pela
+   empresa). Não implementado: não há serviço neste ambiente para o testar.
+2. **Volume de rede partilhado** (NFS/EFS/SMB) montado no mesmo `ATTACHMENTS_DIR` em todas as instâncias: funciona com o
+   código actual (provado com duas instâncias a partilhar a pasta, nos dois sentidos e depois de reiniciar); exige o
+   volume e cópias de segurança dele.
+3. **Afinidade de sessão** no balanceador: não resolve. O anexo carregado por uma pessoa fica só numa máquina; outra
+   pessoa (ou a mesma noutro dispositivo, ou depois de a máquina ser substituída) é servida por outra instância.
+4. **Uma única instância** com disco persistente: válido só se for a arquitectura oficial; perde-se a escala horizontal.
+
+**Decisão nesta fase.** Mantém-se o armazenamento em disco (`LocalStorage`, a única implementação da abstracção). Um
+anexo registado sem ficheiro legível passa a responder `503 ATTACHMENT_UNAVAILABLE` (antes `404`, que dava a entender que
+não existia) e um armazenamento ilegível `503 ATTACHMENT_STORAGE_UNAVAILABLE`, ambos com erro no log; conteúdo diferente
+do registado continua `500 INTEGRITY_ERROR`, agora também registado.
+
+**Pendente (infraestrutura).** Escolher 2 (com volume) ou 1 (com o serviço e as credenciais) antes de haver mais de uma
+instância; com 4, documentar a restrição como oficial.

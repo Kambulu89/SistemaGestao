@@ -604,6 +604,456 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de procurement.evaluations.read/manage verificado no serviço (publicar exige o âmbito da empresa)',
   'GET /api/v1/procurement/evaluations/:id':
     'âmbito RBAC de procurement.evaluations.read/manage verificado no serviço (publicar exige o âmbito da empresa)',
+  'GET /api/v1/sales/customers':
+    'clientes da empresa: sales.customers.read/manage/credit verificados no serviço',
+  'GET /api/v1/sales/customers/lookup':
+    'clientes da empresa: sales.customers.read/manage/credit verificados no serviço',
+  'POST /api/v1/sales/customers':
+    'clientes da empresa: sales.customers.read/manage/credit verificados no serviço',
+  'GET /api/v1/sales/customers/:id':
+    'clientes da empresa: sales.customers.read/manage/credit verificados no serviço',
+  'PATCH /api/v1/sales/customers/:id':
+    'clientes da empresa: sales.customers.read/manage/credit verificados no serviço',
+  'POST /api/v1/sales/customers/:id/credit':
+    'clientes da empresa: sales.customers.read/manage/credit verificados no serviço',
+  'POST /api/v1/sales/customers/:id/status':
+    'clientes da empresa: sales.customers.read/manage/credit verificados no serviço',
+  'POST /api/v1/sales/customers/:id/addresses':
+    'clientes da empresa: sales.customers.read/manage/credit verificados no serviço',
+  'PATCH /api/v1/sales/customers/:id/addresses/:addressId':
+    'clientes da empresa: sales.customers.read/manage/credit verificados no serviço',
+  'POST /api/v1/sales/customers/:id/contacts':
+    'clientes da empresa: sales.customers.read/manage/credit verificados no serviço',
+  'PATCH /api/v1/sales/customers/:id/contacts/:contactId':
+    'clientes da empresa: sales.customers.read/manage/credit verificados no serviço',
+  'GET /api/v1/sales/customers/:id/current-version':
+    'clientes da empresa: sales.customers.read/manage/credit verificados no serviço',
+  'GET /api/v1/sales/price-lists':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'POST /api/v1/sales/price-lists':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'GET /api/v1/sales/price-lists/:id':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'PATCH /api/v1/sales/price-lists/:id':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'POST /api/v1/sales/price-lists/:id/lines':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'PATCH /api/v1/sales/price-lists/:id/lines/:lineId':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'DELETE /api/v1/sales/price-lists/:id/lines/:lineId':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'POST /api/v1/sales/price-lists/:id/copy':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'POST /api/v1/sales/price-lists/:id/submit':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'POST /api/v1/sales/price-lists/:id/approve':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'POST /api/v1/sales/price-lists/:id/reject':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'POST /api/v1/sales/price-lists/:id/deactivate':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'GET /api/v1/sales/discount-rules':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'POST /api/v1/sales/discount-rules':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'GET /api/v1/sales/discount-rules/:id':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'PATCH /api/v1/sales/discount-rules/:id':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'POST /api/v1/sales/discount-rules/:id/submit':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'POST /api/v1/sales/discount-rules/:id/approve':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'POST /api/v1/sales/discount-rules/:id/reject':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'POST /api/v1/sales/discount-rules/:id/deactivate':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'GET /api/v1/sales/discount-limits':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'PUT /api/v1/sales/discount-limits':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'DELETE /api/v1/sales/discount-limits/:id':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'POST /api/v1/sales/pricing/resolve':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'GET /api/v1/sales/pricing/options':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'GET /api/v1/sales/pricing/search/customers':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'GET /api/v1/sales/pricing/search/products':
+    'preços da empresa: sales.prices.read/manage/approve verificados no serviço (aprovar exige outra pessoa)',
+  'GET /api/v1/sales/quotes':
+    'âmbito RBAC de sales.quotes.read/manage/approve (empresa, entidade legal ou próprios) verificado no serviço',
+  'GET /api/v1/sales/quotes/options':
+    'âmbito RBAC de sales.quotes.read/manage/approve (empresa, entidade legal ou próprios) verificado no serviço',
+  'GET /api/v1/sales/quotes/search/customers':
+    'âmbito RBAC de sales.quotes.read/manage/approve (empresa, entidade legal ou próprios) verificado no serviço',
+  'GET /api/v1/sales/quotes/search/products':
+    'âmbito RBAC de sales.quotes.read/manage/approve (empresa, entidade legal ou próprios) verificado no serviço',
+  'POST /api/v1/sales/quotes':
+    'âmbito RBAC de sales.quotes.read/manage/approve (empresa, entidade legal ou próprios) verificado no serviço',
+  'GET /api/v1/sales/quotes/:id':
+    'âmbito RBAC de sales.quotes.read/manage/approve (empresa, entidade legal ou próprios) verificado no serviço',
+  'PATCH /api/v1/sales/quotes/:id':
+    'âmbito RBAC de sales.quotes.read/manage/approve (empresa, entidade legal ou próprios) verificado no serviço',
+  'POST /api/v1/sales/quotes/:id/submit':
+    'âmbito RBAC de sales.quotes.read/manage/approve (empresa, entidade legal ou próprios) verificado no serviço',
+  'POST /api/v1/sales/quotes/:id/approve':
+    'âmbito RBAC de sales.quotes.read/manage/approve (empresa, entidade legal ou próprios) verificado no serviço',
+  'POST /api/v1/sales/quotes/:id/reject':
+    'âmbito RBAC de sales.quotes.read/manage/approve (empresa, entidade legal ou próprios) verificado no serviço',
+  'POST /api/v1/sales/quotes/:id/send':
+    'âmbito RBAC de sales.quotes.read/manage/approve (empresa, entidade legal ou próprios) verificado no serviço',
+  'POST /api/v1/sales/quotes/:id/accept':
+    'âmbito RBAC de sales.quotes.read/manage/approve (empresa, entidade legal ou próprios) verificado no serviço',
+  'POST /api/v1/sales/quotes/:id/decline':
+    'âmbito RBAC de sales.quotes.read/manage/approve (empresa, entidade legal ou próprios) verificado no serviço',
+  'POST /api/v1/sales/quotes/:id/revise':
+    'âmbito RBAC de sales.quotes.read/manage/approve (empresa, entidade legal ou próprios) verificado no serviço',
+  'POST /api/v1/sales/quotes/:id/cancel':
+    'âmbito RBAC de sales.quotes.read/manage/approve (empresa, entidade legal ou próprios) verificado no serviço',
+  'GET /api/v1/sales/orders':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'GET /api/v1/sales/orders/options':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'GET /api/v1/sales/orders/addresses/:customerId':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'GET /api/v1/sales/orders/search/customers':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'GET /api/v1/sales/orders/search/products':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'POST /api/v1/sales/orders':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'POST /api/v1/sales/orders/from-quote':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'GET /api/v1/sales/orders/:id':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'PATCH /api/v1/sales/orders/:id':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'POST /api/v1/sales/orders/:id/submit':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'POST /api/v1/sales/orders/:id/approve':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'POST /api/v1/sales/orders/:id/reject':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'POST /api/v1/sales/orders/:id/reserve':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'POST /api/v1/sales/orders/:id/release':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'POST /api/v1/sales/orders/:id/deliver':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'POST /api/v1/sales/orders/:id/close':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'POST /api/v1/sales/orders/:id/cancel':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'GET /api/v1/sales/fiscal/tax-codes':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/sales/fiscal/tax-codes':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'GET /api/v1/sales/fiscal/tax-codes/:id':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'PATCH /api/v1/sales/fiscal/tax-codes/:id':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/sales/fiscal/tax-codes/:id/rates':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'PATCH /api/v1/sales/fiscal/tax-rates/:id':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'DELETE /api/v1/sales/fiscal/tax-rates/:id':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/sales/fiscal/tax-rates/:id/confirm':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/sales/fiscal/tax-rates/:id/retire':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'GET /api/v1/sales/fiscal/exemptions':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/sales/fiscal/exemptions':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'PATCH /api/v1/sales/fiscal/exemptions/:id':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/sales/fiscal/exemptions/:id/confirm':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/sales/fiscal/exemptions/:id/retire':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'GET /api/v1/sales/fiscal/settings':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'PUT /api/v1/sales/fiscal/settings/:legalEntityId':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'GET /api/v1/sales/fiscal/series':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/sales/fiscal/series':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'GET /api/v1/sales/fiscal/series/:id/numbers':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'PATCH /api/v1/sales/fiscal/series/:id':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/sales/fiscal/series/:id/activate':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/sales/fiscal/series/:id/close':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/sales/fiscal/simulate':
+    'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'GET /api/v1/sales/invoices':
+    'âmbito RBAC de sales.invoices.read/manage/issue por entidade legal, verificado no serviço',
+  'GET /api/v1/sales/invoices/options':
+    'âmbito RBAC de sales.invoices.read/manage/issue por entidade legal, verificado no serviço',
+  'GET /api/v1/sales/invoices/search/customers':
+    'âmbito RBAC de sales.invoices.read/manage/issue por entidade legal, verificado no serviço',
+  'GET /api/v1/sales/invoices/search/products':
+    'âmbito RBAC de sales.invoices.read/manage/issue por entidade legal, verificado no serviço',
+  'GET /api/v1/sales/invoices/order-draft/:orderId':
+    'âmbito RBAC de sales.invoices.read/manage/issue por entidade legal, verificado no serviço',
+  'POST /api/v1/sales/invoices':
+    'âmbito RBAC de sales.invoices.read/manage/issue por entidade legal, verificado no serviço',
+  'GET /api/v1/sales/invoices/:id/pdf':
+    'âmbito RBAC de sales.invoices.read/manage/issue por entidade legal, verificado no serviço (só facturas emitidas)',
+  'GET /api/v1/sales/invoices/:id':
+    'âmbito RBAC de sales.invoices.read/manage/issue por entidade legal, verificado no serviço',
+  'PATCH /api/v1/sales/invoices/:id':
+    'âmbito RBAC de sales.invoices.read/manage/issue por entidade legal, verificado no serviço',
+  'POST /api/v1/sales/invoices/:id/issue':
+    'âmbito RBAC de sales.invoices.read/manage/issue por entidade legal, verificado no serviço',
+  'POST /api/v1/sales/invoices/:id/discard':
+    'âmbito RBAC de sales.invoices.read/manage/issue por entidade legal, verificado no serviço',
+  'GET /api/v1/sales/receipts':
+    'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
+  'GET /api/v1/sales/receipts/options':
+    'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
+  'GET /api/v1/sales/receipts/search/customers':
+    'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
+  'GET /api/v1/sales/receipts/open-items/:legalEntityId/:customerId':
+    'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/sales/receipts':
+    'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
+  'GET /api/v1/sales/receipts/:id/pdf':
+    'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (só recibos confirmados)',
+  'GET /api/v1/sales/receipts/:id':
+    'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/sales/receipts/:id/confirm':
+    'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/sales/receipts/:id/reject':
+    'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/sales/receipts/:id/cancel':
+    'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/sales/receipts/:id/apply-advance':
+    'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
+  'GET /api/v1/sales/notes':
+    'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
+  'GET /api/v1/sales/notes/options':
+    'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
+  'GET /api/v1/sales/notes/search/invoices':
+    'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
+  'GET /api/v1/sales/notes/eligible/:invoiceId':
+    'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
+  'POST /api/v1/sales/notes':
+    'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
+  'GET /api/v1/sales/notes/:id/pdf':
+    'âmbito RBAC de sales.notes.read/manage/issue por entidade legal, verificado no serviço (só notas emitidas)',
+  'GET /api/v1/sales/notes/:id':
+    'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
+  'PATCH /api/v1/sales/notes/:id':
+    'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
+  'POST /api/v1/sales/notes/:id/issue':
+    'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
+  'POST /api/v1/sales/notes/:id/discard':
+    'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
+  'POST /api/v1/sales/notes/:id/apply-credit':
+    'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
+  'POST /api/v1/sales/notes/:id/refunds':
+    'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
+  'POST /api/v1/sales/refunds/:id/confirm':
+    'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
+  'POST /api/v1/sales/refunds/:id/reject':
+    'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
+  'POST /api/v1/sales/refunds/:id/cancel':
+    'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
+  'POST /api/v1/sales/orders/:id/returns':
+    'âmbito RBAC de sales.orders.read/manage/approve/fulfil (empresa, entidade legal ou próprias) verificado no serviço',
+  'GET /api/v1/sales/fiscal/integration':
+    'âmbito RBAC de sales.fiscal.read/manage por entidade legal, verificado no serviço (integração fiscal só em simulação; o adaptador oficial está bloqueado)',
+  'PUT /api/v1/sales/fiscal/integration/:legalEntityId':
+    'âmbito RBAC de sales.fiscal.read/manage por entidade legal, verificado no serviço (integração fiscal só em simulação; o adaptador oficial está bloqueado)',
+  'POST /api/v1/sales/fiscal/integration/:legalEntityId/contingency':
+    'âmbito RBAC de sales.fiscal.read/manage por entidade legal, verificado no serviço (integração fiscal só em simulação; o adaptador oficial está bloqueado)',
+  'GET /api/v1/sales/fiscal/submissions':
+    'âmbito RBAC de sales.fiscal.read/manage por entidade legal, verificado no serviço (integração fiscal só em simulação; o adaptador oficial está bloqueado)',
+  'POST /api/v1/sales/fiscal/submissions/process':
+    'âmbito RBAC de sales.fiscal.read/manage por entidade legal, verificado no serviço (integração fiscal só em simulação; o adaptador oficial está bloqueado)',
+  'GET /api/v1/sales/fiscal/submissions/document/:type/:documentId':
+    'âmbito RBAC de sales.fiscal.read/manage por entidade legal, verificado no serviço (integração fiscal só em simulação; o adaptador oficial está bloqueado)',
+  'GET /api/v1/sales/fiscal/submissions/:id':
+    'âmbito RBAC de sales.fiscal.read/manage por entidade legal, verificado no serviço (integração fiscal só em simulação; o adaptador oficial está bloqueado)',
+  'POST /api/v1/sales/fiscal/submissions/:id/process':
+    'âmbito RBAC de sales.fiscal.read/manage por entidade legal, verificado no serviço (integração fiscal só em simulação; o adaptador oficial está bloqueado)',
+  'POST /api/v1/sales/fiscal/submissions/:id/requeue':
+    'âmbito RBAC de sales.fiscal.read/manage por entidade legal, verificado no serviço (integração fiscal só em simulação; o adaptador oficial está bloqueado)',
+  'GET /api/v1/sales/collections':
+    'âmbito RBAC de sales.collections.read/manage por entidade legal, verificado no serviço (contas a receber calculadas dos documentos; promessa não é pagamento)',
+  'GET /api/v1/sales/collections/:customerId':
+    'âmbito RBAC de sales.collections.read/manage por entidade legal, verificado no serviço (contas a receber calculadas dos documentos; promessa não é pagamento)',
+  'POST /api/v1/sales/collections/:customerId/promises':
+    'âmbito RBAC de sales.collections.read/manage por entidade legal, verificado no serviço (contas a receber calculadas dos documentos; promessa não é pagamento)',
+  'POST /api/v1/sales/collections/:customerId/activities':
+    'âmbito RBAC de sales.collections.read/manage por entidade legal, verificado no serviço (contas a receber calculadas dos documentos; promessa não é pagamento)',
+  'POST /api/v1/sales/collection-promises/:id/cancel':
+    'âmbito RBAC de sales.collections.read/manage por entidade legal, verificado no serviço (contas a receber calculadas dos documentos; promessa não é pagamento)',
+  'GET /api/v1/sales/recurring':
+    'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'GET /api/v1/sales/recurring/options':
+    'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'GET /api/v1/sales/recurring/search/customers':
+    'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'GET /api/v1/sales/recurring/search/products':
+    'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'POST /api/v1/sales/recurring/generate':
+    'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'POST /api/v1/sales/recurring':
+    'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'GET /api/v1/sales/recurring/:id':
+    'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'PATCH /api/v1/sales/recurring/:id':
+    'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'POST /api/v1/sales/recurring/:id/versions':
+    'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'POST /api/v1/sales/recurring/:id/activate':
+    'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'POST /api/v1/sales/recurring/:id/suspend':
+    'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'POST /api/v1/sales/recurring/:id/resume':
+    'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'POST /api/v1/sales/recurring/:id/end':
+    'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'POST /api/v1/sales/recurring/:id/generate':
+    'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'PATCH /api/v1/sales/recurring-versions/:id':
+    'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'POST /api/v1/sales/recurring-versions/:id/approve':
+    'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'POST /api/v1/sales/recurring-versions/:id/discard':
+    'âmbito RBAC de sales.recurring.read/manage/approve por entidade legal, verificado no serviço (versões aprovadas por outra pessoa; a geração só cria rascunhos)',
+  'GET /api/v1/sales/integration/events':
+    'âmbito RBAC de sales.integration.read/manage por entidade legal, verificado no serviço (eventos idempotentes; liquidações para as finanças)',
+  'POST /api/v1/sales/integration/events/retry-failed':
+    'âmbito RBAC de sales.integration.read/manage por entidade legal, verificado no serviço (eventos idempotentes; liquidações para as finanças)',
+  'POST /api/v1/sales/integration/events/:id/retry':
+    'âmbito RBAC de sales.integration.read/manage por entidade legal, verificado no serviço (eventos idempotentes; liquidações para as finanças)',
+  'GET /api/v1/sales/integration/document/:documentId':
+    'âmbito RBAC de sales.integration.read/manage por entidade legal, verificado no serviço (eventos idempotentes; liquidações para as finanças)',
+  'GET /api/v1/finance/options':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/categories':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/categories':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço (categorias: só com finance.accounts.manage em toda a empresa)',
+  'PATCH /api/v1/finance/categories/:id':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço (categorias: só com finance.accounts.manage em toda a empresa)',
+  'GET /api/v1/finance/accounts':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/accounts':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/accounts/:id':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'PATCH /api/v1/finance/accounts/:id':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/accounts/:id/sessions':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/accounts/:id/sessions':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/cash-sessions/:id/close':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/transactions':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/transactions':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/transfers':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/transactions/:id':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/transactions/:id/confirm':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/finance/transactions/:id/cancel':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/transactions/:id/reverse':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/events':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/events/:id/retry':
+    'âmbito RBAC de finance.accounts.read/manage, finance.cash.operate e finance.treasury.manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/titles':
+    'âmbito RBAC de finance.titles.read/manage por entidade legal, verificado no serviço (sincroniza as origens que o membro vê antes de listar)',
+  'GET /api/v1/finance/titles/aging':
+    'âmbito RBAC de finance.titles.read/manage por entidade legal, verificado no serviço (sincroniza as origens que o membro vê antes de calcular)',
+  'POST /api/v1/finance/titles/sync':
+    'âmbito RBAC de finance.titles.read/manage por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/titles/:id':
+    'âmbito RBAC de finance.titles.read/manage por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/titles/:id/installments':
+    'âmbito RBAC de finance.titles.read/manage por entidade legal, verificado no serviço (replanear exige motivo; o plano anterior fica)',
+  'GET /api/v1/finance/payments':
+    'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/payments/options':
+    'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/payments/open-titles':
+    'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/payments':
+    'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/payments/:id':
+    'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/payments/:id/confirm':
+    'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço (executar exige outra pessoa)',
+  'POST /api/v1/finance/payments/:id/cancel':
+    'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/settings':
+    'âmbito RBAC de finance.accounts.read/manage por entidade legal, verificado no serviço',
+  'PUT /api/v1/finance/settings/:legalEntityId':
+    'âmbito RBAC de finance.accounts.manage por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/statements':
+    'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/statements':
+    'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/statements/options':
+    'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/statements/preview':
+    'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/statements/:id':
+    'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/statements/:id/lines':
+    'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/statements/:id/file':
+    'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/statements/:id/cancel':
+    'âmbito RBAC de finance.statements.read/import por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/batches':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/batches':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/batches/:id':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/batches/options':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/batches/:id/candidates':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/batches/:id/instructions':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/batches/:id/instructions/:titleId/remove':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/batches/:id/submit':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/batches/:id/approve':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço (aprovar exige outra pessoa)',
+  'POST /api/v1/finance/batches/:id/reject':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/batches/:id/cancel':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/batches/:id/execute':
+    'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço (executar exige outra pessoa)',
+  'GET /api/v1/sales/reports/options':
+    'âmbito RBAC de sales.reports.read por entidade legal, verificado no serviço',
+  'GET /api/v1/sales/reports/:kind':
+    'âmbito RBAC de sales.reports.read por entidade legal, verificado no serviço (exportações auditadas)',
+  'GET /api/v1/sales/integration/settlements':
+    'âmbito RBAC de sales.integration.read/manage por entidade legal, verificado no serviço (eventos idempotentes; liquidações para as finanças)',
+  'GET /api/v1/sales/segments':
+    'segmentos de clientes: só configuração; ler com sales.customers.* ou sales.settings, verificado no serviço',
   'GET /api/v1/procurement/tolerances':
     'tolerâncias da conferência da empresa: só valores de configuração, sem dados de documentos; alterar exige procurement.settings',
   'GET /api/v1/procurement/rfqs':

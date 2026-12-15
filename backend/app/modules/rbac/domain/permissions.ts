@@ -666,6 +666,299 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
     description:
       'Configurar as compras: tipos de documento exigidos, critérios de homologação, etapas de aprovação, tolerâncias da conferência de facturas e pesos da avaliação de fornecedores.',
   },
+  {
+    code: 'sales.customers.read',
+    module: 'sales',
+    description:
+      'Consultar clientes: ficha, condições de venda, moradas, contactos e versões dos dados fiscais.',
+  },
+  {
+    code: 'sales.customers.manage',
+    module: 'sales',
+    description:
+      'Registar e alterar clientes (ficha do terceiro, condições, moradas, contactos), bloquear e inactivar com motivo.',
+  },
+  {
+    code: 'sales.customers.credit',
+    module: 'sales',
+    description: 'Definir o limite de crédito dos clientes, com motivo (separado de quem vende).',
+  },
+  {
+    code: 'sales.settings',
+    module: 'sales',
+    description: 'Configurar as vendas: segmentos de clientes.',
+  },
+  {
+    code: 'sales.prices.read',
+    module: 'sales',
+    description: 'Consultar tabelas de preços, regras e limites de desconto, e simular preços.',
+  },
+  {
+    code: 'sales.prices.manage',
+    module: 'sales',
+    description:
+      'Preparar tabelas de preços e regras de desconto em rascunho, submetê-las, copiá-las e inactivá-las com motivo.',
+  },
+  {
+    code: 'sales.prices.approve',
+    module: 'sales',
+    description:
+      'Aprovar ou devolver tabelas de preços e regras de desconto submetidas por outra pessoa, e definir os limites de desconto manual.',
+  },
+  {
+    code: 'sales.quotes.read',
+    module: 'sales',
+    description:
+      'Consultar orçamentos e propostas (no âmbito: empresa, entidade legal ou só os próprios).',
+  },
+  {
+    code: 'sales.quotes.manage',
+    module: 'sales',
+    description:
+      'Preparar, submeter, enviar, rever e anular orçamentos e registar a aceitação ou recusa do cliente.',
+  },
+  {
+    code: 'sales.quotes.approve',
+    module: 'sales',
+    description:
+      'Aprovar ou devolver orçamentos com descontos acima do limite ou preço manual, submetidos por outra pessoa.',
+  },
+  {
+    code: 'sales.orders.read',
+    module: 'sales',
+    description:
+      'Consultar encomendas de venda (no âmbito: empresa, entidade legal ou só as próprias).',
+  },
+  {
+    code: 'sales.orders.manage',
+    module: 'sales',
+    description:
+      'Criar encomendas (também a partir de orçamentos aceites), submeter, fechar o resto e anular com motivo.',
+  },
+  {
+    code: 'sales.orders.approve',
+    module: 'sales',
+    description:
+      'Aprovar ou devolver encomendas com excepções de preço ou acima do limite de crédito, submetidas por outra pessoa.',
+  },
+  {
+    code: 'sales.orders.fulfil',
+    module: 'sales',
+    description:
+      'Reservar, libertar e expedir encomendas pelo Inventário; dar serviços por prestados.',
+  },
+  {
+    code: 'sales.fiscal.read',
+    module: 'sales',
+    description:
+      'Consultar impostos, taxas, isenções, arredondamento e séries fiscais; simular o cálculo.',
+  },
+  {
+    code: 'sales.fiscal.manage',
+    module: 'sales',
+    description:
+      'Preparar impostos, taxas e isenções (com a fonte legal), arredondamento, séries fiscais e a integração fiscal electrónica (contingência, fila), só em simulação.',
+  },
+  {
+    code: 'sales.fiscal.confirm',
+    module: 'sales',
+    description:
+      'Confirmar ou retirar taxas e isenções preparadas por outra pessoa, depois de verificadas na fonte oficial.',
+  },
+  {
+    code: 'sales.invoices.read',
+    module: 'sales',
+    description: 'Consultar facturas de venda (no âmbito da entidade legal).',
+  },
+  {
+    code: 'sales.invoices.manage',
+    module: 'sales',
+    description:
+      'Preparar facturas em rascunho (de serviços ou a partir de encomendas expedidas) e descartá-las com motivo.',
+  },
+  {
+    code: 'sales.invoices.issue',
+    module: 'sales',
+    description: 'Emitir facturas (numeração pela série fiscal; nesta fase só em simulação).',
+  },
+  {
+    code: 'sales.receipts.read',
+    module: 'sales',
+    description:
+      'Consultar recebimentos, recibos e adiantamentos de clientes (no âmbito da entidade legal).',
+  },
+  {
+    code: 'sales.receipts.manage',
+    module: 'sales',
+    description:
+      'Registar recebimentos com afectação a facturas (pendentes de confirmação), anulá-los e usar adiantamentos.',
+  },
+  {
+    code: 'sales.receipts.confirm',
+    module: 'sales',
+    description:
+      'Confirmar ou recusar recebimentos registados por outra pessoa (confirmação financeira): só então contam.',
+  },
+  {
+    code: 'sales.integration.read',
+    module: 'sales',
+    description:
+      'Consultar a integração de vendas: eventos contabilísticos (estado, lançamento, erro) e liquidações para as finanças.',
+  },
+  {
+    code: 'sales.integration.manage',
+    module: 'sales',
+    description:
+      'Repetir eventos contabilísticos de vendas falhados (depois de configurar regras ou câmbios).',
+  },
+  {
+    code: 'sales.reports.read',
+    module: 'sales',
+    description:
+      'Consultar e exportar (CSV/Excel) os relatórios de vendas: vendas, dívidas, impostos, notas, recebimentos e comunicação fiscal (por entidade legal).',
+  },
+  {
+    code: 'sales.recurring.read',
+    module: 'sales',
+    description:
+      'Consultar contratos de facturação recorrente, versões e períodos gerados (por entidade legal).',
+  },
+  {
+    code: 'sales.recurring.manage',
+    module: 'sales',
+    description:
+      'Gerir contratos recorrentes e versões em rascunho, activar/suspender/terminar e gerar rascunhos de factura (nunca emite).',
+  },
+  {
+    code: 'sales.recurring.approve',
+    module: 'sales',
+    description:
+      'Aprovar versões de preço/linhas de contratos recorrentes preparadas por outra pessoa.',
+  },
+  {
+    code: 'sales.collections.read',
+    module: 'sales',
+    description:
+      'Consultar cobranças: contas a receber, antiguidade, limite e exposição, promessas e contactos (por entidade legal).',
+  },
+  {
+    code: 'sales.collections.manage',
+    module: 'sales',
+    description:
+      'Registar promessas de pagamento (não são pagamentos) e contactos de cobrança, e anular promessas em aberto.',
+  },
+  {
+    code: 'sales.notes.read',
+    module: 'sales',
+    description: 'Consultar notas de crédito e débito e reembolsos (no âmbito da entidade legal).',
+  },
+  {
+    code: 'sales.notes.manage',
+    module: 'sales',
+    description:
+      'Preparar notas de crédito/débito sobre facturas emitidas, descartá-las e aplicar o crédito a outras facturas.',
+  },
+  {
+    code: 'sales.notes.issue',
+    module: 'sales',
+    description:
+      'Emitir notas de crédito/débito (série fiscal em simulação); a de crédito nunca por quem a preparou.',
+  },
+  {
+    code: 'finance.accounts.read',
+    module: 'finance',
+    description:
+      'Consultar contas financeiras (bancos e caixas), saldos, sessões de caixa e movimentos de tesouraria (por entidade legal).',
+  },
+  {
+    code: 'finance.accounts.manage',
+    module: 'finance',
+    description:
+      'Criar e alterar contas financeiras sobre contas bancárias aprovadas e caixas; com âmbito de empresa, as categorias de tesouraria.',
+  },
+  {
+    code: 'finance.cash.operate',
+    module: 'finance',
+    description:
+      'Abrir e fechar caixas com contagem (diferença com motivo) e registar movimentos na sessão que abriu.',
+  },
+  {
+    code: 'finance.treasury.manage',
+    module: 'finance',
+    description:
+      'Registar movimentos e transferências de tesouraria (ficam pendentes), cancelar pendentes e repetir eventos contabilísticos.',
+  },
+  {
+    code: 'finance.treasury.confirm',
+    module: 'finance',
+    description:
+      'Confirmar movimentos e transferências registados por outra pessoa e estornar movimentos confirmados (contra-movimento).',
+  },
+  {
+    code: 'finance.titles.read',
+    module: 'finance',
+    description:
+      'Consultar a carteira de títulos a receber e a pagar (vendas, compras, salários), prestações e antiguidade (por entidade legal).',
+  },
+  {
+    code: 'finance.titles.manage',
+    module: 'finance',
+    description:
+      'Sincronizar a carteira com as origens e replanear as prestações de um título (com motivo; o plano anterior fica no histórico).',
+  },
+  {
+    code: 'finance.payments.read',
+    module: 'finance',
+    description:
+      'Consultar pagamentos e recebimentos das Finanças e as afectações aos títulos (por entidade legal).',
+  },
+  {
+    code: 'finance.payments.manage',
+    module: 'finance',
+    description:
+      'Registar pagamentos e recebimentos (ficam pendentes), afectados a títulos da mesma contraparte e moeda, e cancelar pendentes.',
+  },
+  {
+    code: 'finance.payments.confirm',
+    module: 'finance',
+    description:
+      'Executar pagamentos e recebimentos registados por outra pessoa: liquida os títulos nas origens e move a conta.',
+  },
+  {
+    code: 'finance.batches.read',
+    module: 'finance',
+    description: 'Consultar lotes de pagamento e as suas instruções (por entidade legal).',
+  },
+  {
+    code: 'finance.batches.manage',
+    module: 'finance',
+    description:
+      'Preparar lotes de pagamento (títulos a pagar e montantes), submetê-los e cancelá-los com motivo.',
+  },
+  {
+    code: 'finance.batches.approve',
+    module: 'finance',
+    description:
+      'Aprovar ou rejeitar lotes de pagamento submetidos — nunca os que preparou ou submeteu.',
+  },
+  {
+    code: 'finance.batches.execute',
+    module: 'finance',
+    description:
+      'Executar lotes aprovados (um pagamento por contraparte, liquidado nas origens) — nunca os que preparou.',
+  },
+  {
+    code: 'finance.statements.read',
+    module: 'finance',
+    description:
+      'Consultar extractos bancários importados, as suas linhas e o ficheiro original (por entidade legal).',
+  },
+  {
+    code: 'finance.statements.import',
+    module: 'finance',
+    description:
+      'Importar extractos bancários no formato documentado (conferidos e contínuos) e anular o último de uma conta com motivo.',
+  },
 ]
 
 export const PERMISSION_CODES: ReadonlySet<string> = new Set(PERMISSIONS.map((p) => p.code))

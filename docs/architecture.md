@@ -497,3 +497,109 @@ Avaliação de fornecedores (9.11): indicadores calculados na hora das provas (r
 propostas), com nota ponderada pelos pesos da empresa, em que os critérios sem provas não contam, e classe A–D; mapa
 por período no âmbito do membro; publicação no âmbito da empresa como fotografia imutável, substituível por período.
 
+## Vendas e facturação (módulo `sales`, Prompt 10)
+
+Prompt 10 concluído em modo demonstrativo (ver `docs/reports/prompt-10.md` e o QA em `docs/reports/prompt-10-qa.md`, D-059 a D-072). Clientes (10.1): o cliente é o papel de venda de um
+terceiro do módulo `partners` (um por terceiro, partilhado com o fornecedor), com moeda, prazo, segmento, limite de
+crédito (permissão própria, com motivo) e estado (activo, bloqueado ou inactivo com motivo); moradas de facturação e
+entrega (uma por omissão de cada tipo, índice único parcial); contactos no terceiro; versões só de acréscimo da
+identidade fiscal e da morada de facturação, criadas quando a impressão digital muda, e o contrato `customerSnapshot`
+para os documentos de venda guardarem a versão usada; segmentos configuráveis (`sales.settings`). Permissões
+`sales.customers.read|manage|credit` e `sales.settings` no âmbito da empresa; funcionalidade `sales`; anexos com o
+assunto `customer`. Preços e descontos (10.2): tabelas de preços (geral, segmento ou cliente; moeda, entidade, período, prioridade) com
+preços por produto/variante e escalão, e regras de desconto automático; ambas activas só com a aprovação de outra
+pessoa, imutáveis depois (gatilhos), copiadas para mudar preços; sobreposição com a mesma prioridade recusada na
+aprovação; limites do desconto manual (cliente > segmento > geral, 0 % sem nenhum; a linha da tabela pode reduzir). O
+contrato `resolvePrices` devolve o snapshot de preço por linha com impressão digital, sem gravar; permissões
+`sales.prices.read|manage|approve`. Orçamentos (10.3): por entidade legal e comercial (âmbitos empresa, entidade ou
+OWN); linhas com preço do motor e imposto por linha (até ao 10.5); aprovação só por excepção (descontos acima do limite
+ou preço manual) e por outra pessoa; envio numerado pela série `SALES_QUOTE` (escolha explícita com várias), com cada
+versão enviada fotografada e imutável; aceitação/recusa sobre a versão em vigor e dentro da validade; revisões com
+versão nova e o mesmo número; conversão única em encomenda pelo contrato `acceptedQuote`/`markQuoteConverted`. Encomendas (10.4): estados separados
+de ciclo, aprovação, reserva, entrega e facturação; quantidades por linha (encomendada, reservada, entregue, facturada,
+fechada); confirmação com preços e limite de crédito (excepções aprovadas por outra pessoa) e número `SALES_ORDER`;
+reserva, libertação e expedição só pelos contratos idempotentes do Inventário (`reserveForSale`,
+`releaseSaleReservation`, `deliverSale`); serviços sem stock; expedições idempotentes e só de acréscimo; fecho do resto
+e anulação que libertam reservas; permissões `sales.orders.read|manage|approve|fulfil`. Motor fiscal e séries (10.5):
+impostos e retenções por país com taxas por vigência (do país ou da entidade) e motivos de isenção, todos com fonte legal
+e confirmados por outra pessoa (nenhum valor pré-carregado); arredondamento por linha ou documento por entidade;
+`resolveTaxes` usa só valores confirmados em vigor; séries fiscais por entidade, tipo e ano, só em modo SIMULAÇÃO, com
+`allocateFiscalNumber` sem saltos, cronológico e protegido na base; permissões `sales.fiscal.read|manage|confirm`.
+Facturas (10.6), emissão demonstrativa: estados de negócio, fiscal e de cobrança distintos; emissão que recalcula preços
+e impostos, fotografa o cliente, fixa câmbio e vencimento, regista o facturado na encomenda (`recordInvoiced`, nunca
+acima do entregue) e numera pela série fiscal em simulação, com impressão digital interna; emitida imutável na base;
+stock só a partir de encomenda expedida, serviços sem encomenda; permissões `sales.invoices.read|manage|issue`. O
+módulo não escreve em Inventário, Finanças nem Contabilidade: os blocos seguintes
+usam os contratos desses módulos (`index.ts`). Recibos e factura-recibo (10.7): o registo de um recebimento fica pendente e só abate facturas
+quando outra pessoa com `sales.receipts.confirm` o confirma (o contrato que a Tesouraria do Prompt 11 vai usar);
+afectações só a facturas emitidas do mesmo cliente, entidade e moeda, nunca acima do valor por receber; o excedente é
+adiantamento com saldo protegido (`advance_used ≤ advance_total`, aplicações só de acréscimo sob bloqueio); a
+factura-recibo é um rascunho emitido na confirmação do seu recebimento (valor exacto, um só activo); registo
+idempotente por chave e impressão digital; recibos numerados pela série `RECEIPT` em simulação; permissões
+`sales.receipts.read|manage|confirm`. Notas e devoluções (10.8), três documentos distintos: a devolução física (`sales_returns`, só linhas
+de stock, idempotente, pelo `returnFromSale` do Inventário; o devolvido deixa de ser facturável); a nota de crédito ou
+débito sobre a factura original (linhas da factura por quantidade ou valor dentro do que resta, impostos da linha
+original, série `CREDIT_NOTE`/`DEBIT_NOTE` em simulação, a de crédito emitida por outra pessoa, imutável); e o
+reembolso do crédito restante, confirmado por outra pessoa. A factura emitida nunca muda: passa a corrigida e ganha
+`credited_total`/`debited_total` (nunca descem); em dívida = a pagar + débitos − créditos − recebido. Permissões
+`sales.notes.read|manage|issue`. Integração fiscal electrónica (10.9), só simulação: contrato `FiscalIntegrationProvider` (envio
+idempotente → identificador de pedido → consulta assíncrona); disponível só o simulador local, com o adaptador AGT
+registado e bloqueado; a emissão põe o documento na fila (`fiscal_submissions`, outbox na mesma transacção, um por
+documento) com payload interno `SG-SIM-1` fotografado e validado; o processamento reclama com `SKIP LOCKED`, chama o
+fornecedor fora da transacção e grava o resultado; falhas transitórias com espera crescente até ao máximo; decisão
+final imutável que actualiza o estado fiscal do documento; contingência por entidade retém e depois liberta; comando
+`fiscal:process` para o agendador. Cobranças (10.10): sem Finanças, as contas a receber são o contrato de leitura
+`customerReceivables`/`creditExposure` calculado dos documentos (em dívida por factura com antiguidade, adiantamentos e
+crédito de notas por usar, exposição na moeda do cliente), que o limite de crédito das encomendas passa a usar;
+promessas de pagamento (nunca são pagamentos; estado cumprida/falhada calculado dos recebimentos confirmados) e
+contactos de cobrança só de acréscimo; permissões `sales.collections.read|manage`. Facturação recorrente (10.11): contratos com periodicidade e versões de
+preço/linhas datadas, aprovadas por outra pessoa e imutáveis; períodos calculados do início (sem deriva); geração por
+período numa transacção própria com o contrato bloqueado (`SKIP LOCKED`), um só período gerado por índice, falhas
+registadas; cria só rascunhos de factura (origem de preço `CONTRACT`), a emissão é sempre manual; comando
+`sales:recurring`. Integração (10.12): cada facto de vendas que mexe em valores (emissão de factura/FR,
+nota, recebimento e reembolso confirmados, uso de adiantamento) grava um evento com chave única em
+`sales_accounting_events` na transacção do documento e envia-o ao motor de contabilização (origem `SALES`) num
+savepoint; montantes na moeda funcional calculados do documento, equilibrados por construção; falhados repetem-se sem
+duplicar e sem bloquear o documento; o custo das vendas é sempre do Inventário; `salesSettlements` é o contrato para o
+futuro módulo Finanças; permissões `sales.integration.read|manage`. Documentos e relatórios (10.13): PDF
+da factura/FR, da nota e do recibo só depois de finalizados, com a permissão de leitura do documento, gerado por
+`SimplePdf` (agora com imagens JPEG/PNG para o logótipo da empresa) a partir do que ficou gravado (fotografia do cliente,
+linhas, resumo de impostos, isenções com fonte, impressão digital interna); série em simulação diz-o em cada página e
+os elementos fiscais oficiais (assinatura/código AGT, QR, menções de certificação) não são incluídos nem imitados.
+Relatórios calculados na hora (`sales.reports.read` por entidade legal): vendas, dívidas, impostos por código à moeda
+funcional (facturas e notas de débito menos notas de crédito), notas, recebimentos e reembolsos, comunicação fiscal;
+exportação CSV (`;`, vírgula decimal, fórmulas neutralizadas) e Excel (XLSX escrito sem dependências) auditada sem o
+conteúdo; `sendFile` é a resposta comum dos ficheiros privados. Configurações que nascem na primeira gravação são criadas com
+`on conflict do nothing` antes de serem bloqueadas (D-072).
+
+Prompt 11 em curso (ver `docs/reports/prompt-11.md`, D-073 a D-077). Módulo `finance`, funcionalidade `finance`. Tesouraria
+(11.1): `financial_accounts` sobre `bank_accounts` aprovadas (uma vez) ou caixas; `cash_sessions` (uma aberta por
+caixa, contagem com motivo na diferença); `treasury_categories`; `treasury_transactions` pendentes → confirmados por
+outra pessoa (excepção: operador na sua sessão de caixa e diferenças de contagem), confirmado fixo e corrigido por
+estorno (um por movimento), chave de pedido idempotente; saldo derivado por gatilho e não negativo salvo permissão;
+`finance_accounting_events` (origem `FINANCE`, um por facto, falhados repetíveis, chaves completas a 0 quando não se
+aplicam); identificadores bancários mascarados; permissões `finance.accounts.read|manage`, `finance.cash.operate`,
+`finance.treasury.manage|confirm`; contrato `financialBalances`. Os pagamentos das Vendas, Compras e RH passam para as
+Finanças na 11.3. Carteira de títulos (11.2): `finance_titles` um por origem validada (factura de venda emitida,
+obrigação de compra, obrigação salarial; índice único por origem), copiado pelos contratos `salesTitleSources`,
+`procurementTitleSources` e `payrollObligations` (as origens não dependem das Finanças); factos fixos, ajustes e
+liquidado copiados em cada sincronização (antes de cada consulta, a pedido e pelo comando `finance:sync-titles`);
+`finance_title_installments` em planos só de acréscimo (novo plano com motivo e soma igual ao total); antiguidade pelas
+prestações e posição por contraparte; permissões `finance.titles.read|manage`; contrato `openTitles`. Pagamentos e recebimentos (11.3): `finance_payments` com afectações a títulos (mesmo sentido, moeda e
+contraparte; ≤ em aberto; excedente só como adiantamento de cliente), registados e executados por outra pessoa; a
+execução liquida cada título na origem pelos contratos `settleSalesReceipt`, `settleProcurementPayable` e
+`settlePayrollObligation` (funções das origens no âmbito da transacção, as mesmas do pedido directo) e move a conta com
+um movimento `SETTLEMENT` (sem evento próprio: a origem contabiliza), tudo ou nada; `finance_settings` por entidade
+passa as liquidações para as Finanças e as origens recusam então o registo directo (`#shared/settlement_guard`,
+registado em `start/module_hooks.ts`); permissões `finance.payments.read|manage|confirm`. Lotes de pagamento (11.4):
+`finance_payment_batches` (rascunho → submetido → aprovado → executado, ou rejeitado/cancelado; transições e
+segregação na base: quem preparou ou submeteu não aprova nem executa) com `finance_payment_instructions` (título a pagar
+e montante ≤ em aberto; índice único parcial: um título num só lote activo); aprovado não paga; a execução exige saldo
+para o lote todo e cria um pagamento das Finanças por contraparte (`createPaymentIn`/`executePaymentIn`, os mesmos do
+pagamento individual), cada um num savepoint, com as linhas recusadas pela origem falhadas com o motivo; permissões
+`finance.batches.read|manage|approve|execute`. Extractos bancários (11.5): formato do sistema `SG-EXTRACTO-1`
+(`docs/formats/extracto-sg-1.md`, leitura pura em `finance/domain/statements.ts`); `finance_bank_statements` com o
+ficheiro original (texto e SHA-256) e `CHECK` de saldos que fecham, únicos por ficheiro e número por conta; linhas com
+referência única por conta; importação inteira ou nada, contínua com o último extracto da conta (sob bloqueio da conta),
+fixa por gatilhos; só o último se anula; não mexe nos saldos da tesouraria; permissões `finance.statements.read|import`.
+

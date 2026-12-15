@@ -611,7 +611,7 @@ export class TerminationService {
       }
       const clause = where.join(' and ')
       const rows = await scope.trx.rawQuery(
-        `${T_SELECT} where ${clause} order by t.last_working_day desc, t.created_at desc limit ? offset ?`,
+        `${T_SELECT} where ${clause} order by t.last_working_day desc, t.created_at desc, t.id limit ? offset ?`,
         [...all, f.limit, f.offset] as never[]
       )
       const count = await scope.trx.rawQuery(

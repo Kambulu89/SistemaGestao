@@ -1,5 +1,5 @@
 import { DestroyRef, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, NavigationStart, Router } from '@angular/router';
 import type { Api, Page } from '../core/api';
 import type { Sort } from './data-table';
 import { Loadable } from './load';
@@ -114,7 +114,16 @@ export class ListState<T> {
         void this.page.load();
       }),
     );
+    // Uma navegação que começa (abrir um registo, mudar de página ou de filtro) anula a pesquisa ainda à espera: se o
+    // temporizador disparasse depois, a sua navegação cancelaria a que o utilizador pediu (o clique "não fazia nada").
+    const nav = this.router.events.subscribe((e) => {
+      if (e instanceof NavigationStart && this.timer) {
+        clearTimeout(this.timer);
+        this.timer = null;
+      }
+    });
     inject(DestroyRef).onDestroy(() => {
+      nav.unsubscribe();
       sub.unsubscribe();
       if (this.timer) clearTimeout(this.timer);
     });
@@ -134,7 +143,10 @@ export class ListState<T> {
   search(value: string) {
     this.q.set(value);
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.apply({ offset: 0 }), 300);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.apply({ offset: 0 });
+    }, 300);
   }
 
   setFilter(key: string, value: string) {

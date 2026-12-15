@@ -106,7 +106,7 @@ type ReasonKind = 'reject' | 'suspend' | 'terminate' | 'cancel' | 'am-reject' | 
               <div class="h-2 rounded-full bg-primary" [style.width.%]="pct(c)"></div>
             </div>
           </div>
-          @for (m of messages(c); track m) {
+          @for (m of messages(c); track $index) {
             <p class="text-sm text-muted">{{ m }}</p>
           }
           @if (c.can.decideBlockedBy) {

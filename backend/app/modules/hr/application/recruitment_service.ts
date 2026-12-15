@@ -2,7 +2,7 @@ import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { constraintOf } from '#shared/db/sql'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
 import { audit } from '#modules/audit/index'
-import { permissionScope, type PermissionScope } from '#modules/rbac/index'
+import { permissionScope, permissionScopes, type PermissionScope } from '#modules/rbac/index'
 import { legalEntityFacts, orgReferenceFacts } from '#modules/organization/index'
 import {
   isActiveWorkflowFor,
@@ -44,10 +44,10 @@ interface RecruitmentScopes {
 }
 
 async function rScopes(scope: TenantScope): Promise<RecruitmentScopes> {
-  const [read, manage, approve] = await Promise.all([
-    permissionScope(scope, 'hr.recruitment.read'),
-    permissionScope(scope, 'hr.recruitment.manage'),
-    permissionScope(scope, 'hr.recruitment.approve'),
+  const [read, manage, approve] = await permissionScopes(scope, [
+    'hr.recruitment.read',
+    'hr.recruitment.manage',
+    'hr.recruitment.approve',
   ])
   return { read, manage, approve }
 }
@@ -404,7 +404,7 @@ export class RequisitionService {
       const clause = where.join(' and ')
       const order = f.sort
         ? `${REQ_SORT[f.sort.field]} ${f.sort.direction === 'desc' ? 'desc' : 'asc'} nulls last, r.code`
-        : 'r.created_at desc'
+        : 'r.created_at desc, r.id'
       const rows = await scope.trx.rawQuery(
         `${REQ_SELECT} where ${clause} order by ${order} limit ? offset ?`,
         [...params, f.limit, f.offset] as never[]

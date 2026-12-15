@@ -1,4 +1,6 @@
+import logger from '@adonisjs/core/services/logger'
 import { createHash, randomUUID } from 'node:crypto'
+import { isUuid } from '#shared/db/sql'
 import { ApiError } from '#shared/http/api_error'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
 import { effectivePermissions } from '#modules/rbac/index'
@@ -31,6 +33,15 @@ import {
   rfqAccess,
   supplierExists,
 } from '#modules/procurement/index'
+import {
+  customerAccess,
+  invoiceAccess,
+  orderAccess,
+  quoteAccess,
+  noteAccess,
+  recurringAccess,
+  receiptAccess,
+} from '#modules/sales/index'
 
 /**
  * Política de acesso por tipo de registo: o anexo herda a autorização (e a funcionalidade contratada) do registo a que
@@ -176,6 +187,41 @@ function policies(): Record<string, SubjectPolicy> {
   map.purchase_credit_note = {
     feature: 'procurement',
     access: (scope, id) => purchaseCreditNoteAccess(scope, id),
+  }
+  // Documentos do cliente (contratos, certidões): quem lê clientes vê; quem os gere carrega.
+  map.customer = {
+    feature: 'sales',
+    access: (scope, id) => customerAccess(scope, id),
+  }
+  // Orçamento (proposta assinada, pedido do cliente): o âmbito do orçamento.
+  map.sales_quote = {
+    feature: 'sales',
+    access: (scope, id) => quoteAccess(scope, id),
+  }
+  // Encomenda de venda (nota de encomenda do cliente, comprovativos de entrega): o âmbito da encomenda.
+  map.sales_order = {
+    feature: 'sales',
+    access: (scope, id) => orderAccess(scope, id),
+  }
+  // Factura de venda (comprovativos, correspondência com o cliente): o âmbito da factura.
+  map.sales_invoice = {
+    feature: 'sales',
+    access: (scope, id) => invoiceAccess(scope, id),
+  }
+  // Recebimento de cliente (comprovativo de transferência ou depósito): o âmbito do recebimento.
+  map.sales_receipt = {
+    feature: 'sales',
+    access: (scope, id) => receiptAccess(scope, id),
+  }
+  // Nota de crédito/débito (evidência da devolução, correspondência): o âmbito da nota.
+  map.sales_note = {
+    feature: 'sales',
+    access: (scope, id) => noteAccess(scope, id),
+  }
+  // Contrato recorrente (contrato assinado, condições): o âmbito do contrato.
+  map.sales_recurring_contract = {
+    feature: 'sales',
+    access: (scope, id) => recurringAccess(scope, id),
   }
   for (const type of Object.values(ORGANIZATION_ENTITY_TYPES)) {
     map[type] = {
@@ -357,14 +403,22 @@ export class AttachmentService {
       const row = await findActive(scope, id)
       if (!row) throw ApiError.notFound()
       await authorize(scope, row.subject_type, row.subject_id, 'read')
-      const content = await storage.get(row.storage_key)
-      if (!content) throw ApiError.notFound()
-      if (createHash('sha256').update(content).digest('hex') !== row.sha256)
+      const content = await readStored(scope, row)
+      if (createHash('sha256').update(content).digest('hex') !== row.sha256) {
+        logger.error(
+          {
+            event: 'attachment.integrity_error',
+            attachmentId: row.id,
+            tenantId: scope.context.tenantId,
+          },
+          'Anexo com conteúdo diferente do registado'
+        )
         throw new ApiError(
           500,
           'INTEGRITY_ERROR',
           'O ficheiro guardado não corresponde ao registado.'
         )
+      }
       await audit(scope, {
         action: 'attachment.downloaded',
         entityType: 'attachment',
@@ -406,4 +460,65 @@ export async function storageUsedBytes(scope: TenantScope) {
     [scope.context.tenantId]
   )
   return Number((r.rows[0] as { used: string }).used)
+}
+
+/**
+ * Conteúdo de um anexo activo da empresa (contrato interno, sem verificação de permissões: quem chama já decidiu, p.
+ * ex. o logótipo da empresa nos documentos). Null se não existir, estiver removido ou o ficheiro faltar.
+ */
+/**
+ * Conteúdo guardado de um anexo activo. O registo existe; se o ficheiro não estiver neste servidor (armazenamento não
+ * partilhado entre instâncias, cópia perdida) ou não se conseguir ler, é uma falha do armazenamento: 503 explícito e
+ * registo para quem opera, nunca "inexistente" nem detalhes internos (caminhos, códigos do sistema).
+ */
+async function readStored(scope: TenantScope, row: any): Promise<Buffer> {
+  let content: Buffer | null
+  try {
+    content = await storage.get(row.storage_key)
+  } catch (error) {
+    logger.error(
+      {
+        err: error,
+        event: 'attachment.storage_error',
+        attachmentId: row.id,
+        tenantId: scope.context.tenantId,
+      },
+      'Armazenamento de anexos ilegível'
+    )
+    throw new ApiError(
+      503,
+      'ATTACHMENT_STORAGE_UNAVAILABLE',
+      'O armazenamento de anexos não está disponível. Tente mais tarde ou contacte o suporte.'
+    )
+  }
+  if (!content) {
+    logger.error(
+      { event: 'attachment.unavailable', attachmentId: row.id, tenantId: scope.context.tenantId },
+      'Anexo registado sem ficheiro neste servidor (armazenamento partilhado?)'
+    )
+    throw new ApiError(
+      503,
+      'ATTACHMENT_UNAVAILABLE',
+      'O ficheiro deste anexo não está disponível neste momento. Contacte o suporte.'
+    )
+  }
+  return content
+}
+
+export async function attachmentContent(scope: TenantScope, id: string) {
+  if (!isUuid(id)) return null
+  const r = (
+    await scope.trx.rawQuery(
+      `select content_type, storage_key from attachments where tenant_id = ? and id = ? and status = 'ACTIVE'`,
+      [scope.context.tenantId, id]
+    )
+  ).rows[0] as { content_type: string; storage_key: string } | undefined
+  if (!r) return null
+  const content = await storage.get(r.storage_key).catch(() => null)
+  if (!content)
+    logger.error(
+      { event: 'attachment.unavailable', attachmentId: id, tenantId: scope.context.tenantId },
+      'Anexo registado sem ficheiro legível neste servidor'
+    )
+  return content ? { contentType: r.content_type, content } : null
 }

@@ -99,7 +99,7 @@ type ReasonKind = 'reject' | 'revise' | 'cancel' | 'close';
               }
             }
           </p>
-          @for (m of messages(o); track m) {
+          @for (m of messages(o); track $index) {
             <p class="text-sm text-muted">{{ m }}</p>
           }
           @if (kind() === null && act.error(); as err) {

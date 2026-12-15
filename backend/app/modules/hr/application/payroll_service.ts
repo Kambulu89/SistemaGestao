@@ -1331,7 +1331,7 @@ export class PayrollRunService {
       }
       const clause = where.join(' and ')
       const rows = await scope.trx.rawQuery(
-        `${RUN_SELECT} where ${clause} order by p.period desc, u.created_at desc limit ? offset ?`,
+        `${RUN_SELECT} where ${clause} order by p.period desc, u.created_at desc, u.id limit ? offset ?`,
         [...all, f.limit, f.offset] as never[]
       )
       const count = await scope.trx.rawQuery(

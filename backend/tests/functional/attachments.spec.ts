@@ -1,5 +1,8 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
+import app from '@adonisjs/core/services/app'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { isAbsolute, join } from 'node:path'
 import {
   as,
   cleanDatabase,
@@ -97,6 +100,55 @@ test.group('anexos | acesso herdado do registo', (group) => {
       events.map((e: any) => e.action),
       ['attachment.uploaded', 'attachment.downloaded']
     )
+  })
+
+  test('ficheiro em falta, corrompido ou armazenamento ilegível: erro claro e nunca o conteúdo errado', async ({
+    client,
+    assert,
+  }) => {
+    const { session, legalEntityId, tenant } = await setup(client)
+    const api = as(client, session)
+    const root = process.env.ATTACHMENTS_DIR ?? 'tmp/test-attachments'
+    const fileOf = async (id: string) => {
+      const key = (
+        (
+          await db
+            .connection('owner')
+            .rawQuery(`select storage_key from attachments where tenant_id = ? and id = ?`, [
+              tenant.id,
+              id,
+            ])
+        ).rows[0] as any
+      ).storage_key as string
+      return join(isAbsolute(root) ? root : app.makePath(root), key)
+    }
+    const fresh = async (name: string) =>
+      (await upload(client, session, 'legal_entity', legalEntityId, PDF, name)).body().data
+        .id as string
+    // Em falta (como numa instância que não partilha o armazenamento): 503 explícito, não "inexistente".
+    const missing = await fresh('falta.pdf')
+    await rm(await fileOf(missing))
+    let r = await api.get(`/api/v1/attachments/${missing}/content`)
+    assert.equal(r.status(), 503)
+    assert.equal(r.body().error.code, 'ATTACHMENT_UNAVAILABLE')
+    // Corrompido: nunca entrega o conteúdo alterado.
+    const bad = await fresh('corrompido.pdf')
+    await writeFile(await fileOf(bad), Buffer.from('%PDF-1.4 alterado'))
+    r = await api.get(`/api/v1/attachments/${bad}/content`)
+    assert.equal(r.status(), 500)
+    assert.equal(r.body().error.code, 'INTEGRITY_ERROR')
+    assert.notInclude(r.text(), 'alterado')
+    // Armazenamento ilegível (erro de leitura que não é "inexistente"): 503, sem detalhes internos.
+    const broken = await fresh('ilegivel.pdf')
+    const path = await fileOf(broken)
+    await rm(path)
+    await mkdir(path)
+    r = await api.get(`/api/v1/attachments/${broken}/content`)
+    assert.equal(r.status(), 503)
+    assert.equal(r.body().error.code, 'ATTACHMENT_STORAGE_UNAVAILABLE')
+    assert.notInclude(r.text(), path)
+    assert.notInclude(r.text(), 'EISDIR')
+    await rm(path, { recursive: true })
   })
 
   test('rejeita tipos não aceites, conteúdo que não corresponde e ficheiros vazios', async ({

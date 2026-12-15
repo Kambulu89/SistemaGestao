@@ -1,3 +1,4 @@
+import { failureReason } from '#shared/failure_reason'
 import { ApiError } from '#shared/http/api_error'
 import { isUuid } from '#shared/db/sql'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
@@ -135,10 +136,11 @@ async function send(scope: TenantScope, id: string) {
     return status
   } catch (error) {
     await scope.trx.rawQuery('rollback to savepoint inventory_accounting')
-    const msg =
-      error instanceof ApiError
-        ? ((error.details?.[0] as any)?.message ?? error.message)
-        : String((error as Error).message ?? error)
+    const msg = failureReason(error, 'contabilização do inventário', {
+      requestId: scope.context.requestId,
+      tenantId: t,
+      subjectId: id,
+    }).message
     await scope.trx.rawQuery(
       `update inventory_accounting_events set status = 'FAILED', error = ?, attempts = attempts + 1, updated_at = now(),
           updated_by = ?, version = version + 1 where tenant_id = ? and id = ?`,
@@ -286,7 +288,7 @@ export class InventoryAccountingService {
            left join stock_postings s on s.tenant_id = a.tenant_id and s.id = a.posting_id
            left join posting_events pe on pe.tenant_id = a.tenant_id and pe.id = a.posting_event_id
            left join journal_entries je on je.tenant_id = a.tenant_id and je.id = pe.entry_id
-          where ${cl} order by a.created_at desc limit ? offset ?`,
+          where ${cl} order by a.created_at desc, a.id limit ? offset ?`,
         [...params, f.limit, f.offset] as never[]
       )
       const count = await scope.trx.rawQuery(

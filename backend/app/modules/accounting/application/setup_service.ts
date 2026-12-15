@@ -87,7 +87,7 @@ export const SPECS = {
     },
     dateColumns: ['start_date', 'end_date'],
     searchColumns: ['code'],
-    orderBy: 'start_date desc',
+    orderBy: 'start_date desc, id',
     uniqueErrors: {
       fiscal_years_code_unique: { code: 'FISCAL_YEAR_TAKEN', message: 'Já existe este exercício.' },
       fiscal_years_no_overlap: {

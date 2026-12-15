@@ -1,4 +1,4 @@
-import { Component, forwardRef, input, signal } from '@angular/core';
+import { Component, DestroyRef, forwardRef, inject, input, signal } from '@angular/core';
 import { type ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
 export interface Option {
@@ -110,18 +110,33 @@ export class Autocomplete implements ControlValueAccessor {
     this.disabled.set(disabled);
   }
 
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.cancel());
+  }
+
+  /** Anula a pesquisa à espera e qualquer resposta ainda em curso (não podem reabrir a lista depois). */
+  private cancel() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.seq++;
+    this.loading.set(false);
+  }
+
   protected onInput(value: string, focusOnly = false) {
     this.text.set(value);
     if (!focusOnly && this.selected && value !== this.selected.label) {
       this.selected = null;
       this.onChange(null);
     }
+    this.cancel();
     if (value.trim().length < this.minChars()) {
       this.open.set(false);
       return;
     }
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.fetch(value.trim()), 200);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.fetch(value.trim());
+    }, 200);
   }
 
   private async fetch(q: string) {
@@ -159,6 +174,7 @@ export class Autocomplete implements ControlValueAccessor {
   }
 
   protected choose(option: Option) {
+    this.cancel();
     this.selected = option;
     this.text.set(option.label);
     this.open.set(false);
@@ -166,6 +182,7 @@ export class Autocomplete implements ControlValueAccessor {
   }
 
   protected onBlur() {
+    this.cancel();
     this.onTouched();
     setTimeout(() => this.open.set(false), 100);
     if (!this.selected) this.text.set('');

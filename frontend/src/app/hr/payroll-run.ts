@@ -16,7 +16,7 @@ import { PageDetail } from '../ui/page-detail';
 import { ErrorState, Skeleton } from '../ui/states';
 import { ToastService } from '../ui/toasts';
 import { PayrollPayments } from './payroll-payments';
-import { saveFile } from './save-file';
+import { saveFile } from '../ui/save-file';
 import {
   monthName,
   nextStep,

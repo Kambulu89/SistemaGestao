@@ -100,7 +100,7 @@ type ReasonKind = 'approve' | 'reject' | 'refuse' | 'cancel';
               </ul>
             </div>
           }
-          @for (m of messages(v); track m) {
+          @for (m of messages(v); track $index) {
             <p class="text-sm text-muted">{{ m }}</p>
           }
           @if (v.can.decideBlockedBy) {

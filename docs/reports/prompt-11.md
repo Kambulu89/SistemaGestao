@@ -1,0 +1,524 @@
+# Relatório — Prompt 11 (finanças, tesouraria, bancos, crédito e orçamentos)
+
+Estado: **Prompt 11 em curso** — 11.1 a 11.5 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 a D-077.
+
+O Prompt 11 não traz sub-blocos: pede o inventário AS-IS, o TO-BE com as dependências, uma proposta de sub-blocos e o
+primeiro bloco viável de ponta a ponta. Esta é essa proposta.
+
+## AS-IS (o que já existe e onde)
+
+| Área                         | Já existe                                                                                                                                   | Onde / decisão                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Contas bancárias             | Cadastro por entidade e moeda, com aprovação por outra pessoa; IBAN/número; uma por omissão por moeda                                       | Configurações (Prompt 05), `bank_accounts` |
+| Câmbios                      | Taxas por data (`rateOn`), versionadas por `valid_on`                                                                                       | Configurações (Prompt 05)                  |
+| Contas a pagar — compras     | Uma obrigação por factura validada, abatida por notas de crédito; pagamentos registados nas Compras; contrato `procurementPayables`         | 9.10, D-056                                |
+| Contas a pagar — salários    | Obrigações por lote e moeda no fecho; pagamentos registados no RH; contrato `payrollObligations`                                            | 7.9, D-032                                 |
+| Contas a receber — vendas    | Calculadas dos documentos (antiguidade, adiantamentos, crédito); recebimentos com confirmação por outra pessoa; contrato `salesSettlements` | 10.7, 10.10, 10.12, D-065, D-068, D-070    |
+| Limite de crédito, cobranças | Limite por cliente, exposição com contas a receber, promessas e contactos de cobrança                                                       | 10.1, 10.10                                |
+| Verbas                       | Verba de compras por centro de custo e ano, compromissos sem duplo bloqueio                                                                 | 9.10, D-056                                |
+| Contabilidade                | Motor de contabilização por regras da empresa (idempotente), reconciliação de contas do razão, diferenças cambiais                          | Prompt 06                                  |
+
+Não havia: contas financeiras e caixas com saldo, movimentos de tesouraria, sessões de caixa, extractos, conciliação
+bancária, carteira única de títulos, lotes de pagamento, orçamento geral, previsão de tesouraria.
+
+## TO-BE e dependências
+
+As Finanças passam a ser a fonte de verdade das **disponibilidades** (saldos de bancos e caixas) e das **liquidações**.
+Os documentos que criam obrigações continuam nos seus módulos (Vendas emite, Compras valida, RH fecha); as Finanças
+recebem cada obrigação **uma vez** pelos contratos que já existem, e passam a ser elas a executar pagamentos e
+recebimentos. A Contabilidade recebe os eventos (origem `FINANCE`) e nunca lança duas vezes; o Inventário nunca mexe na
+caixa.
+
+Sub-blocos propostos (cada um com migração, regras, API, ecrãs, permissões, testes, E2E e documentação):
+
+| Bloco                                                 | Conteúdo                                                                                                                                                                                                                                     | Depende de                               |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| **11.1 Tesouraria**                                   | Contas financeiras (sobre bancos aprovados) e caixas; sessões de caixa com contagem; categorias; movimentos e transferências pendentes → confirmados por outra pessoa; saldo derivado; estorno por contra-movimento; eventos contabilísticos | Configurações, Contabilidade             |
+| 11.2 Carteira de títulos                              | `Payable`/`Receivable` únicos por origem (factura de venda, obrigação de compra, obrigação salarial), prestações e vencimentos, antiguidade                                                                                                  | 11.1; contratos das Vendas, Compras e RH |
+| 11.3 Pagamentos e recebimentos                        | Pagamento/recebimento individual, parcial e multi-documento com afectação por moeda e câmbio, sem excesso não autorizado; executa o movimento da 11.1; os módulos de origem deixam de registar pagamentos à parte (migração dos contratos)   | 11.2                                     |
+| 11.4 Instruções e lotes de pagamento                  | Lote aprovado ≠ executado, segregação, lote duplicado impedido                                                                                                                                                                               | 11.3, Aprovações                         |
+| 11.5 Extractos bancários                              | Importação de ficheiros com formato documentado, linhas únicas, saldo inicial/final conferido                                                                                                                                                | 11.1                                     |
+| 11.6 Conciliação                                      | Automática só por critérios explicáveis (montante, referência, data), 1:N, ambiguidades para revisão, tolerâncias; confirma os recebimentos pendentes                                                                                        | 11.3, 11.5                               |
+| 11.7 Adiantamentos, reembolsos e estornos financeiros | Sobre a carteira e os pagamentos                                                                                                                                                                                                             | 11.3                                     |
+| 11.8 Crédito e cobrança                               | Políticas de cobrança (prazos, juros, descontos) versionadas; acções de cobrança sobre a carteira                                                                                                                                            | 11.2, 10.10                              |
+| 11.9 Orçamentos                                       | Budget/versão/linhas, draft→submitted→approved→active→closed, compromissos e realizado sem dupla contagem (a verba de compras passa a contrato), revisões com histórico                                                                      | Contabilidade, 9.10                      |
+| 11.10 Previsão de tesouraria                          | Cenários; previsão separada do saldo real                                                                                                                                                                                                    | 11.1–11.3, 11.9                          |
+| 11.11 Painel e relatórios                             | Caixa, bancos, vencimentos, antiguidade, fluxo de caixa; exportações                                                                                                                                                                         | todos                                    |
+| 11.12 Conector bancário                               | Só com documentação e consentimento; simulador local identificado como tal                                                                                                                                                                   | 11.5, 11.3                               |
+| 11.13 QA                                              | Pagamento parcial, fornecedor partilhado entre entidades, lote duplicado, conciliação 1:N, orçamento excedido, multimoeda, reversões, concorrência, segregação, isolamento, reconciliação contabilística                                     | todos                                    |
+
+**Primeiro bloco viável: 11.1.** Todos os outros precisam de contas com saldo e de movimentos confirmados, e a 11.1 só
+depende do que já existe.
+
+## 11.1 Tesouraria: contas, caixas e movimentos
+
+Decisão D-073.
+
+### Modelo e migração (`0066_create_finance_treasury`)
+
+- `treasury_categories`: código único na empresa, sentido (entradas, saídas, ambos), estado.
+- `financial_accounts`: entidade, filial opcional, tipo `BANK` (sobre uma conta bancária **aprovada** da entidade, uma
+  só vez, na moeda dela) ou `CASH` (moeda escolhida), código único, saldo, "permite negativo", estado. Saldo, moeda,
+  entidade, tipo, código e conta bancária são fixos (gatilho): o saldo só muda pelo gatilho dos movimentos.
+- `cash_sessions`: uma aberta por caixa (índice parcial); abertura e fecho com esperado, contado e motivo obrigatório
+  quando diferem (verificação na base); fechada é fixa.
+- `treasury_transactions`: sentido, tipo (`OPENING`, `MANUAL`, `TRANSFER`, `CASH_DIFFERENCE`, `REVERSAL`), categoria,
+  montante positivo, moeda, data-valor, referência, contraparte, transferência (par de pernas), estorno (um por
+  movimento), estado `PENDING`/`CONFIRMED`/`CANCELLED`, quem confirmou e quando, chave do pedido única. A base recusa
+  `confirmed_by = created_by` (excepto na sessão de caixa) e só deixa passar de pendente a confirmado ou cancelado;
+  confirmado e cancelado são fixos e nada se apaga. O gatilho de saldo soma/subtrai ao confirmar; o saldo não fica
+  negativo salvo se a conta o permitir (verificação na base).
+- `finance_accounting_events`: um evento por facto confirmado (chave única), com montantes, lançamento e erro; lançado
+  é fixo.
+
+### Regras e API (`/api/v1/finance`, funcionalidade `finance`)
+
+- **Registo ≠ confirmação.** Movimentos manuais, saldo inicial e transferências nascem pendentes; contam quando outra
+  pessoa com `finance.treasury.confirm` os confirma (`SELF_CONFIRMATION`). A transferência confirma as duas pernas.
+- **Caixa.** Só se mexe com a caixa aberta (`CASH_CLOSED`). Abrir e fechar pedem a contagem; a diferença entra como
+  movimento confirmado ligado à sessão, com o motivo. O operador que abriu regista na sua sessão e o movimento conta
+  logo (o controlo é a contagem no fecho). Não se fecha com movimentos pendentes.
+- **Saldo.** Confirmar com saldo insuficiente é recusado (`INSUFFICIENT_FUNDS`) sob bloqueio das contas (ordem fixa,
+  sem impasses); a verificação da base é a segunda barreira.
+- **Correcção.** Pendente cancela-se com motivo; confirmado estorna-se com motivo (contra-movimento confirmado com a
+  data de hoje, um por movimento; a transferência estorna as duas pernas; um estorno não se estorna).
+- **Idempotência.** Cada registo traz `requestKey`: o mesmo pedido devolve o mesmo movimento; a mesma chave com outro
+  conteúdo dá `IDEMPOTENCY_MISMATCH`.
+- **Transferências** só entre contas da mesma entidade; em moedas diferentes indica-se o montante recebido.
+- **Contabilidade.** Cada facto confirmado grava um evento e envia-o ao motor (origem `FINANCE`) num savepoint: sem
+  regra ou câmbio fica `FAILED` com o motivo, sem bloquear o movimento, e repete-se sem duplicar. Eventos:
+  `OPENING_BALANCE`, `MANUAL_IN`/`MANUAL_OUT`, `TRANSFER`, `CASH_OVERAGE`/`CASH_SHORTAGE` e `<evento>_REVERSAL`.
+  Montantes na moeda funcional, com o conjunto completo de chaves da entidade (as não usadas a 0): `amount`,
+  `cash`/`bank`, `account_<código>`, `category_<código>`; na transferência `out_*`/`in_*` e `fx_gain`/`fx_loss`.
+- **Identificadores bancários** mascarados nas respostas (só os últimos 4 caracteres).
+- Contrato `financialBalances(scope, entidade)` para os próximos blocos.
+
+Permissões (âmbito da entidade legal): `finance.accounts.read`, `finance.accounts.manage` (categorias só com âmbito de
+empresa), `finance.cash.operate`, `finance.treasury.manage`, `finance.treasury.confirm`.
+
+### Interface
+
+No domínio "Gestão Financeira", secção "Tesouraria":
+
+- **Contas e caixas** (`/financas/contas`): lista com saldo e estado da caixa; ficha com saldo, banco mascarado,
+  pendentes, abrir/fechar caixa com contagem (a diferença aparece antes de confirmar), alteração, movimentos e
+  sessões; nova conta (banco aprovado ou caixa, saldo inicial opcional).
+- **Movimentos** (`/financas/movimentos`): lista com filtros (estado, tipo, sentido, datas); novo movimento (diz se
+  conta logo ou fica pendente); transferência; ficha com confirmar, cancelar e estornar, a outra perna e a
+  contabilização com "Repetir".
+- **Categorias de tesouraria**.
+
+### Testes e evidências
+
+- Unitários `finance_treasury_domain.spec.ts` (6): cêntimos e câmbio sem `float`, validações, contagem, montantes
+  contabilísticos com todas as chaves e diferença de câmbio equilibrada, eventos, mascaramento.
+- Funcionais `finance_treasury.spec.ts` (3):
+  - contas sobre bancos aprovados (pendente recusado, uma vez por banco, código único); saldo inicial confirmado só
+    por outra pessoa; validações; idempotência; duas saídas em paralelo acima do saldo: passa uma; a mesma
+    confirmação em paralelo: passa uma; cancelamento; a base recusa alterar, apagar e mexer no saldo; estorno uma vez
+    em paralelo; saldo = soma dos confirmados; auditoria;
+  - caixa: fechada não mexe (`CASH_CLOSED`), abrir em paralelo dá 200 + 409, sobra com motivo, operador regista e conta
+    logo, sem saldo não sai, fecho com pendentes recusado, falta com motivo, sessão fechada fixa, desactivação;
+  - transferências na mesma moeda e com câmbio (perda de 500 lançada), evento falhado repetido e lançado uma vez,
+    estorno da transferência com um evento, âmbito por entidade (404), transferência entre entidades recusada, sem
+    permissão 403, outra empresa 404.
+- `isolation_matrix`: 14 pedidos de outra empresa (contas, sessões, categorias, movimentos, transferências, eventos)
+  dão 404. `routes_protection` com as 20 rotas.
+- Frontend: `treasury-model.spec.ts`; teste da navegação actualizado (secção Tesouraria).
+- Browser `p1101` (7 passos).
+
+### Pendências
+
+- Pagamentos e recebimentos continuam nos módulos de origem até à 11.3 (que os passa para as Finanças pelos
+  contratos, sem duplicar).
+- Sessão de caixa sem limite de diferença nem aprovação da diferença por outra pessoa (fica com motivo e auditoria).
+
+## 11.2 Carteira de títulos
+
+Decisão D-074.
+
+### Diagnóstico
+
+As origens já publicavam contratos para as Finanças, mas estreitos: `procurementPayables` só devolve o que está por
+pagar, `customerReceivables` é por cliente, e `payrollObligations` serve como está. Para um registo com um título por
+origem foram precisos dois contratos novos, `salesTitleSources` e `procurementTitleSources`. Devolvem os documentos que
+criam obrigação, com os factos fixos e os valores que mudam.
+
+### Modelo e migração (`0067_create_finance_titles`)
+
+- `finance_titles`:
+  - colunas: entidade, tipo (`RECEIVABLE`/`PAYABLE`), origem e id, referência, contraparte (terceiro), etiqueta,
+    emissão, vencimento, moeda, câmbio da origem, valor, ajustes, liquidado, estado, plano em vigor e data da
+    sincronização;
+  - único por origem;
+  - os factos são fixos (gatilho) e nada se apaga.
+- `finance_title_installments`: planos numerados, só de acréscimo; o motivo é obrigatório a partir do plano 2.
+
+### Regras e API (`/api/v1/finance/titles`)
+
+- Sincronização das origens: antes de cada consulta, a pedido (`POST titles/sync`) e pelo comando
+  `finance:sync-titles`. É idempotente e não duplica títulos sob concorrência.
+- `GET titles`: filtros por tipo, estado (em aberto, vencido, liquidado), origem, contraparte, entidade e texto.
+- `GET titles/:id`: calendário do plano em vigor, com o abatido e o atraso por prestação, e o histórico dos planos.
+- `POST titles/:id/installments`: novo plano com motivo e soma igual ao total; recusado num título liquidado
+  (`TITLE_SETTLED`); versão verificada.
+- `GET titles/aging`: antiguidade por entidade, tipo e moeda, com o valor funcional, e posição por contraparte.
+- Contrato `openTitles(scope, entidade, tipo)`.
+
+Permissões: `finance.titles.read`, `finance.titles.manage`.
+
+### Interface
+
+Secção "Contas a receber e a pagar" no domínio Gestão Financeira:
+
+- **Carteira de títulos**: lista com filtros, em aberto e atraso; ficha com a situação, a ligação ao documento de
+  origem, as prestações e os planos anteriores, e o botão "Replanear prestações" (divisão em prestações iguais mensais,
+  soma visível, motivo).
+- **Antiguidade**: por entidade, tipo e moeda, e posição por contraparte.
+
+### Testes e evidências
+
+- Unitários `finance_titles_domain.spec.ts` (4):
+  - o liquidado abate as prestações mais antigas;
+  - total alterado depois do plano (débito e crédito);
+  - liquidado acima do total;
+  - escalões de antiguidade;
+  - validação do plano.
+- Funcionais `finance_titles.spec.ts` (2):
+  - **criação e consulta:**
+    - um título por origem (venda, compra, dois salariais), com consultas em simultâneo sem duplicados;
+    - factos e vencido a 45 dias;
+    - filtros e antiguidade (31–60 dias);
+    - posição de um terceiro que é cliente e fornecedor (1 100 − 5 000 = −3 900);
+    - sincronização a mais sem efeito;
+    - âmbito por entidade, sem permissão 403, outra empresa 404;
+  - **liquidado e planos:**
+    - validações do plano;
+    - dois replaneamentos em simultâneo: 200 + 409;
+    - histórico dos planos;
+    - recebimento parcial copiado e abatido na 1.ª prestação; liquidação total;
+    - replanear um título liquidado é recusado;
+    - a base recusa alterar factos e planos;
+    - auditoria.
+- `isolation_matrix`: 5 pedidos de outra empresa (título, replaneamento, carteira, antiguidade e sincronização de
+  uma entidade alheia) dão 404. `routes_protection` com as 5 rotas.
+- Frontend: `titles-model.spec.ts`; teste da navegação actualizado.
+- Browser `p1102` (6 passos).
+
+### Pendências
+
+- O liquidado continua a vir das origens até à 11.3 (pagamentos e recebimentos nas Finanças).
+- Prazos, juros e descontos por política versionada: 11.8.
+
+## 11.3 Pagamentos e recebimentos
+
+Decisão D-075.
+
+### Diagnóstico
+
+Os pagamentos viviam em três origens, cada uma com as suas regras e o seu evento contabilístico:
+
+- **Vendas**: o recibo é registado e confirmado por outra pessoa, afecta as facturas, é numerado em simulação e guarda
+  o excedente como adiantamento;
+- **Compras**: pagamento com conta bancária na moeda da factura e câmbio do dia;
+- **RH**: pagamento parcial com referência.
+
+Copiar essas regras para as Finanças duplicaria a verdade. Por isso as Finanças passam a ter o documento de pagamento e
+a tesouraria, e liquidam cada título chamando a origem.
+
+### Modelo e migração (`0068_create_finance_payments`)
+
+- `finance_settings` (por entidade): `settlement_in_finance`.
+- `finance_payments`:
+  - colunas: sentido, conta, contraparte, moeda, montante, adiantamento, data, meio, referência, notas, estado
+    (pendente/executado/cancelado), quem executou, movimento da conta e chave do pedido única;
+  - a base recusa que quem registou execute; executado e cancelado são fixos; nada se apaga.
+- `finance_payment_allocations`: montante por título e o registo criado na origem (fixo depois de ligado).
+- `treasury_transactions`: tipo `SETTLEMENT` com `payment_id` (um movimento por pagamento).
+
+### Origens
+
+- **Vendas**: `register`/`confirm` dos recibos passaram a `registerReceiptIn`/`confirmReceiptIn`. Contratos:
+  - `settleSalesReceipt`: regista como quem preparou e confirma como quem executa, na mesma transacção;
+  - `customerOfPartner`.
+- **Compras**: `pay` passou a `payPayableIn`; contrato `settleProcurementPayable`.
+- **RH**: `pay` passou a `payObligationIn`; contrato `settlePayrollObligation`.
+- **Bloqueio do registo directo** quando a entidade liquida nas Finanças (`SETTLEMENT_IN_FINANCE`), por
+  `#shared/settlement_guard` registado em `start/module_hooks.ts`.
+
+### Regras e API (`/api/v1/finance`)
+
+- `POST payments`: regista, pendente e idempotente.
+  - Recusado: sem afectações, excedente não aceite, acima do em aberto, título de outro sentido, moeda diferente da
+    conta, outra contraparte.
+  - Uma transferência exige conta bancária; uma factura de fornecedor também.
+  - A referência é obrigatória nos pagamentos e nos recebimentos que não são em numerário.
+- `POST payments/:id/confirm`: executa (outra pessoa).
+  - Liquida nas origens, cria o movimento `SETTLEMENT` e sincroniza a carteira.
+  - Recusado com: `SELF_CONFIRMATION`, `INSUFFICIENT_FUNDS`, `CASH_CLOSED`, `OVER_PAYMENT`.
+  - É tudo ou nada.
+- `POST payments/:id/cancel`: pendente, com motivo.
+- `GET payments`, `GET payments/:id`.
+- `GET payments/options` (entidades e contas onde regista).
+- `GET payments/open-titles` (títulos em aberto por sentido e entidade).
+- `GET settings`, `PUT settings/:legalEntityId`.
+- Na tesouraria, o movimento `SETTLEMENT` não se estorna (`SETTLEMENT_MOVEMENT`) e não tem evento contabilístico
+  próprio.
+
+Permissões: `finance.payments.read`, `finance.payments.manage`, `finance.payments.confirm`.
+
+### Interface
+
+- **Pagamentos e recebimentos**:
+  - lista com filtros;
+  - novo pagamento ou recebimento: entidade, conta, meio, referência, contraparte, títulos com "Tudo", adiantamento
+    opcional nos recebimentos e resumo afectado/adiantamento;
+  - ficha com executar e cancelar, os títulos e a marca "Liquidado na origem", e a ligação ao movimento da conta.
+- **Liquidações por entidade**: passar para as Finanças ou voltar às origens, com confirmação.
+
+### Testes e evidências
+
+- Unitários `finance_payments_domain.spec.ts` (3):
+  - pagamento todo afectado e referência;
+  - recebimento com adiantamento aceite;
+  - excesso e data futura;
+  - validações gerais e contraparte.
+- Funcionais `finance_payments.spec.ts` (2):
+  - **recebimento** de 2 000 em duas facturas (1 100 + 550, adiantamento de 350):
+    - validações e idempotência;
+    - quem registou não executa;
+    - duas execuções em simultâneo: 200 + 409;
+    - nas Vendas, um recibo `RC` registado por quem preparou e confirmado por quem executou;
+    - facturas pagas; conta 10 000 → 12 000; títulos liquidados;
+    - um só evento contabilístico (o das Vendas);
+    - o movimento não se estorna;
+    - duas cobranças concorrentes da mesma factura: 200 + 409 `OVER_PAYMENT`;
+    - cancelamento com motivo; fixo na base;
+  - **pagamentos:**
+    - fornecedor só de conta bancária, tudo afectado e da mesma contraparte;
+    - **atomicidade**: data anterior à factura recusada pelas Compras na execução; nada muda (saldo, pagamentos nas
+      Compras);
+    - pagamento parcial e depois o resto, com o registo nas Compras de quem preparou;
+    - salários: IRT parcial e `INSUFFICIENT_FUNDS`;
+    - **liquidações nas Finanças**: recibo directo nas Vendas e pagamento directo nas Compras recusados
+      (`SETTLEMENT_IN_FINANCE`); a outra entidade continua com o registo directo; o recebimento pelas Finanças
+      continua (em numerário, na caixa);
+    - âmbito e outra empresa.
+- **Defeito encontrado pela matriz de isolamento e corrigido**: os títulos em aberto de uma entidade de outra empresa
+  davam **500**. O âmbito de empresa passava a permissão e a sincronização lia uma entidade inexistente. Agora dá 404,
+  e a sincronização ignora entidades que não existem.
+- `isolation_matrix`: 6 pedidos novos (pagamento, execução, cancelamento, títulos em aberto, pagamento em conta alheia,
+  definições) dão 404. `routes_protection` com as 9 rotas.
+- Testes das origens (recibos, pagamentos das compras e dos salários) sem alterações e a passar.
+- Frontend: `payments-model.spec.ts`; navegação.
+- Browser `p1103` (5 passos).
+
+### Pendências
+
+- ~~Lotes de pagamento (11.4)~~ (feito); extractos e conciliação (11.5–11.6).
+- Estornos de pagamentos executados e reembolsos pelas Finanças (11.7).
+- Pagamento em moeda diferente da do título (conversão na liquidação).
+- **E2E intermitente p1009 (integração fiscal, Prompt 10.9):** voltou a falhar uma vez na regressão deste bloco, com
+  a máquina sob carga (suite do backend e outros E2E em paralelo), e passou ao repetir sem carga. Na base, um clique em
+  "Processar fila" enviou três notas mais antigas e parou sem reclamar a factura libertada da contingência, que já
+  estava vencida. Nada se perde (o clique seguinte envia-a), mas um clique não devia parar antes do fim. A causa não
+  está confirmada; fica proposta uma investigação à parte (fila fiscal, `processFiscalQueue`/`claim`). Este bloco não
+  alterou esse código. **Resolvido** na verificação geral (`verificacao-geral-2026-12.md`).
+
+## 11.4 Instruções e lotes de pagamento
+
+Decisão D-076.
+
+### Diagnóstico
+
+O pagamento individual (11.3) liquida uma contraparte de cada vez, registado por uma pessoa e executado por outra.
+Faltava juntar muitos títulos a pagar numa ordem só, aprová-la antes de pagar e executá-la sem que um título entre em
+dois lotes nem seja pago duas vezes. Para não duplicar regras, a execução do lote reutiliza o pagamento do 11.3:
+`payments_service.ts` passou a expor `createPaymentIn` (registo) e `executePaymentIn` (execução), que os pedidos
+individuais continuam a usar.
+
+### Modelo e migração (`0069_create_finance_payment_batches`)
+
+- `finance_payment_batches`:
+  - colunas: entidade, conta, moeda, data, meio, referência (obrigatória), descrição, estado, número de linhas, total,
+    quem submeteu, aprovou e executou e quando, linhas pagas e falhadas, motivo da decisão, chave do pedido (única);
+  - a base recusa que quem preparou ou submeteu aprove ou execute;
+  - gatilho: só as transições válidas, estados finais fixos, total e linhas fixos fora do rascunho, nada se apaga.
+- `finance_payment_instructions`:
+  - colunas: lote, título, contraparte, montante, activa, estado (por executar, paga, falhou), pagamento gerado e
+    motivo da falha;
+  - únicas por lote e título; **índice único parcial** `(tenant_id, title_id) where active`: um título num só lote
+    activo;
+  - gatilho: apagar ou mudar o montante só com o lote em rascunho; linhas pagas ou falhadas fixas.
+
+### Regras e API (`/api/v1/finance/batches`)
+
+- `POST batches`: rascunho, idempotente pela chave (`IDEMPOTENCY_MISMATCH` com outra conta ou referência);
+  numerário só numa caixa (`ACCOUNT_KIND`).
+- `POST batches/:id/instructions`: junta ou altera títulos no rascunho.
+  - Só títulos a pagar da entidade, na moeda da conta, até ao em aberto.
+  - As facturas de fornecedor não se pagam em numerário.
+  - Um título noutro lote activo: 409 `TITLE_IN_BATCH`.
+- `POST batches/:id/instructions/:titleId/remove`: retira, no rascunho.
+- `POST batches/:id/submit`: lote não vazio (`EMPTY_BATCH`); volta a ver o em aberto.
+- `POST batches/:id/approve`: outra pessoa (`SELF_APPROVAL`); volta a ver o em aberto; aprovar não paga.
+- `POST batches/:id/reject` e `POST batches/:id/cancel`: com motivo; libertam os títulos.
+- `POST batches/:id/execute`: outra pessoa (`SELF_EXECUTION`); o saldo cobre o lote todo (`INSUFFICIENT_FUNDS`).
+  - Um pagamento das Finanças por contraparte (registado em nome de quem preparou, executado por quem executa),
+    cada um num savepoint.
+  - O que a origem recusar fica **falhado com o motivo**; o resto é pago.
+- `GET batches` (estado, entidade, pesquisa por referência), `GET batches/:id`, `GET batches/options` (entidades e
+  contas onde prepara), `GET batches/:id/candidates` (títulos a pagar em aberto; os que estão noutro lote activo vêm
+  marcados com a referência desse lote).
+
+Permissões: `finance.batches.read`, `finance.batches.manage`, `finance.batches.approve`, `finance.batches.execute`.
+
+### Interface
+
+- **Lotes de pagamento** (Contas a receber e a pagar): lista com estado e pesquisa.
+- **Novo lote**: entidade, conta com saldo, meio, data, referência e descrição; fica em rascunho.
+- **Ficha do lote**:
+  - estado, total, quem preparou, submeteu, aprovou e executou;
+  - instruções com o estado de cada linha, o motivo da falha e a ligação ao pagamento gerado;
+  - os pagamentos que a execução vai criar (um por contraparte);
+  - no rascunho: juntar títulos (por contraparte, com "Tudo"; os de outro lote aparecem bloqueados com a referência)
+    e retirar linhas;
+  - submeter, aprovar e executar com confirmação (`ConfirmService`); rejeitar e cancelar com motivo.
+
+### Testes e evidências
+
+- Funcionais `finance_batches.spec.ts` (2):
+  - **ciclo completo**:
+    - validações, permissão e idempotência da criação;
+    - títulos candidatos (sem os a receber) e marcados quando noutro lote;
+    - instruções: acima do em aberto, título a receber e título de outra entidade recusados;
+    - **lote duplicado**: o mesmo título noutro lote activo dá `TITLE_IN_BATCH`; dois lotes a pedi-lo ao mesmo tempo:
+      200 + 409;
+    - pesquisa por referência e estado;
+    - submetido fixo;
+    - **segregação**: quem preparou não aprova (`SELF_APPROVAL`) nem executa (`SELF_EXECUTION`), mesmo com as
+      permissões; sem permissão, 403;
+    - **concorrência**: duas aprovações e duas execuções em simultâneo: 200 + 409 cada;
+    - **aprovado ≠ executado**: depois de aprovar, saldo e títulos iguais;
+    - execução: dois pagamentos (fornecedor e IRT) registados por quem preparou e executados por quem executou;
+      saldo 10 000 → 2 000; em aberto e `paid_amount` nas Compras certos;
+    - executado fixo na base (total, estado e linhas); o título fica livre para outro lote;
+  - **saldo, falhas e âmbito**:
+    - 300 000 de salários numa conta com 10 000: `INSUFFICIENT_FUNDS`, nada pago; cancelamento com motivo;
+    - **execução parcial**: o fornecedor foi pago em parte por outro lado entre a aprovação e a execução; a sua linha
+      fica falhada com o motivo e sem pagamento, a do IRT é paga;
+    - rejeição com motivo liberta o título para outro lote; um rejeitado não se aprova;
+    - âmbito por entidade (404), sem permissão (403), outra empresa (404 e lista vazia).
+- `isolation_matrix`: 10 pedidos novos dão 404 (lote, candidatos, instruções, retirar, submeter, aprovar, rejeitar,
+  executar, cancelar, lote em conta alheia) e a lista vem vazia. `routes_protection` com as 12 rotas.
+- Testes do 11.3 sem alterações e a passar depois da separação de `createPaymentIn`/`executePaymentIn`.
+- Frontend: `batches-model.spec.ts` (pagamentos por contraparte sem vírgula flutuante; tons).
+- Browser `p1104` (6 passos), três vezes seguidas:
+  - preparar duas facturas de fornecedores pela API;
+  - criar o lote no ecrã, juntar uma factura toda e outra em parte, ver os dois pagamentos e submeter;
+  - noutro lote o título aparece bloqueado e a API recusa juntá-lo; esse lote é cancelado com motivo;
+  - outra pessoa aprova (saldo igual) e executa: duas linhas pagas, saldo 20 000 → 16 720, em aberto 1 280 na
+    segunda factura, pagamento executado e liquidado na origem;
+  - telemóvel sem deslocamento horizontal.
+
+### Pendências
+
+- Ficheiro bancário do lote (formato do banco ou ISO 20022) e envio: ficam para o conector bancário (11.12), com os
+  formatos oficiais verificados.
+- Recebimentos em lote (cobranças) não entram neste bloco.
+- Repetir só as linhas falhadas exige juntá-las a um lote novo (não há "repetir" no mesmo lote).
+- Pagamento em moeda diferente da do título continua por fazer (11.3).
+
+## 11.5 Extractos bancários
+
+Decisão D-077. Formato descrito em `docs/formats/extracto-sg-1.md`.
+
+### Diagnóstico
+
+Não havia extractos: a tesouraria só conhecia os movimentos registados por dentro. A conciliação (11.6) precisa da
+versão do banco, com linhas únicas e saldos que fecham. Os formatos dos bancos e o ISO 20022 (camt.053) não foram
+verificados na documentação oficial. Por isso este bloco define um formato próprio e documentado, e não alega
+compatibilidade com nenhum banco.
+
+### Modelo e migração (`0070_create_finance_bank_statements`)
+
+- `finance_bank_statements`:
+  - colunas: entidade, conta, moeda, número, período, saldos inicial e final, totais de créditos e débitos, número de
+    linhas, formato, nome, SHA-256 e conteúdo do ficheiro, estado (importado ou anulado), motivo e quem anulou, chave
+    do pedido (única);
+  - `CHECK`: saldo inicial + créditos − débitos = saldo final;
+  - índices únicos parciais sobre os importados: ficheiro por conta e número por conta;
+  - gatilho: importado é fixo, só passa a anulado com motivo; nada se apaga.
+- `finance_bank_statement_lines`:
+  - colunas: número da linha, data, data-valor, sentido, montante, descrição, referência, contraparte, activa;
+  - referência única por conta entre as linhas activas (índice único parcial);
+  - gatilho: só deixa de estar activa (na anulação); nada se altera nem se apaga.
+
+### Regras e API (`/api/v1/finance/statements`)
+
+- `POST statements/preview`: lê e confere sem gravar. Devolve o resumo, as primeiras 200 linhas e **todos** os
+  problemas, cada um apontado à linha do ficheiro.
+- `POST statements`: importa inteiro ou nada, idempotente pela chave. A conta fica bloqueada durante a importação.
+  Recusas:
+  - `UNBALANCED`, data fora do período, `FUTURE_PERIOD`;
+  - `ACCOUNT_KIND` (só contas bancárias), `CURRENCY_MISMATCH`, `ACCOUNT_MISMATCH` (fim do identificador);
+  - `STATEMENT_OVERLAP`, `STATEMENT_DISCONTINUITY`;
+  - `STATEMENT_DUPLICATE` (ficheiro ou número), `LINE_DUPLICATE` (referência);
+  - `IDEMPOTENCY_MISMATCH`.
+- `POST statements/:id/cancel`: só o último da conta (`STATEMENT_NOT_LAST`), com motivo.
+- `GET statements` (conta e estado), `GET statements/:id`, `GET statements/:id/lines` (paginado, com pesquisa),
+  `GET statements/:id/file` (ficheiro original), `GET statements/options` (contas onde importa, com o último período e
+  o último saldo).
+- O extracto não cria movimentos nem altera saldos da tesouraria.
+
+Permissões: `finance.statements.read`, `finance.statements.import`.
+
+### Interface
+
+- **Extractos bancários** (Tesouraria): lista com período, conta, saldos, movimentos e estado.
+- **Importar**:
+  - conta, com o que o próximo extracto tem de trazer (data de início e saldo inicial);
+  - ficheiro; a conferência corre logo: períodos, saldos, créditos e débitos, problemas por linha ou "os saldos
+    fecham";
+  - modelo do ficheiro já preenchido para a conta.
+- **Ficha**: saldos, ficheiro e SHA-256, descarregar o original, movimentos com pesquisa e anular (com motivo) o último.
+
+### Testes e evidências
+
+- Unitários `finance_statements_domain.spec.ts` (5):
+  - ficheiro certo com BOM, aspas, vírgula decimal e `DD/MM/AAAA`;
+  - saldos que não fecham (com a diferença), datas fora do período, referências repetidas;
+  - linhas e metadados inválidos apontados pela linha;
+  - formato, cabeçalho e tamanho;
+  - datas impossíveis, CSV e identificador da conta.
+- Funcionais `finance_statements.spec.ts` (2):
+  - **importar e anular**:
+    - opções só com contas bancárias;
+    - pré-visualizar sem gravar, com os problemas;
+    - recusas por conta de caixa, moeda, identificador, período futuro e saldos que não fecham; leitor sem permissão;
+    - idempotência e `IDEMPOTENCY_MISMATCH`;
+    - **duplicados**: o mesmo ficheiro; **continuidade**: período sobreposto, saldo inicial errado; referência noutro
+      extracto;
+    - **concorrência**: dois extractos da mesma conta ao mesmo tempo: 201 + 422 (`STATEMENT_OVERLAP`);
+    - lista, linhas com pesquisa e ficheiro original igual ao importado;
+    - a conta da tesouraria não muda; auditoria de cada importação;
+    - anular: não o do meio (`STATEMENT_NOT_LAST`), não o leitor, com motivo; depois o mesmo ficheiro volta a entrar;
+    - fixo na base: saldo, estado, apagar, linhas e extracto que não fecha;
+  - **âmbito**: só a entidade B não vê nem importa na A (404), importa na sua conta; sem permissão 403; outra empresa 404.
+- `isolation_matrix`: 6 pedidos novos (extracto, linhas, ficheiro, anular, pré-visualizar e importar em conta alheia)
+  dão 404 e a lista vem vazia. `routes_protection` com as 8 rotas.
+- Frontend: `statements-model.spec.ts` (dia seguinte, continuidade da cadeia, modelo, linha do problema).
+- Browser `p1105` (6 passos), três vezes seguidas:
+  - importar no ecrã com a conferência a fechar;
+  - o ficheiro descarregado é igual ao importado; a tesouraria não mexe;
+  - o extracto seguinte com saldo inicial errado é apontado e recusado, e o certo entra;
+  - o mesmo ficheiro outra vez é recusado;
+  - o extracto anterior não se anula, o último sim, com motivo;
+  - o leitor vê sem importar nem anular;
+  - no telemóvel, sem deslocamento horizontal.
+
+### Pendências
+
+- Formatos dos bancos e ISO 20022 (camt.053): só com a especificação oficial verificada, no conector bancário (11.12).
+- Conciliação das linhas com os movimentos e pagamentos (11.6).
+- Ficheiros acima de 700 KB têm de ser divididos (o ficheiro vai no corpo JSON).

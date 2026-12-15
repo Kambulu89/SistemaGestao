@@ -1,5 +1,5 @@
 /** API pública das configurações e dados de referência (contratos para os módulos de negócio). */
-export { tenantSettings } from '#modules/settings/application/company_service'
+export { companyLogo, tenantSettings } from '#modules/settings/application/company_service'
 export {
   onBankAccountDecided,
   documentSeriesFacts,

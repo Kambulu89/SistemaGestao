@@ -59,7 +59,7 @@ type ReasonKind = 'reject' | 'cancel';
               {{ money(x.totalNetBase, null) }}) · câmbio de {{ date(x.rateDate) }}</span
             >
           </div>
-          @for (m of messages(x); track m) {
+          @for (m of messages(x); track $index) {
             <p class="text-sm text-muted">{{ m }}</p>
           }
           @if (x.can.decideBlockedBy) {

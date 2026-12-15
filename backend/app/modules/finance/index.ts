@@ -1,0 +1,20 @@
+/** API pública de Finanças (Prompt 11). */
+export {
+  FinancialAccountService,
+  financeAccountingOf,
+  financialBalances,
+  TreasuryCategoryService,
+  TreasuryTransactionService,
+} from '#modules/finance/application/treasury_service'
+export {
+  FinanceTitleService,
+  openTitles,
+  syncTitles,
+} from '#modules/finance/application/titles_service'
+export {
+  FinancePaymentService,
+  FinanceSettingsService,
+  settlementInFinance,
+} from '#modules/finance/application/payments_service'
+export { FinanceBatchService } from '#modules/finance/application/batches_service'
+export { FinanceStatementService } from '#modules/finance/application/statements_service'

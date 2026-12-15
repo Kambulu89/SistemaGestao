@@ -150,6 +150,41 @@ describe('Autocomplete', () => {
     expect(f.componentInstance.value).toBe('2');
     expect(input.value).toBe('Bruno');
   });
+
+  it('sair do campo antes de a pesquisa disparar não volta a abrir a lista com resultados velhos', async () => {
+    const f = TestBed.createComponent(AutocompleteHost);
+    let calls = 0;
+    const original = f.componentInstance.search;
+    f.componentInstance.search = async (q: string) => {
+      calls++;
+      return original(q);
+    };
+    await f.whenStable();
+    const input = (f.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#ac')!;
+    input.value = 'an';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('blur'));
+    await new Promise((r) => setTimeout(r, 350));
+    await f.whenStable();
+    expect(calls).toBe(0);
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('destruído com uma pesquisa à espera: a pesquisa não corre depois', async () => {
+    const f = TestBed.createComponent(AutocompleteHost);
+    let calls = 0;
+    f.componentInstance.search = async () => {
+      calls++;
+      return [];
+    };
+    await f.whenStable();
+    const input = (f.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#ac')!;
+    input.value = 'an';
+    input.dispatchEvent(new Event('input'));
+    f.destroy();
+    await new Promise((r) => setTimeout(r, 350));
+    expect(calls).toBe(0);
+  });
 });
 
 @Component({

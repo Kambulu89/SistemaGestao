@@ -61,6 +61,25 @@ const ReturnsController = () => import('#modules/procurement/http/returns_contro
 const CreditNotesController = () => import('#modules/procurement/http/credit_notes_controller')
 const ProcurementFinanceController = () => import('#modules/procurement/http/finance_controller')
 const EvaluationsController = () => import('#modules/procurement/http/evaluations_controller')
+const CustomersController = () => import('#modules/sales/http/customers_controller')
+const PricingController = () => import('#modules/sales/http/pricing_controller')
+const QuotesController = () => import('#modules/sales/http/quotes_controller')
+const OrdersController = () => import('#modules/sales/http/orders_controller')
+const FiscalController = () => import('#modules/sales/http/fiscal_controller')
+const SalesInvoicesController = () => import('#modules/sales/http/sales_invoices_controller')
+const SalesReceiptsController = () => import('#modules/sales/http/sales_receipts_controller')
+const SalesNotesController = () => import('#modules/sales/http/sales_notes_controller')
+const CollectionsController = () => import('#modules/sales/http/collections_controller')
+const RecurringController = () => import('#modules/sales/http/recurring_controller')
+const SalesIntegrationController = () => import('#modules/sales/http/sales_integration_controller')
+const SalesReportsController = () => import('#modules/sales/http/sales_reports_controller')
+const TreasuryController = () => import('#modules/finance/http/treasury_controller')
+const TitlesController = () => import('#modules/finance/http/titles_controller')
+const PaymentsController = () => import('#modules/finance/http/payments_controller')
+const BatchesController = () => import('#modules/finance/http/batches_controller')
+const BankStatementsController = () => import('#modules/finance/http/bank_statements_controller')
+const FiscalIntegrationController = () =>
+  import('#modules/sales/http/fiscal_integration_controller')
 const IntegrationsController = () => import('#modules/inventory/http/integrations_controller')
 const StockDocumentsController = () => import('#modules/inventory/http/stock_documents_controller')
 
@@ -69,10 +88,15 @@ router
     router.get('health', [HealthController, 'show'])
 
     // Públicas (com limites de tentativas e respostas genéricas).
-    router.post('auth/login', [AuthController, 'login'])
-    router.post('auth/password/forgot', [AccountController, 'forgotPassword'])
-    router.post('auth/password/reset', [AccountController, 'resetPassword'])
-    router.post('auth/invitations/accept', [InvitationController, 'accept'])
+    // Só JSON: sem sessão não há token CSRF, e um formulário de outro site não passa pelo preflight do CORS.
+    router
+      .group(() => {
+        router.post('auth/login', [AuthController, 'login'])
+        router.post('auth/password/forgot', [AccountController, 'forgotPassword'])
+        router.post('auth/password/reset', [AccountController, 'resetPassword'])
+        router.post('auth/invitations/accept', [InvitationController, 'accept'])
+      })
+      .use(middleware.jsonOnly())
 
     router
       .group(() => {
@@ -1113,6 +1137,308 @@ router
               })
               .prefix('procurement')
               .use(middleware.entitled({ feature: 'procurement' }))
+
+            // Vendas e Facturação (Prompt 10): clientes. Permissões verificadas no serviço (ver routes_protection).
+            router
+              .group(() => {
+                router.get('customers', [CustomersController, 'index'])
+                router.get('customers/lookup', [CustomersController, 'lookup'])
+                router.post('customers', [CustomersController, 'store'])
+                router.get('customers/:id', [CustomersController, 'show'])
+                router.patch('customers/:id', [CustomersController, 'update'])
+                router.post('customers/:id/credit', [CustomersController, 'credit'])
+                router.post('customers/:id/status', [CustomersController, 'status'])
+                router.post('customers/:id/addresses', [CustomersController, 'addAddress'])
+                router.patch('customers/:id/addresses/:addressId', [
+                  CustomersController,
+                  'updateAddress',
+                ])
+                router.post('customers/:id/contacts', [CustomersController, 'addContact'])
+                router.patch('customers/:id/contacts/:contactId', [
+                  CustomersController,
+                  'updateContact',
+                ])
+                router.get('customers/:id/current-version', [CustomersController, 'currentVersion'])
+                router.get('segments', [CustomersController, 'segments'])
+                router
+                  .post('segments', [CustomersController, 'createSegment'])
+                  .use(middleware.can({ permission: 'sales.settings' }))
+                router
+                  .patch('segments/:id', [CustomersController, 'updateSegment'])
+                  .use(middleware.can({ permission: 'sales.settings' }))
+                router.get('price-lists', [PricingController, 'lists'])
+                router.post('price-lists', [PricingController, 'createList'])
+                router.get('price-lists/:id', [PricingController, 'showList'])
+                router.patch('price-lists/:id', [PricingController, 'updateList'])
+                router.post('price-lists/:id/lines', [PricingController, 'addLine'])
+                router.patch('price-lists/:id/lines/:lineId', [PricingController, 'updateLine'])
+                router.delete('price-lists/:id/lines/:lineId', [PricingController, 'removeLine'])
+                router.post('price-lists/:id/copy', [PricingController, 'copyList'])
+                router.post('price-lists/:id/submit', [PricingController, 'submitList'])
+                router.post('price-lists/:id/approve', [PricingController, 'approveList'])
+                router.post('price-lists/:id/reject', [PricingController, 'rejectList'])
+                router.post('price-lists/:id/deactivate', [PricingController, 'deactivateList'])
+                router.get('discount-rules', [PricingController, 'rules'])
+                router.post('discount-rules', [PricingController, 'createRule'])
+                router.get('discount-rules/:id', [PricingController, 'showRule'])
+                router.patch('discount-rules/:id', [PricingController, 'updateRule'])
+                router.post('discount-rules/:id/submit', [PricingController, 'submitRule'])
+                router.post('discount-rules/:id/approve', [PricingController, 'approveRule'])
+                router.post('discount-rules/:id/reject', [PricingController, 'rejectRule'])
+                router.post('discount-rules/:id/deactivate', [PricingController, 'deactivateRule'])
+                router.get('discount-limits', [PricingController, 'limits'])
+                router.put('discount-limits', [PricingController, 'setLimit'])
+                router.delete('discount-limits/:id', [PricingController, 'removeLimit'])
+                router.post('pricing/resolve', [PricingController, 'resolve'])
+                router.get('pricing/options', [PricingController, 'options'])
+                router.get('fiscal/tax-codes', [FiscalController, 'codes'])
+                router.post('fiscal/tax-codes', [FiscalController, 'createCode'])
+                router.get('fiscal/tax-codes/:id', [FiscalController, 'code'])
+                router.patch('fiscal/tax-codes/:id', [FiscalController, 'updateCode'])
+                router.post('fiscal/tax-codes/:id/rates', [FiscalController, 'addRate'])
+                router.patch('fiscal/tax-rates/:id', [FiscalController, 'updateRate'])
+                router.delete('fiscal/tax-rates/:id', [FiscalController, 'deleteRate'])
+                router.post('fiscal/tax-rates/:id/confirm', [FiscalController, 'confirmRate'])
+                router.post('fiscal/tax-rates/:id/retire', [FiscalController, 'retireRate'])
+                router.get('fiscal/exemptions', [FiscalController, 'exemptions'])
+                router.post('fiscal/exemptions', [FiscalController, 'createExemption'])
+                router.patch('fiscal/exemptions/:id', [FiscalController, 'updateExemption'])
+                router.post('fiscal/exemptions/:id/confirm', [FiscalController, 'confirmExemption'])
+                router.post('fiscal/exemptions/:id/retire', [FiscalController, 'retireExemption'])
+                router.get('fiscal/settings', [FiscalController, 'settings'])
+                router.put('fiscal/settings/:legalEntityId', [FiscalController, 'setRounding'])
+                router.get('fiscal/series', [FiscalController, 'series'])
+                router.post('fiscal/series', [FiscalController, 'createSeries'])
+                router.get('fiscal/series/:id/numbers', [FiscalController, 'seriesNumbers'])
+                router.patch('fiscal/series/:id', [FiscalController, 'updateSeries'])
+                router.post('fiscal/series/:id/activate', [FiscalController, 'activateSeries'])
+                router.post('fiscal/series/:id/close', [FiscalController, 'closeSeries'])
+                router.post('fiscal/simulate', [FiscalController, 'simulate'])
+                router.get('fiscal/integration', [FiscalIntegrationController, 'settings'])
+                router.put('fiscal/integration/:legalEntityId', [
+                  FiscalIntegrationController,
+                  'updateSettings',
+                ])
+                router.post('fiscal/integration/:legalEntityId/contingency', [
+                  FiscalIntegrationController,
+                  'contingency',
+                ])
+                router.get('fiscal/submissions', [FiscalIntegrationController, 'index'])
+                router.post('fiscal/submissions/process', [
+                  FiscalIntegrationController,
+                  'processQueue',
+                ])
+                router.get('fiscal/submissions/document/:type/:documentId', [
+                  FiscalIntegrationController,
+                  'forDocument',
+                ])
+                router.get('fiscal/submissions/:id', [FiscalIntegrationController, 'show'])
+                router.post('fiscal/submissions/:id/process', [
+                  FiscalIntegrationController,
+                  'processOne',
+                ])
+                router.post('fiscal/submissions/:id/requeue', [
+                  FiscalIntegrationController,
+                  'requeue',
+                ])
+                router.get('invoices', [SalesInvoicesController, 'index'])
+                router.get('invoices/options', [SalesInvoicesController, 'options'])
+                router.get('invoices/search/customers', [
+                  SalesInvoicesController,
+                  'searchCustomers',
+                ])
+                router.get('invoices/search/products', [SalesInvoicesController, 'searchProducts'])
+                router.get('invoices/order-draft/:orderId', [SalesInvoicesController, 'orderDraft'])
+                router.post('invoices', [SalesInvoicesController, 'store'])
+                router.get('invoices/:id', [SalesInvoicesController, 'show'])
+                router.get('invoices/:id/pdf', [SalesInvoicesController, 'pdf'])
+                router.patch('invoices/:id', [SalesInvoicesController, 'update'])
+                router.post('invoices/:id/issue', [SalesInvoicesController, 'issue'])
+                router.post('invoices/:id/discard', [SalesInvoicesController, 'discard'])
+                router.get('receipts', [SalesReceiptsController, 'index'])
+                router.get('receipts/options', [SalesReceiptsController, 'options'])
+                router.get('receipts/search/customers', [
+                  SalesReceiptsController,
+                  'searchCustomers',
+                ])
+                router.get('receipts/open-items/:legalEntityId/:customerId', [
+                  SalesReceiptsController,
+                  'openItems',
+                ])
+                router.post('receipts', [SalesReceiptsController, 'store'])
+                router.get('receipts/:id', [SalesReceiptsController, 'show'])
+                router.get('receipts/:id/pdf', [SalesReceiptsController, 'pdf'])
+                router.post('receipts/:id/confirm', [SalesReceiptsController, 'confirm'])
+                router.post('receipts/:id/reject', [SalesReceiptsController, 'reject'])
+                router.post('receipts/:id/cancel', [SalesReceiptsController, 'cancel'])
+                router.post('receipts/:id/apply-advance', [SalesReceiptsController, 'applyAdvance'])
+                router.get('integration/events', [SalesIntegrationController, 'index'])
+                router.post('integration/events/retry-failed', [
+                  SalesIntegrationController,
+                  'retryFailed',
+                ])
+                router.post('integration/events/:id/retry', [SalesIntegrationController, 'retry'])
+                router.get('integration/document/:documentId', [
+                  SalesIntegrationController,
+                  'forDocument',
+                ])
+                router.get('integration/settlements', [SalesIntegrationController, 'settlements'])
+                router.get('reports/options', [SalesReportsController, 'options'])
+                router.get('reports/:kind', [SalesReportsController, 'show'])
+                router.get('recurring', [RecurringController, 'index'])
+                router.get('recurring/options', [RecurringController, 'options'])
+                router.get('recurring/search/customers', [RecurringController, 'searchCustomers'])
+                router.get('recurring/search/products', [RecurringController, 'searchProducts'])
+                router.post('recurring/generate', [RecurringController, 'generateAll'])
+                router.post('recurring', [RecurringController, 'store'])
+                router.get('recurring/:id', [RecurringController, 'show'])
+                router.patch('recurring/:id', [RecurringController, 'update'])
+                router.post('recurring/:id/versions', [RecurringController, 'addVersion'])
+                router.post('recurring/:id/activate', [RecurringController, 'activate'])
+                router.post('recurring/:id/suspend', [RecurringController, 'suspend'])
+                router.post('recurring/:id/resume', [RecurringController, 'resume'])
+                router.post('recurring/:id/end', [RecurringController, 'end'])
+                router.post('recurring/:id/generate', [RecurringController, 'generate'])
+                router.patch('recurring-versions/:id', [RecurringController, 'updateVersion'])
+                router.post('recurring-versions/:id/approve', [
+                  RecurringController,
+                  'approveVersion',
+                ])
+                router.post('recurring-versions/:id/discard', [
+                  RecurringController,
+                  'discardVersion',
+                ])
+                router.get('collections', [CollectionsController, 'index'])
+                router.get('collections/:customerId', [CollectionsController, 'show'])
+                router.post('collections/:customerId/promises', [
+                  CollectionsController,
+                  'storePromise',
+                ])
+                router.post('collections/:customerId/activities', [
+                  CollectionsController,
+                  'storeActivity',
+                ])
+                router.post('collection-promises/:id/cancel', [
+                  CollectionsController,
+                  'cancelPromise',
+                ])
+                router.get('notes', [SalesNotesController, 'index'])
+                router.get('notes/options', [SalesNotesController, 'options'])
+                router.get('notes/search/invoices', [SalesNotesController, 'searchInvoices'])
+                router.get('notes/eligible/:invoiceId', [SalesNotesController, 'eligible'])
+                router.post('notes', [SalesNotesController, 'store'])
+                router.get('notes/:id', [SalesNotesController, 'show'])
+                router.get('notes/:id/pdf', [SalesNotesController, 'pdf'])
+                router.patch('notes/:id', [SalesNotesController, 'update'])
+                router.post('notes/:id/issue', [SalesNotesController, 'issue'])
+                router.post('notes/:id/discard', [SalesNotesController, 'discard'])
+                router.post('notes/:id/apply-credit', [SalesNotesController, 'applyCredit'])
+                router.post('notes/:id/refunds', [SalesNotesController, 'storeRefund'])
+                router.post('refunds/:id/confirm', [SalesNotesController, 'confirmRefund'])
+                router.post('refunds/:id/reject', [SalesNotesController, 'rejectRefund'])
+                router.post('refunds/:id/cancel', [SalesNotesController, 'cancelRefund'])
+                router.get('orders', [OrdersController, 'index'])
+                router.get('orders/options', [OrdersController, 'options'])
+                router.get('orders/addresses/:customerId', [OrdersController, 'addresses'])
+                router.get('orders/search/customers', [OrdersController, 'searchCustomers'])
+                router.get('orders/search/products', [OrdersController, 'searchProducts'])
+                router.post('orders', [OrdersController, 'store'])
+                router.post('orders/from-quote', [OrdersController, 'fromQuote'])
+                router.get('orders/:id', [OrdersController, 'show'])
+                router.patch('orders/:id', [OrdersController, 'update'])
+                router.post('orders/:id/submit', [OrdersController, 'submit'])
+                router.post('orders/:id/approve', [OrdersController, 'approve'])
+                router.post('orders/:id/reject', [OrdersController, 'reject'])
+                router.post('orders/:id/reserve', [OrdersController, 'reserve'])
+                router.post('orders/:id/release', [OrdersController, 'release'])
+                router.post('orders/:id/deliver', [OrdersController, 'deliver'])
+                router.post('orders/:id/returns', [OrdersController, 'returnGoods'])
+                router.post('orders/:id/close', [OrdersController, 'close'])
+                router.post('orders/:id/cancel', [OrdersController, 'cancel'])
+                router.get('quotes', [QuotesController, 'index'])
+                router.get('quotes/options', [QuotesController, 'options'])
+                router.get('quotes/search/customers', [QuotesController, 'searchCustomers'])
+                router.get('quotes/search/products', [QuotesController, 'searchProducts'])
+                router.post('quotes', [QuotesController, 'store'])
+                router.get('quotes/:id', [QuotesController, 'show'])
+                router.patch('quotes/:id', [QuotesController, 'update'])
+                router.post('quotes/:id/submit', [QuotesController, 'submit'])
+                router.post('quotes/:id/approve', [QuotesController, 'approve'])
+                router.post('quotes/:id/reject', [QuotesController, 'reject'])
+                router.post('quotes/:id/send', [QuotesController, 'send'])
+                router.post('quotes/:id/accept', [QuotesController, 'accept'])
+                router.post('quotes/:id/decline', [QuotesController, 'decline'])
+                router.post('quotes/:id/revise', [QuotesController, 'revise'])
+                router.post('quotes/:id/cancel', [QuotesController, 'cancel'])
+                router.get('pricing/search/customers', [PricingController, 'searchCustomers'])
+                router.get('pricing/search/products', [PricingController, 'searchProducts'])
+              })
+              .prefix('sales')
+              .use(middleware.entitled({ feature: 'sales' }))
+
+            // Finanças (Prompt 11): tesouraria — contas financeiras, caixas, movimentos e transferências.
+            router
+              .group(() => {
+                router.get('options', [TreasuryController, 'options'])
+                router.get('categories', [TreasuryController, 'categories'])
+                router.post('categories', [TreasuryController, 'storeCategory'])
+                router.patch('categories/:id', [TreasuryController, 'updateCategory'])
+                router.get('accounts', [TreasuryController, 'accounts'])
+                router.post('accounts', [TreasuryController, 'storeAccount'])
+                router.get('accounts/:id', [TreasuryController, 'showAccount'])
+                router.patch('accounts/:id', [TreasuryController, 'updateAccount'])
+                router.get('accounts/:id/sessions', [TreasuryController, 'sessions'])
+                router.post('accounts/:id/sessions', [TreasuryController, 'openSession'])
+                router.post('cash-sessions/:id/close', [TreasuryController, 'closeSession'])
+                router.get('transactions', [TreasuryController, 'transactions'])
+                router.post('transactions', [TreasuryController, 'storeMovement'])
+                router.post('transfers', [TreasuryController, 'storeTransfer'])
+                router.get('transactions/:id', [TreasuryController, 'showTransaction'])
+                router.post('transactions/:id/confirm', [TreasuryController, 'confirm'])
+                router.post('transactions/:id/cancel', [TreasuryController, 'cancel'])
+                router.post('transactions/:id/reverse', [TreasuryController, 'reverse'])
+                router.get('events', [TreasuryController, 'events'])
+                router.post('events/:id/retry', [TreasuryController, 'retryEvent'])
+                router.get('titles', [TitlesController, 'index'])
+                router.get('titles/aging', [TitlesController, 'aging'])
+                router.post('titles/sync', [TitlesController, 'sync'])
+                router.get('titles/:id', [TitlesController, 'show'])
+                router.post('titles/:id/installments', [TitlesController, 'replan'])
+                router.get('payments', [PaymentsController, 'index'])
+                router.get('payments/options', [PaymentsController, 'options'])
+                router.get('payments/open-titles', [PaymentsController, 'openTitles'])
+                router.post('payments', [PaymentsController, 'store'])
+                router.get('payments/:id', [PaymentsController, 'show'])
+                router.post('payments/:id/confirm', [PaymentsController, 'confirm'])
+                router.post('payments/:id/cancel', [PaymentsController, 'cancel'])
+                router.get('batches', [BatchesController, 'index'])
+                router.post('batches', [BatchesController, 'store'])
+                router.get('batches/options', [BatchesController, 'options'])
+                router.get('batches/:id', [BatchesController, 'show'])
+                router.get('batches/:id/candidates', [BatchesController, 'candidates'])
+                router.post('batches/:id/instructions', [BatchesController, 'addInstructions'])
+                router.post('batches/:id/instructions/:titleId/remove', [
+                  BatchesController,
+                  'removeInstruction',
+                ])
+                router.post('batches/:id/submit', [BatchesController, 'submit'])
+                router.post('batches/:id/approve', [BatchesController, 'approve'])
+                router.post('batches/:id/reject', [BatchesController, 'reject'])
+                router.post('batches/:id/cancel', [BatchesController, 'cancel'])
+                router.post('batches/:id/execute', [BatchesController, 'execute'])
+                router.get('statements', [BankStatementsController, 'index'])
+                router.post('statements', [BankStatementsController, 'store'])
+                router.get('statements/options', [BankStatementsController, 'options'])
+                router.post('statements/preview', [BankStatementsController, 'preview'])
+                router.get('statements/:id', [BankStatementsController, 'show'])
+                router.get('statements/:id/lines', [BankStatementsController, 'lines'])
+                router.get('statements/:id/file', [BankStatementsController, 'file'])
+                router.post('statements/:id/cancel', [BankStatementsController, 'cancel'])
+                router.get('settings', [PaymentsController, 'settings'])
+                router.put('settings/:legalEntityId', [PaymentsController, 'updateSettings'])
+              })
+              .prefix('finance')
+              .use(middleware.entitled({ feature: 'finance' }))
 
             // Anexos: o acesso (e a funcionalidade) herda do registo a que pertencem.
             router.get('attachments', [AttachmentsController, 'index'])

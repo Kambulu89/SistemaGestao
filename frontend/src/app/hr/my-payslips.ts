@@ -5,7 +5,7 @@ import { PageHeader } from '../ui/page-header';
 import { ErrorState, Skeleton } from '../ui/states';
 import { ToastService } from '../ui/toasts';
 import { monthName, type MyPayslip, RUN_KIND } from './payroll-model';
-import { saveFile } from './save-file';
+import { saveFile } from '../ui/save-file';
 
 /** Os recibos de vencimento do próprio (lotes fechados), em PDF. Ninguém mais os vê aqui. */
 @Component({

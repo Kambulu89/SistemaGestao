@@ -476,7 +476,7 @@ export class CountService {
            from stock_counts c
            join warehouses w on w.tenant_id = c.tenant_id and w.id = c.warehouse_id
            left join warehouse_locations loc on loc.tenant_id = c.tenant_id and loc.id = c.location_id
-          where ${cl} order by c.created_at desc limit ? offset ?`,
+          where ${cl} order by c.created_at desc, c.id limit ? offset ?`,
         [...params, f.limit, f.offset] as never[]
       )
       const count = await scope.trx.rawQuery(

@@ -2,7 +2,7 @@ import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { constraintOf } from '#shared/db/sql'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
 import { audit } from '#modules/audit/index'
-import { permissionScope, type PermissionScope } from '#modules/rbac/index'
+import { permissionScopes, type PermissionScope } from '#modules/rbac/index'
 import { legalEntityFacts, orgReferenceFacts } from '#modules/organization/index'
 import { isValidIban } from '#modules/settings/index'
 import { PLACEMENT_KEYS } from '#modules/hr/domain/contracts'
@@ -149,10 +149,10 @@ export const EMPLOYEE_SORT_FIELDS = Object.keys(SORT_COLUMNS) as (keyof typeof S
 
 /** Âmbitos das três permissões do RH para o actor (uma consulta por permissão). */
 async function scopes(scope: TenantScope) {
-  const [read, manage, sensitive] = await Promise.all([
-    permissionScope(scope, 'hr.read'),
-    permissionScope(scope, 'hr.manage'),
-    permissionScope(scope, 'hr.sensitive'),
+  const [read, manage, sensitive] = await permissionScopes(scope, [
+    'hr.read',
+    'hr.manage',
+    'hr.sensitive',
   ])
   return { read, manage, sensitive }
 }

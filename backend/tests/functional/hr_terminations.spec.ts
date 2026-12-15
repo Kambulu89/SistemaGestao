@@ -390,7 +390,9 @@ test.group('RH | cessação (7.11)', (group) => {
     )
     // Lote EXTRA da liquidação (no mês do último dia), com os valores do processo.
     t = ok(await o.api.post(`${T}/${t.id}/settlement`, { expectedVersion: t.version }), 200)
-    assert.match(t.settlementRun.code, /^PS-202611-\d{3}$/)
+    // No mês do último dia (Nov/2026) ou no corrente, se já for posterior.
+    const runMonth = [new Date().toISOString().slice(0, 7).replace('-', ''), '202611'].sort().pop()
+    assert.match(t.settlementRun.code, new RegExp(`^PS-${runMonth}-\\d{3}$`))
     assert.equal(
       code(await o.api.post(`${T}/${t.id}/settlement`, { expectedVersion: t.version })),
       'INVALID_STATE'

@@ -1,3 +1,4 @@
+import { inSeries } from '#shared/in_series'
 import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { isUuid } from '#shared/db/sql'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
@@ -380,7 +381,7 @@ export class EvaluationService {
           rfqs: [...rfqs.values()],
         },
         sla: await slaOutcomes(scope, f, supplierId),
-        history: await Promise.all(history.map((h) => publishedView(scope, h.id))),
+        history: await inSeries(history.map((h) => () => publishedView(scope, h.id))),
         can: { publish: s.manage.tenant },
       }
     })

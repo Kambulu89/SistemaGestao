@@ -68,7 +68,7 @@ const SORT_COLUMNS: Record<EntrySortField, string> = {
 }
 
 function orderBy(sort?: { field: EntrySortField; direction: 'asc' | 'desc' }) {
-  if (!sort) return 'e.entry_date desc, e.created_at desc'
+  if (!sort) return 'e.entry_date desc, e.created_at desc, e.id'
   const dir = sort.direction === 'desc' ? 'desc' : 'asc'
   return `${SORT_COLUMNS[sort.field]} ${dir} nulls last, e.entry_date desc, e.created_at desc, e.id`
 }

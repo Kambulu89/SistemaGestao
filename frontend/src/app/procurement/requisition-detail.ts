@@ -68,7 +68,7 @@ type ReasonKind = 'reject' | 'cancel' | 'close';
               ({{ money(x.totalFunctional, null) }} em moeda funcional)
             }
           </p>
-          @for (m of messages(x); track m) {
+          @for (m of messages(x); track $index) {
             <p class="text-sm text-muted">{{ m }}</p>
           }
           @if (kind() === null && act.error(); as err) {

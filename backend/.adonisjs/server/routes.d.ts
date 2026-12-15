@@ -584,6 +584,233 @@ export type ScannedRoutes = {
     'suppliers.settings_index': { paramsTuple: [ParamValue]; params: {'kind': ParamValue} }
     'suppliers.settings_store': { paramsTuple: [ParamValue]; params: {'kind': ParamValue} }
     'suppliers.settings_update': { paramsTuple: [ParamValue,ParamValue]; params: {'kind': ParamValue,'id': ParamValue} }
+    'customers.index': { paramsTuple?: []; params?: {} }
+    'customers.lookup': { paramsTuple?: []; params?: {} }
+    'customers.store': { paramsTuple?: []; params?: {} }
+    'customers.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'customers.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'customers.credit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'customers.status': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'customers.add_address': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'customers.update_address': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'addressId': ParamValue} }
+    'customers.add_contact': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'customers.update_contact': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'contactId': ParamValue} }
+    'customers.current_version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'customers.segments': { paramsTuple?: []; params?: {} }
+    'customers.create_segment': { paramsTuple?: []; params?: {} }
+    'customers.update_segment': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.lists': { paramsTuple?: []; params?: {} }
+    'pricing.create_list': { paramsTuple?: []; params?: {} }
+    'pricing.show_list': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.update_list': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.add_line': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.update_line': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'lineId': ParamValue} }
+    'pricing.remove_line': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'lineId': ParamValue} }
+    'pricing.copy_list': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.submit_list': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.approve_list': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.reject_list': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.deactivate_list': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.rules': { paramsTuple?: []; params?: {} }
+    'pricing.create_rule': { paramsTuple?: []; params?: {} }
+    'pricing.show_rule': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.update_rule': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.submit_rule': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.approve_rule': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.reject_rule': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.deactivate_rule': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.limits': { paramsTuple?: []; params?: {} }
+    'pricing.set_limit': { paramsTuple?: []; params?: {} }
+    'pricing.remove_limit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.resolve': { paramsTuple?: []; params?: {} }
+    'pricing.options': { paramsTuple?: []; params?: {} }
+    'fiscal.codes': { paramsTuple?: []; params?: {} }
+    'fiscal.create_code': { paramsTuple?: []; params?: {} }
+    'fiscal.code': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.update_code': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.add_rate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.update_rate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.delete_rate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.confirm_rate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.retire_rate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.exemptions': { paramsTuple?: []; params?: {} }
+    'fiscal.create_exemption': { paramsTuple?: []; params?: {} }
+    'fiscal.update_exemption': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.confirm_exemption': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.retire_exemption': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.settings': { paramsTuple?: []; params?: {} }
+    'fiscal.set_rounding': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
+    'fiscal.series': { paramsTuple?: []; params?: {} }
+    'fiscal.create_series': { paramsTuple?: []; params?: {} }
+    'fiscal.series_numbers': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.update_series': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.activate_series': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.close_series': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.simulate': { paramsTuple?: []; params?: {} }
+    'fiscal_integration.settings': { paramsTuple?: []; params?: {} }
+    'fiscal_integration.update_settings': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
+    'fiscal_integration.contingency': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
+    'fiscal_integration.index': { paramsTuple?: []; params?: {} }
+    'fiscal_integration.process_queue': { paramsTuple?: []; params?: {} }
+    'fiscal_integration.for_document': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'documentId': ParamValue} }
+    'fiscal_integration.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal_integration.process_one': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal_integration.requeue': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_invoices.index': { paramsTuple?: []; params?: {} }
+    'sales_invoices.options': { paramsTuple?: []; params?: {} }
+    'sales_invoices.search_customers': { paramsTuple?: []; params?: {} }
+    'sales_invoices.search_products': { paramsTuple?: []; params?: {} }
+    'sales_invoices.order_draft': { paramsTuple: [ParamValue]; params: {'orderId': ParamValue} }
+    'sales_invoices.store': { paramsTuple?: []; params?: {} }
+    'sales_invoices.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_invoices.pdf': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_invoices.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_invoices.issue': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_invoices.discard': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_receipts.index': { paramsTuple?: []; params?: {} }
+    'sales_receipts.options': { paramsTuple?: []; params?: {} }
+    'sales_receipts.search_customers': { paramsTuple?: []; params?: {} }
+    'sales_receipts.open_items': { paramsTuple: [ParamValue,ParamValue]; params: {'legalEntityId': ParamValue,'customerId': ParamValue} }
+    'sales_receipts.store': { paramsTuple?: []; params?: {} }
+    'sales_receipts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_receipts.pdf': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_receipts.confirm': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_receipts.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_receipts.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_receipts.apply_advance': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_integration.index': { paramsTuple?: []; params?: {} }
+    'sales_integration.retry_failed': { paramsTuple?: []; params?: {} }
+    'sales_integration.retry': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_integration.for_document': { paramsTuple: [ParamValue]; params: {'documentId': ParamValue} }
+    'sales_integration.settlements': { paramsTuple?: []; params?: {} }
+    'sales_reports.options': { paramsTuple?: []; params?: {} }
+    'sales_reports.show': { paramsTuple: [ParamValue]; params: {'kind': ParamValue} }
+    'recurring.index': { paramsTuple?: []; params?: {} }
+    'recurring.options': { paramsTuple?: []; params?: {} }
+    'recurring.search_customers': { paramsTuple?: []; params?: {} }
+    'recurring.search_products': { paramsTuple?: []; params?: {} }
+    'recurring.generate_all': { paramsTuple?: []; params?: {} }
+    'recurring.store': { paramsTuple?: []; params?: {} }
+    'recurring.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.add_version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.activate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.suspend': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.resume': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.end': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.generate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.update_version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.approve_version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.discard_version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'collections.index': { paramsTuple?: []; params?: {} }
+    'collections.show': { paramsTuple: [ParamValue]; params: {'customerId': ParamValue} }
+    'collections.store_promise': { paramsTuple: [ParamValue]; params: {'customerId': ParamValue} }
+    'collections.store_activity': { paramsTuple: [ParamValue]; params: {'customerId': ParamValue} }
+    'collections.cancel_promise': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.index': { paramsTuple?: []; params?: {} }
+    'sales_notes.options': { paramsTuple?: []; params?: {} }
+    'sales_notes.search_invoices': { paramsTuple?: []; params?: {} }
+    'sales_notes.eligible': { paramsTuple: [ParamValue]; params: {'invoiceId': ParamValue} }
+    'sales_notes.store': { paramsTuple?: []; params?: {} }
+    'sales_notes.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.pdf': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.issue': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.discard': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.apply_credit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.store_refund': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.confirm_refund': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.reject_refund': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.cancel_refund': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.index': { paramsTuple?: []; params?: {} }
+    'orders.options': { paramsTuple?: []; params?: {} }
+    'orders.addresses': { paramsTuple: [ParamValue]; params: {'customerId': ParamValue} }
+    'orders.search_customers': { paramsTuple?: []; params?: {} }
+    'orders.search_products': { paramsTuple?: []; params?: {} }
+    'orders.store': { paramsTuple?: []; params?: {} }
+    'orders.from_quote': { paramsTuple?: []; params?: {} }
+    'orders.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.submit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.approve': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.reserve': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.release': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.deliver': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.return_goods': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.close': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.index': { paramsTuple?: []; params?: {} }
+    'quotes.options': { paramsTuple?: []; params?: {} }
+    'quotes.search_customers': { paramsTuple?: []; params?: {} }
+    'quotes.search_products': { paramsTuple?: []; params?: {} }
+    'quotes.store': { paramsTuple?: []; params?: {} }
+    'quotes.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.submit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.approve': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.send': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.accept': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.decline': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.revise': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.search_customers': { paramsTuple?: []; params?: {} }
+    'pricing.search_products': { paramsTuple?: []; params?: {} }
+    'treasury.options': { paramsTuple?: []; params?: {} }
+    'treasury.categories': { paramsTuple?: []; params?: {} }
+    'treasury.store_category': { paramsTuple?: []; params?: {} }
+    'treasury.update_category': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.accounts': { paramsTuple?: []; params?: {} }
+    'treasury.store_account': { paramsTuple?: []; params?: {} }
+    'treasury.show_account': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.update_account': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.sessions': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.open_session': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.close_session': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.transactions': { paramsTuple?: []; params?: {} }
+    'treasury.store_movement': { paramsTuple?: []; params?: {} }
+    'treasury.store_transfer': { paramsTuple?: []; params?: {} }
+    'treasury.show_transaction': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.confirm': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.reverse': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.events': { paramsTuple?: []; params?: {} }
+    'treasury.retry_event': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'titles.index': { paramsTuple?: []; params?: {} }
+    'titles.aging': { paramsTuple?: []; params?: {} }
+    'titles.sync': { paramsTuple?: []; params?: {} }
+    'titles.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'titles.replan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.index': { paramsTuple?: []; params?: {} }
+    'payments.options': { paramsTuple?: []; params?: {} }
+    'payments.open_titles': { paramsTuple?: []; params?: {} }
+    'payments.store': { paramsTuple?: []; params?: {} }
+    'payments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.confirm': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.index': { paramsTuple?: []; params?: {} }
+    'batches.store': { paramsTuple?: []; params?: {} }
+    'batches.options': { paramsTuple?: []; params?: {} }
+    'batches.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.candidates': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.add_instructions': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.remove_instruction': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'titleId': ParamValue} }
+    'batches.submit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.approve': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.execute': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.index': { paramsTuple?: []; params?: {} }
+    'bank_statements.store': { paramsTuple?: []; params?: {} }
+    'bank_statements.options': { paramsTuple?: []; params?: {} }
+    'bank_statements.preview': { paramsTuple?: []; params?: {} }
+    'bank_statements.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.lines': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.file': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.settings': { paramsTuple?: []; params?: {} }
+    'payments.update_settings': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.store': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -827,6 +1054,96 @@ export type ScannedRoutes = {
     'invoices.tolerances': { paramsTuple?: []; params?: {} }
     'purchase_requisitions.levels': { paramsTuple?: []; params?: {} }
     'suppliers.settings_index': { paramsTuple: [ParamValue]; params: {'kind': ParamValue} }
+    'customers.index': { paramsTuple?: []; params?: {} }
+    'customers.lookup': { paramsTuple?: []; params?: {} }
+    'customers.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'customers.current_version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'customers.segments': { paramsTuple?: []; params?: {} }
+    'pricing.lists': { paramsTuple?: []; params?: {} }
+    'pricing.show_list': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.rules': { paramsTuple?: []; params?: {} }
+    'pricing.show_rule': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.limits': { paramsTuple?: []; params?: {} }
+    'pricing.options': { paramsTuple?: []; params?: {} }
+    'fiscal.codes': { paramsTuple?: []; params?: {} }
+    'fiscal.code': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.exemptions': { paramsTuple?: []; params?: {} }
+    'fiscal.settings': { paramsTuple?: []; params?: {} }
+    'fiscal.series': { paramsTuple?: []; params?: {} }
+    'fiscal.series_numbers': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal_integration.settings': { paramsTuple?: []; params?: {} }
+    'fiscal_integration.index': { paramsTuple?: []; params?: {} }
+    'fiscal_integration.for_document': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'documentId': ParamValue} }
+    'fiscal_integration.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_invoices.index': { paramsTuple?: []; params?: {} }
+    'sales_invoices.options': { paramsTuple?: []; params?: {} }
+    'sales_invoices.search_customers': { paramsTuple?: []; params?: {} }
+    'sales_invoices.search_products': { paramsTuple?: []; params?: {} }
+    'sales_invoices.order_draft': { paramsTuple: [ParamValue]; params: {'orderId': ParamValue} }
+    'sales_invoices.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_invoices.pdf': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_receipts.index': { paramsTuple?: []; params?: {} }
+    'sales_receipts.options': { paramsTuple?: []; params?: {} }
+    'sales_receipts.search_customers': { paramsTuple?: []; params?: {} }
+    'sales_receipts.open_items': { paramsTuple: [ParamValue,ParamValue]; params: {'legalEntityId': ParamValue,'customerId': ParamValue} }
+    'sales_receipts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_receipts.pdf': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_integration.index': { paramsTuple?: []; params?: {} }
+    'sales_integration.for_document': { paramsTuple: [ParamValue]; params: {'documentId': ParamValue} }
+    'sales_integration.settlements': { paramsTuple?: []; params?: {} }
+    'sales_reports.options': { paramsTuple?: []; params?: {} }
+    'sales_reports.show': { paramsTuple: [ParamValue]; params: {'kind': ParamValue} }
+    'recurring.index': { paramsTuple?: []; params?: {} }
+    'recurring.options': { paramsTuple?: []; params?: {} }
+    'recurring.search_customers': { paramsTuple?: []; params?: {} }
+    'recurring.search_products': { paramsTuple?: []; params?: {} }
+    'recurring.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'collections.index': { paramsTuple?: []; params?: {} }
+    'collections.show': { paramsTuple: [ParamValue]; params: {'customerId': ParamValue} }
+    'sales_notes.index': { paramsTuple?: []; params?: {} }
+    'sales_notes.options': { paramsTuple?: []; params?: {} }
+    'sales_notes.search_invoices': { paramsTuple?: []; params?: {} }
+    'sales_notes.eligible': { paramsTuple: [ParamValue]; params: {'invoiceId': ParamValue} }
+    'sales_notes.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.pdf': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.index': { paramsTuple?: []; params?: {} }
+    'orders.options': { paramsTuple?: []; params?: {} }
+    'orders.addresses': { paramsTuple: [ParamValue]; params: {'customerId': ParamValue} }
+    'orders.search_customers': { paramsTuple?: []; params?: {} }
+    'orders.search_products': { paramsTuple?: []; params?: {} }
+    'orders.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.index': { paramsTuple?: []; params?: {} }
+    'quotes.options': { paramsTuple?: []; params?: {} }
+    'quotes.search_customers': { paramsTuple?: []; params?: {} }
+    'quotes.search_products': { paramsTuple?: []; params?: {} }
+    'quotes.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.search_customers': { paramsTuple?: []; params?: {} }
+    'pricing.search_products': { paramsTuple?: []; params?: {} }
+    'treasury.options': { paramsTuple?: []; params?: {} }
+    'treasury.categories': { paramsTuple?: []; params?: {} }
+    'treasury.accounts': { paramsTuple?: []; params?: {} }
+    'treasury.show_account': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.sessions': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.transactions': { paramsTuple?: []; params?: {} }
+    'treasury.show_transaction': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.events': { paramsTuple?: []; params?: {} }
+    'titles.index': { paramsTuple?: []; params?: {} }
+    'titles.aging': { paramsTuple?: []; params?: {} }
+    'titles.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.index': { paramsTuple?: []; params?: {} }
+    'payments.options': { paramsTuple?: []; params?: {} }
+    'payments.open_titles': { paramsTuple?: []; params?: {} }
+    'payments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.index': { paramsTuple?: []; params?: {} }
+    'batches.options': { paramsTuple?: []; params?: {} }
+    'batches.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.candidates': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.index': { paramsTuple?: []; params?: {} }
+    'bank_statements.options': { paramsTuple?: []; params?: {} }
+    'bank_statements.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.lines': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.file': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.settings': { paramsTuple?: []; params?: {} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'platform.features': { paramsTuple?: []; params?: {} }
@@ -1058,6 +1375,96 @@ export type ScannedRoutes = {
     'invoices.tolerances': { paramsTuple?: []; params?: {} }
     'purchase_requisitions.levels': { paramsTuple?: []; params?: {} }
     'suppliers.settings_index': { paramsTuple: [ParamValue]; params: {'kind': ParamValue} }
+    'customers.index': { paramsTuple?: []; params?: {} }
+    'customers.lookup': { paramsTuple?: []; params?: {} }
+    'customers.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'customers.current_version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'customers.segments': { paramsTuple?: []; params?: {} }
+    'pricing.lists': { paramsTuple?: []; params?: {} }
+    'pricing.show_list': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.rules': { paramsTuple?: []; params?: {} }
+    'pricing.show_rule': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.limits': { paramsTuple?: []; params?: {} }
+    'pricing.options': { paramsTuple?: []; params?: {} }
+    'fiscal.codes': { paramsTuple?: []; params?: {} }
+    'fiscal.code': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.exemptions': { paramsTuple?: []; params?: {} }
+    'fiscal.settings': { paramsTuple?: []; params?: {} }
+    'fiscal.series': { paramsTuple?: []; params?: {} }
+    'fiscal.series_numbers': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal_integration.settings': { paramsTuple?: []; params?: {} }
+    'fiscal_integration.index': { paramsTuple?: []; params?: {} }
+    'fiscal_integration.for_document': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'documentId': ParamValue} }
+    'fiscal_integration.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_invoices.index': { paramsTuple?: []; params?: {} }
+    'sales_invoices.options': { paramsTuple?: []; params?: {} }
+    'sales_invoices.search_customers': { paramsTuple?: []; params?: {} }
+    'sales_invoices.search_products': { paramsTuple?: []; params?: {} }
+    'sales_invoices.order_draft': { paramsTuple: [ParamValue]; params: {'orderId': ParamValue} }
+    'sales_invoices.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_invoices.pdf': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_receipts.index': { paramsTuple?: []; params?: {} }
+    'sales_receipts.options': { paramsTuple?: []; params?: {} }
+    'sales_receipts.search_customers': { paramsTuple?: []; params?: {} }
+    'sales_receipts.open_items': { paramsTuple: [ParamValue,ParamValue]; params: {'legalEntityId': ParamValue,'customerId': ParamValue} }
+    'sales_receipts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_receipts.pdf': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_integration.index': { paramsTuple?: []; params?: {} }
+    'sales_integration.for_document': { paramsTuple: [ParamValue]; params: {'documentId': ParamValue} }
+    'sales_integration.settlements': { paramsTuple?: []; params?: {} }
+    'sales_reports.options': { paramsTuple?: []; params?: {} }
+    'sales_reports.show': { paramsTuple: [ParamValue]; params: {'kind': ParamValue} }
+    'recurring.index': { paramsTuple?: []; params?: {} }
+    'recurring.options': { paramsTuple?: []; params?: {} }
+    'recurring.search_customers': { paramsTuple?: []; params?: {} }
+    'recurring.search_products': { paramsTuple?: []; params?: {} }
+    'recurring.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'collections.index': { paramsTuple?: []; params?: {} }
+    'collections.show': { paramsTuple: [ParamValue]; params: {'customerId': ParamValue} }
+    'sales_notes.index': { paramsTuple?: []; params?: {} }
+    'sales_notes.options': { paramsTuple?: []; params?: {} }
+    'sales_notes.search_invoices': { paramsTuple?: []; params?: {} }
+    'sales_notes.eligible': { paramsTuple: [ParamValue]; params: {'invoiceId': ParamValue} }
+    'sales_notes.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.pdf': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.index': { paramsTuple?: []; params?: {} }
+    'orders.options': { paramsTuple?: []; params?: {} }
+    'orders.addresses': { paramsTuple: [ParamValue]; params: {'customerId': ParamValue} }
+    'orders.search_customers': { paramsTuple?: []; params?: {} }
+    'orders.search_products': { paramsTuple?: []; params?: {} }
+    'orders.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.index': { paramsTuple?: []; params?: {} }
+    'quotes.options': { paramsTuple?: []; params?: {} }
+    'quotes.search_customers': { paramsTuple?: []; params?: {} }
+    'quotes.search_products': { paramsTuple?: []; params?: {} }
+    'quotes.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.search_customers': { paramsTuple?: []; params?: {} }
+    'pricing.search_products': { paramsTuple?: []; params?: {} }
+    'treasury.options': { paramsTuple?: []; params?: {} }
+    'treasury.categories': { paramsTuple?: []; params?: {} }
+    'treasury.accounts': { paramsTuple?: []; params?: {} }
+    'treasury.show_account': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.sessions': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.transactions': { paramsTuple?: []; params?: {} }
+    'treasury.show_transaction': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.events': { paramsTuple?: []; params?: {} }
+    'titles.index': { paramsTuple?: []; params?: {} }
+    'titles.aging': { paramsTuple?: []; params?: {} }
+    'titles.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.index': { paramsTuple?: []; params?: {} }
+    'payments.options': { paramsTuple?: []; params?: {} }
+    'payments.open_titles': { paramsTuple?: []; params?: {} }
+    'payments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.index': { paramsTuple?: []; params?: {} }
+    'batches.options': { paramsTuple?: []; params?: {} }
+    'batches.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.candidates': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.index': { paramsTuple?: []; params?: {} }
+    'bank_statements.options': { paramsTuple?: []; params?: {} }
+    'bank_statements.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.lines': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.file': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.settings': { paramsTuple?: []; params?: {} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'platform.features': { paramsTuple?: []; params?: {} }
@@ -1337,6 +1744,117 @@ export type ScannedRoutes = {
     'evaluations.publish': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'purchase_requisitions.create_level': { paramsTuple?: []; params?: {} }
     'suppliers.settings_store': { paramsTuple: [ParamValue]; params: {'kind': ParamValue} }
+    'customers.store': { paramsTuple?: []; params?: {} }
+    'customers.credit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'customers.status': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'customers.add_address': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'customers.add_contact': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'customers.create_segment': { paramsTuple?: []; params?: {} }
+    'pricing.create_list': { paramsTuple?: []; params?: {} }
+    'pricing.add_line': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.copy_list': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.submit_list': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.approve_list': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.reject_list': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.deactivate_list': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.create_rule': { paramsTuple?: []; params?: {} }
+    'pricing.submit_rule': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.approve_rule': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.reject_rule': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.deactivate_rule': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.resolve': { paramsTuple?: []; params?: {} }
+    'fiscal.create_code': { paramsTuple?: []; params?: {} }
+    'fiscal.add_rate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.confirm_rate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.retire_rate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.create_exemption': { paramsTuple?: []; params?: {} }
+    'fiscal.confirm_exemption': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.retire_exemption': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.create_series': { paramsTuple?: []; params?: {} }
+    'fiscal.activate_series': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.close_series': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.simulate': { paramsTuple?: []; params?: {} }
+    'fiscal_integration.contingency': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
+    'fiscal_integration.process_queue': { paramsTuple?: []; params?: {} }
+    'fiscal_integration.process_one': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal_integration.requeue': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_invoices.store': { paramsTuple?: []; params?: {} }
+    'sales_invoices.issue': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_invoices.discard': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_receipts.store': { paramsTuple?: []; params?: {} }
+    'sales_receipts.confirm': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_receipts.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_receipts.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_receipts.apply_advance': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_integration.retry_failed': { paramsTuple?: []; params?: {} }
+    'sales_integration.retry': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.generate_all': { paramsTuple?: []; params?: {} }
+    'recurring.store': { paramsTuple?: []; params?: {} }
+    'recurring.add_version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.activate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.suspend': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.resume': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.end': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.generate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.approve_version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.discard_version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'collections.store_promise': { paramsTuple: [ParamValue]; params: {'customerId': ParamValue} }
+    'collections.store_activity': { paramsTuple: [ParamValue]; params: {'customerId': ParamValue} }
+    'collections.cancel_promise': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.store': { paramsTuple?: []; params?: {} }
+    'sales_notes.issue': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.discard': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.apply_credit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.store_refund': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.confirm_refund': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.reject_refund': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.cancel_refund': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.store': { paramsTuple?: []; params?: {} }
+    'orders.from_quote': { paramsTuple?: []; params?: {} }
+    'orders.submit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.approve': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.reserve': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.release': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.deliver': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.return_goods': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.close': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.store': { paramsTuple?: []; params?: {} }
+    'quotes.submit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.approve': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.send': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.accept': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.decline': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.revise': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.store_category': { paramsTuple?: []; params?: {} }
+    'treasury.store_account': { paramsTuple?: []; params?: {} }
+    'treasury.open_session': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.close_session': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.store_movement': { paramsTuple?: []; params?: {} }
+    'treasury.store_transfer': { paramsTuple?: []; params?: {} }
+    'treasury.confirm': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.reverse': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.retry_event': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'titles.sync': { paramsTuple?: []; params?: {} }
+    'titles.replan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.store': { paramsTuple?: []; params?: {} }
+    'payments.confirm': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payments.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.store': { paramsTuple?: []; params?: {} }
+    'batches.add_instructions': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.remove_instruction': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'titleId': ParamValue} }
+    'batches.submit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.approve': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'batches.execute': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'bank_statements.store': { paramsTuple?: []; params?: {} }
+    'bank_statements.preview': { paramsTuple?: []; params?: {} }
+    'bank_statements.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'attachments.store': { paramsTuple?: []; params?: {} }
     'platform.create_plan': { paramsTuple?: []; params?: {} }
     'platform.publish_plan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1361,6 +1879,9 @@ export type ScannedRoutes = {
     'payroll.delete_rule_set': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'terminations.remove_line': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'lineId': ParamValue} }
     'rfqs.uninvite': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.remove_line': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'lineId': ParamValue} }
+    'pricing.remove_limit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.delete_rate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'attachments.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'platform.remove_override': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'feature': ParamValue} }
   }
@@ -1416,6 +1937,25 @@ export type ScannedRoutes = {
     'suppliers.update_contact': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'contactId': ParamValue} }
     'purchase_requisitions.update_level': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'suppliers.settings_update': { paramsTuple: [ParamValue,ParamValue]; params: {'kind': ParamValue,'id': ParamValue} }
+    'customers.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'customers.update_address': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'addressId': ParamValue} }
+    'customers.update_contact': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'contactId': ParamValue} }
+    'customers.update_segment': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.update_list': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'pricing.update_line': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'lineId': ParamValue} }
+    'pricing.update_rule': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.update_code': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.update_rate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.update_exemption': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'fiscal.update_series': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_invoices.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'recurring.update_version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_notes.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'orders.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'quotes.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.update_category': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'treasury.update_account': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'platform.update_plan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'platform.update_tenant': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
@@ -1444,6 +1984,10 @@ export type ScannedRoutes = {
     'procurement_finance.update_budget': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'evaluations.set_weights': { paramsTuple?: []; params?: {} }
     'invoices.set_tolerances': { paramsTuple?: []; params?: {} }
+    'pricing.set_limit': { paramsTuple?: []; params?: {} }
+    'fiscal.set_rounding': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
+    'fiscal_integration.update_settings': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
+    'payments.update_settings': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
     'platform.set_override': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'feature': ParamValue} }
   }
 }

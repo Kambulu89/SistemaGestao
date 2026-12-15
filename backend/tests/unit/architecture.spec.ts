@@ -34,3 +34,38 @@ test.group('arquitectura | fronteiras dos módulos', () => {
     assert.deepEqual(offenders, [])
   })
 })
+
+/*
+ * Tabelas com `tenant_id` mas sem RLS (plano de controlo; decisão D-078). A RLS não as protege, por isso só os ficheiros
+ * auditados as podem ler ou escrever: aí o tenant vem sempre do servidor (contexto resolvido, membership lida sob RLS
+ * ou rotas /platform só para administradores da plataforma), nunca do pedido de um utilizador de empresa.
+ */
+const UNPROTECTED_TENANT_TABLES: Record<string, string[]> = {
+  one_time_tokens: [
+    'app/modules/identity/infrastructure/token_repository.ts',
+    'app/modules/identity/application/account_service.ts',
+  ],
+  subscriptions: ['app/modules/subscription/infrastructure/subscription_repository.ts'],
+  subscription_events: ['app/modules/subscription/infrastructure/subscription_repository.ts'],
+  tenant_entitlement_overrides: [
+    'app/modules/subscription/infrastructure/subscription_repository.ts',
+  ],
+}
+
+test.group('arquitectura | tabelas de tenant sem RLS', () => {
+  test('só os ficheiros auditados lêem ou escrevem as tabelas de tenant sem RLS', ({ assert }) => {
+    const violations: string[] = []
+    for (const file of files(join(root, 'app'))) {
+      const rel = relative(root, file)
+      if (rel === 'app/modules/tenancy/domain/platform_tables.ts') continue
+      const source = readFileSync(file, 'utf8')
+      for (const [table, allowed] of Object.entries(UNPROTECTED_TENANT_TABLES))
+        if (
+          new RegExp(`\\b(from|join|into|update|table)\\s+${table}\\b`, 'i').test(source) &&
+          !allowed.includes(rel)
+        )
+          violations.push(`${rel} → ${table}`)
+    }
+    assert.deepEqual(violations, [])
+  })
+})

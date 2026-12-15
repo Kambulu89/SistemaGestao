@@ -667,7 +667,7 @@ export class TransferService {
            from stock_transfers x
            join warehouses sw on sw.tenant_id = x.tenant_id and sw.id = x.source_warehouse_id
            join warehouses dw on dw.tenant_id = x.tenant_id and dw.id = x.dest_warehouse_id
-          where ${cl} order by x.created_at desc limit ? offset ?`,
+          where ${cl} order by x.created_at desc, x.id limit ? offset ?`,
         [...params, f.limit, f.offset] as never[]
       )
       const count = await scope.trx.rawQuery(

@@ -272,6 +272,9 @@ export class CommandPalette {
     this.q.set(value);
     this.active.set(0);
     if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    // Uma resposta ainda em curso de um texto anterior deixa de contar.
+    this.seq++;
     const q = value.trim();
     if (q.length < 2 || !this.workspace.context()) {
       this.hits.set([]);
@@ -279,7 +282,10 @@ export class CommandPalette {
       return;
     }
     this.loading.set(true);
-    this.timer = setTimeout(() => void this.fetch(q), 250);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.fetch(q);
+    }, 250);
   }
 
   private async fetch(q: string) {
