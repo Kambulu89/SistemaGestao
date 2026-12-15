@@ -79,6 +79,15 @@ export const NAVIGATION: NavGroup[] = [
         section: 'Tesouraria',
       },
       {
+        label: 'Conciliação bancária',
+        path: '/financas/conciliacao',
+        icon: 'check',
+        anyOf: ['finance.reconciliation.read', 'finance.reconciliation.manage'],
+        feature: 'finance',
+        anyScope: true,
+        section: 'Tesouraria',
+      },
+      {
         label: 'Liquidações por entidade',
         path: '/financas/liquidacoes',
         icon: 'settings',

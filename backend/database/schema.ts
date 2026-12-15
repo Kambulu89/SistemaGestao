@@ -2458,6 +2458,107 @@ export class FinancePaymentSchema extends BaseModel {
   declare version: number
 }
 
+export class FinanceReconciliationItemSchema extends BaseModel {
+  static $columns = ['active', 'amount', 'createdAt', 'createdBy', 'financialAccountId', 'id', 'reconciliationId', 'statementLineId', 'tenantId', 'transactionId', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = FinanceReconciliationItemSchema.$columns
+  @column()
+  declare active: boolean
+  @column()
+  declare amount: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column()
+  declare financialAccountId: string
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare reconciliationId: string
+  @column()
+  declare statementLineId: string | null
+  @column()
+  declare tenantId: string
+  @column()
+  declare transactionId: string | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
+export class FinanceReconciliationRuleSchema extends BaseModel {
+  static $columns = ['amountTolerance', 'createdAt', 'createdBy', 'dateWindowDays', 'financialAccountId', 'id', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = FinanceReconciliationRuleSchema.$columns
+  @column()
+  declare amountTolerance: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column()
+  declare dateWindowDays: number
+  @column()
+  declare financialAccountId: string
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare tenantId: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
+export class FinanceReconciliationSchema extends BaseModel {
+  static $columns = ['createdAt', 'createdBy', 'criteria', 'financialAccountId', 'id', 'legalEntityId', 'linesCount', 'linesTotal', 'method', 'note', 'status', 'tenantId', 'transactionsCount', 'transactionsTotal', 'undoReason', 'undoneAt', 'undoneBy', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = FinanceReconciliationSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column()
+  declare criteria: any
+  @column()
+  declare financialAccountId: string
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare legalEntityId: string
+  @column()
+  declare linesCount: number
+  @column()
+  declare linesTotal: string
+  @column()
+  declare method: string
+  @column()
+  declare note: string | null
+  @column()
+  declare status: string
+  @column()
+  declare tenantId: string
+  @column()
+  declare transactionsCount: number
+  @column()
+  declare transactionsTotal: string
+  @column()
+  declare undoReason: string | null
+  @column.dateTime()
+  declare undoneAt: DateTime | null
+  @column()
+  declare undoneBy: string | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
 export class FinanceSettingSchema extends BaseModel {
   static $columns = ['createdAt', 'createdBy', 'id', 'legalEntityId', 'settlementInFinance', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
   $columns = FinanceSettingSchema.$columns

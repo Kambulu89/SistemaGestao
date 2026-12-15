@@ -601,5 +601,13 @@ pagamento individual), cada um num savepoint, com as linhas recusadas pela orige
 (`docs/formats/extracto-sg-1.md`, leitura pura em `finance/domain/statements.ts`); `finance_bank_statements` com o
 ficheiro original (texto e SHA-256) e `CHECK` de saldos que fecham, únicos por ficheiro e número por conta; linhas com
 referência única por conta; importação inteira ou nada, contínua com o último extracto da conta (sob bloqueio da conta),
-fixa por gatilhos; só o último se anula; não mexe nos saldos da tesouraria; permissões `finance.statements.read|import`.
+fixa por gatilhos; só o último se anula; não mexe nos saldos da tesouraria; permissões `finance.statements.read|import`. Conciliação
+bancária (11.6): `finance_reconciliations` (grupo de linhas e movimentos confirmados da mesma conta; `CHECK` de somas
+iguais e nunca N:M; activa é fixa e só se desfaz com motivo) com `finance_reconciliation_items` (índices únicos
+parciais: uma linha e um movimento numa só conciliação activa) e `finance_reconciliation_rules` por conta (janela de
+datas e tolerância; sem regra, o estrito); a automática (pura, `finance/domain/reconciliation.ts`) só liga 1:1 quando
+a escolha é única nos dois sentidos e guarda os critérios; a manual 1:N tem de fechar e pode executar recebimentos
+pendentes (`executePaymentIn`, outra pessoa com `finance.payments.confirm`); tudo sob o bloqueio da conta; o extracto
+com linhas conciliadas não se anula (serviço e gatilho); não mexe em saldos nem lança; permissões
+`finance.reconciliation.read|manage`.
 

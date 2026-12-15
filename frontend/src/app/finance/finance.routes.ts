@@ -14,6 +14,7 @@ const READ = [
 const PAYMENTS = ['finance.payments.read', 'finance.payments.manage', 'finance.payments.confirm'];
 const TITLES = ['finance.titles.read', 'finance.titles.manage'];
 const STATEMENTS = ['finance.statements.read', 'finance.statements.import'];
+const RECONCILIATION = ['finance.reconciliation.read', 'finance.reconciliation.manage'];
 const BATCHES = [
   'finance.batches.read',
   'finance.batches.manage',
@@ -177,6 +178,24 @@ export const FINANCE_ROUTES: Routes = [
         path: ':id',
         title: 'Extracto bancário',
         loadComponent: () => import('./statement-detail').then((m) => m.FinanceStatementDetail),
+      },
+    ],
+  },
+  {
+    path: 'conciliacao',
+    title: 'Conciliação bancária',
+    canActivate: [accessGuard],
+    data: { anyOf: RECONCILIATION, anyScope: true },
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./reconciliation').then((m) => m.FinanceReconciliation),
+      },
+      {
+        path: ':id',
+        title: 'Conciliação da conta',
+        loadComponent: () =>
+          import('./reconciliation-workspace').then((m) => m.FinanceReconciliationWorkspace),
       },
     ],
   },
