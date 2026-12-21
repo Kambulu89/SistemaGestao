@@ -22,3 +22,4 @@ export { FinanceReconciliationService } from '#modules/finance/application/recon
 export { FinancePaymentReversalService } from '#modules/finance/application/payment_reversals_service'
 export { FinanceRefundService } from '#modules/finance/application/refunds_service'
 export { FinanceSupplierAdvanceService } from '#modules/finance/application/supplier_advances_service'
+export { FinanceCollectionService } from '#modules/finance/application/collections_service'

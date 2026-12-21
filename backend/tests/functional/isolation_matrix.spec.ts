@@ -1124,6 +1124,22 @@ async function populate(client: any) {
       [tenant.id, le.id, supplier.id, advPayment.id]
     )
   ).rows[0] as { id: string }
+  // Política de cobrança em rascunho e acção de cobrança da empresa A (11.8), inseridas directamente.
+  const collectionPolicy = (
+    await owner.rawQuery(
+      `insert into finance_collection_policy_versions (tenant_id, legal_entity_id, valid_from, interest_rate, day_count,
+         grace_days, discount_rate, discount_days, levels, source)
+       values (?, ?, '2026-01-01', 10, 365, 0, 0, 0, '[]', 'Fonte A') returning id`,
+      [tenant.id, le.id]
+    )
+  ).rows[0] as { id: string }
+  const collectionAction = (
+    await owner.rawQuery(
+      `insert into finance_collection_actions (tenant_id, legal_entity_id, title_id, policy_version_id, level_no,
+         days_threshold, action, due_on) values (?, ?, ?, ?, 1, 1, 'REMINDER', '2026-06-01') returning id`,
+      [tenant.id, le.id, financeTitle.id, collectionPolicy.id]
+    )
+  ).rows[0] as { id: string }
   // Pedido de estorno pendente da empresa A (11.7a), inserido directamente.
   const paymentReversal = (
     await owner.rawQuery(
@@ -1193,6 +1209,8 @@ async function populate(client: any) {
   )
   const audit = (await as(client, s).get('/api/v1/audit-events?limit=1')).body().data[0]
   return {
+    collectionPolicy,
+    collectionAction,
     supplierAdvance,
     paymentReversal,
     bankStatement,
@@ -2418,6 +2436,46 @@ test.group('isolamento | matriz entre empresas', (group) => {
           reference: 'X',
         }),
       ],
+      [
+        'GET política de cobrança alheia',
+        B.get(`/api/v1/finance/collection-policies/${a.collectionPolicy.id}`),
+      ],
+      [
+        'alterar política de cobrança alheia',
+        B.patch(`/api/v1/finance/collection-policies/${a.collectionPolicy.id}`, { ...v }),
+      ],
+      ...(['submit', 'approve', 'reject'] as const).map(
+        (x) =>
+          [
+            `política de cobrança ${x}`,
+            B.post(`/api/v1/finance/collection-policies/${a.collectionPolicy.id}/${x}`, {
+              ...v,
+              reason: 'xxxxxx',
+            }),
+          ] as [string, any]
+      ),
+      [
+        'política de cobrança em entidade alheia',
+        B.post('/api/v1/finance/collection-policies', { legalEntityId: a.le.id }),
+      ],
+      [
+        'carteira em cobrança de entidade alheia',
+        B.get(`/api/v1/finance/collections?legalEntityId=${a.le.id}`),
+      ],
+      [
+        'gerar acções em entidade alheia',
+        B.post('/api/v1/finance/collections/generate', { legalEntityId: a.le.id }),
+      ],
+      ...(['done', 'cancel'] as const).map(
+        (x) =>
+          [
+            `acção de cobrança ${x}`,
+            B.post(`/api/v1/finance/collection-actions/${a.collectionAction.id}/${x}`, {
+              ...v,
+              result: 'xxxxxx',
+            }),
+          ] as [string, any]
+      ),
       ['GET estorno alheio', B.get(`/api/v1/finance/payment-reversals/${a.paymentReversal.id}`)],
       [
         'executar estorno alheio',
@@ -3720,6 +3778,8 @@ test.group('isolamento | matriz entre empresas', (group) => {
     assert.lengthOf((await B.get('/api/v1/finance/payment-reversals')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/refunds')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/supplier-advances')).body().data, 0)
+    assert.lengthOf((await B.get('/api/v1/finance/collection-actions')).body().data, 0)
+    assert.lengthOf((await B.get('/api/v1/finance/collection-policies')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/reconciliation/accounts')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/reconciliation/matches')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/hr/loans')).body().data, 0)

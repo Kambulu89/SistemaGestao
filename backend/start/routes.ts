@@ -84,6 +84,7 @@ const PaymentReversalsController = () =>
 const FinanceRefundsController = () => import('#modules/finance/http/refunds_controller')
 const SupplierAdvancesController = () =>
   import('#modules/finance/http/supplier_advances_controller')
+const FinanceCollectionsController = () => import('#modules/finance/http/collections_controller')
 const FiscalIntegrationController = () =>
   import('#modules/sales/http/fiscal_integration_controller')
 const IntegrationsController = () => import('#modules/inventory/http/integrations_controller')
@@ -1434,6 +1435,33 @@ router
                 router.get('supplier-advances/options', [SupplierAdvancesController, 'options'])
                 router.get('supplier-advances/:id', [SupplierAdvancesController, 'show'])
                 router.post('supplier-advances/:id/apply', [SupplierAdvancesController, 'apply'])
+                router.get('collection-policies', [FinanceCollectionsController, 'versions'])
+                router.post('collection-policies', [FinanceCollectionsController, 'storeVersion'])
+                router.get('collection-policies/:id', [FinanceCollectionsController, 'version'])
+                router.patch('collection-policies/:id', [
+                  FinanceCollectionsController,
+                  'updateVersion',
+                ])
+                router.post('collection-policies/:id/submit', [
+                  FinanceCollectionsController,
+                  'submit',
+                ])
+                router.post('collection-policies/:id/approve', [
+                  FinanceCollectionsController,
+                  'approve',
+                ])
+                router.post('collection-policies/:id/reject', [
+                  FinanceCollectionsController,
+                  'reject',
+                ])
+                router.get('collections', [FinanceCollectionsController, 'portfolio'])
+                router.post('collections/generate', [FinanceCollectionsController, 'generate'])
+                router.get('collection-actions', [FinanceCollectionsController, 'actions'])
+                router.post('collection-actions/:id/done', [FinanceCollectionsController, 'done'])
+                router.post('collection-actions/:id/cancel', [
+                  FinanceCollectionsController,
+                  'cancelAction',
+                ])
                 router.get('batches', [BatchesController, 'index'])
                 router.post('batches', [BatchesController, 'store'])
                 router.get('batches/options', [BatchesController, 'options'])

@@ -803,6 +803,18 @@ export type ScannedRoutes = {
     'supplier_advances.options': { paramsTuple?: []; params?: {} }
     'supplier_advances.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'supplier_advances.apply': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.versions': { paramsTuple?: []; params?: {} }
+    'finance_collections.store_version': { paramsTuple?: []; params?: {} }
+    'finance_collections.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.update_version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.submit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.approve': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.portfolio': { paramsTuple?: []; params?: {} }
+    'finance_collections.generate': { paramsTuple?: []; params?: {} }
+    'finance_collections.actions': { paramsTuple?: []; params?: {} }
+    'finance_collections.done': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.cancel_action': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.index': { paramsTuple?: []; params?: {} }
     'batches.store': { paramsTuple?: []; params?: {} }
     'batches.options': { paramsTuple?: []; params?: {} }
@@ -1162,6 +1174,10 @@ export type ScannedRoutes = {
     'supplier_advances.index': { paramsTuple?: []; params?: {} }
     'supplier_advances.options': { paramsTuple?: []; params?: {} }
     'supplier_advances.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.versions': { paramsTuple?: []; params?: {} }
+    'finance_collections.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.portfolio': { paramsTuple?: []; params?: {} }
+    'finance_collections.actions': { paramsTuple?: []; params?: {} }
     'batches.index': { paramsTuple?: []; params?: {} }
     'batches.options': { paramsTuple?: []; params?: {} }
     'batches.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1493,6 +1509,10 @@ export type ScannedRoutes = {
     'supplier_advances.index': { paramsTuple?: []; params?: {} }
     'supplier_advances.options': { paramsTuple?: []; params?: {} }
     'supplier_advances.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.versions': { paramsTuple?: []; params?: {} }
+    'finance_collections.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.portfolio': { paramsTuple?: []; params?: {} }
+    'finance_collections.actions': { paramsTuple?: []; params?: {} }
     'batches.index': { paramsTuple?: []; params?: {} }
     'batches.options': { paramsTuple?: []; params?: {} }
     'batches.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1894,6 +1914,13 @@ export type ScannedRoutes = {
     'finance_refunds.execute': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'supplier_advances.store': { paramsTuple?: []; params?: {} }
     'supplier_advances.apply': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.store_version': { paramsTuple?: []; params?: {} }
+    'finance_collections.submit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.approve': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.generate': { paramsTuple?: []; params?: {} }
+    'finance_collections.done': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.cancel_action': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.store': { paramsTuple?: []; params?: {} }
     'batches.add_instructions': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.remove_instruction': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'titleId': ParamValue} }
@@ -2009,6 +2036,7 @@ export type ScannedRoutes = {
     'quotes.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'treasury.update_category': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'treasury.update_account': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.update_version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'platform.update_plan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'platform.update_tenant': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }

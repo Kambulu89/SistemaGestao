@@ -2125,3 +2125,41 @@ com saldo protegido, aplicado depois a facturas desse fornecedor, na mesma entid
 - Uma aplicação não se desfaz por agora: corrige-se com o fornecedor (nota de crédito ou novo pagamento).
 - A devolução de um adiantamento pelo fornecedor (dinheiro que volta) fica por fazer.
 
+## D-085 Crédito e cobrança: políticas versionadas aprovadas por outra pessoa; juros e descontos só calculados (aceite)
+
+**Contexto.** As cobranças das Vendas (10.10) já tinham a lista de devedores, promessas e contactos, e o limite de
+crédito existia no cliente (10.1). O Prompt 11 pede "prazos, juros e descontos configurados e versionados"
+(`DunningPolicy`, `CollectionAction`). Decisões do utilizador para o 11.8:
+
+- juros de mora só calculados e mostrados (cobrar exige uma nota de débito emitida à mão nas Vendas);
+- desconto de pronto pagamento só mostrado (concede-se à mão, por nota de crédito);
+- uma fila de acções por níveis, sem envios automáticos e sem bloqueio automático de encomendas;
+- versões da política aprovadas por outra pessoa.
+
+**Decisão.**
+
+- **Política por entidade legal, em versões datadas** (em vigor a partir de `valid_from`):
+  - juro de mora anual (%, 4 casas), base de 360 ou 365 dias e dias de tolerância;
+  - desconto de pronto pagamento (% e dias contados da emissão, sempre os dois ou nenhum);
+  - até 10 níveis de cobrança com dias de atraso crescentes, acção (lembrete, telefonema, carta, visita, revisão do
+    crédito, via judicial) e instruções;
+  - fonte obrigatória (contrato, condições gerais). Nenhum valor é pré-carregado.
+- **Aprovação.** Rascunho alterável → submetida (fixa) → aprovada ou recusada (com motivo) por outra pessoa com
+  `finance.collections.approve` (`SELF_APPROVAL`). Uma aprovada por entidade e data (`VERSION_EXISTS`); aprovada e
+  recusada são fixas na base.
+- **Cálculo pela versão aprovada em vigor à data:**
+  - juro simples por prestação em aberto: valor × taxa × (dias de atraso − tolerância) ÷ base, ao cêntimo;
+  - desconto enquanto a data estiver dentro dos dias da emissão;
+  - nível atingido pelos dias de atraso do título.
+  Nada é cobrado nem concedido: o em aberto do título não muda.
+- **Acções.** "Gerar" cria uma acção por título e nível atingido (índice único; idempotente e sob bloqueio por
+  entidade) e cancela as abertas de títulos já liquidados. Quem gere regista cada uma como feita (com o resultado) ou
+  cancelada (com motivo); fechada é fixa.
+- **Permissões** `finance.collections.read|manage|approve`, no âmbito da entidade.
+
+**Consequências.**
+
+- Juros cobrados e descontos concedidos continuam a ser documentos das Vendas, emitidos à mão.
+- As acções das Finanças e os contactos de cobrança das Vendas (10.10) são registos separados.
+- O cálculo usa a versão em vigor na data pedida para todo o atraso (sem repartir o atraso entre versões).
+

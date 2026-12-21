@@ -1066,6 +1066,30 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço',
   'POST /api/v1/finance/supplier-advances/:id/apply':
     'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/collection-policies':
+    'âmbito RBAC de finance.collections.read/manage/approve por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/collection-policies':
+    'âmbito RBAC de finance.collections.read/manage/approve por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/collection-policies/:id':
+    'âmbito RBAC de finance.collections.read/manage/approve por entidade legal, verificado no serviço',
+  'PATCH /api/v1/finance/collection-policies/:id':
+    'âmbito RBAC de finance.collections.read/manage/approve por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/collection-policies/:id/submit':
+    'âmbito RBAC de finance.collections.read/manage/approve por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/collection-policies/:id/approve':
+    'âmbito RBAC de finance.collections.read/manage/approve por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/collection-policies/:id/reject':
+    'âmbito RBAC de finance.collections.read/manage/approve por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/collections':
+    'âmbito RBAC de finance.collections.read/manage/approve por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/collections/generate':
+    'âmbito RBAC de finance.collections.read/manage/approve por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/collection-actions':
+    'âmbito RBAC de finance.collections.read/manage/approve por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/collection-actions/:id/done':
+    'âmbito RBAC de finance.collections.read/manage/approve por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/collection-actions/:id/cancel':
+    'âmbito RBAC de finance.collections.read/manage/approve por entidade legal, verificado no serviço',
   'GET /api/v1/finance/batches':
     'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
   'POST /api/v1/finance/batches':

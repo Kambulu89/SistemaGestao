@@ -15,6 +15,11 @@ const PAYMENTS = ['finance.payments.read', 'finance.payments.manage', 'finance.p
 const TITLES = ['finance.titles.read', 'finance.titles.manage'];
 const STATEMENTS = ['finance.statements.read', 'finance.statements.import'];
 const RECONCILIATION = ['finance.reconciliation.read', 'finance.reconciliation.manage'];
+const COLLECTIONS = [
+  'finance.collections.read',
+  'finance.collections.manage',
+  'finance.collections.approve',
+];
 const BATCHES = [
   'finance.batches.read',
   'finance.batches.manage',
@@ -198,6 +203,20 @@ export const FINANCE_ROUTES: Routes = [
           import('./supplier-advance-detail').then((m) => m.FinanceSupplierAdvanceDetail),
       },
     ],
+  },
+  {
+    path: 'cobranca',
+    title: 'Cobrança',
+    canActivate: [accessGuard],
+    data: { anyOf: COLLECTIONS, anyScope: true },
+    loadComponent: () => import('./collections').then((m) => m.FinanceCollections),
+  },
+  {
+    path: 'politicas-cobranca',
+    title: 'Políticas de cobrança',
+    canActivate: [accessGuard],
+    data: { anyOf: COLLECTIONS, anyScope: true },
+    loadComponent: () => import('./collection-policies').then((m) => m.FinanceCollectionPolicies),
   },
   {
     path: 'reembolsos',

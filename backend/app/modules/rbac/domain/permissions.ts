@@ -931,6 +931,23 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
       'Executar ou recusar estornos de pagamentos e recebimentos executados pedidos por outra pessoa: desfaz a liquidação nas origens e devolve o movimento da conta.',
   },
   {
+    code: 'finance.collections.read',
+    module: 'finance',
+    description:
+      'Consultar as políticas de cobrança, a carteira em cobrança (atraso, juros e desconto calculados) e as acções de cobrança (por entidade legal).',
+  },
+  {
+    code: 'finance.collections.manage',
+    module: 'finance',
+    description:
+      'Preparar e submeter versões da política de cobrança, gerar as acções pelos níveis atingidos e registá-las (feitas ou canceladas).',
+  },
+  {
+    code: 'finance.collections.approve',
+    module: 'finance',
+    description: 'Aprovar ou recusar versões da política de cobrança submetidas por outra pessoa.',
+  },
+  {
     code: 'finance.batches.read',
     module: 'finance',
     description: 'Consultar lotes de pagamento e as suas instruções (por entidade legal).',

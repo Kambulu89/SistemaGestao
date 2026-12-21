@@ -622,5 +622,10 @@ fornecedores (11.7c, D-084): pagamento de saída sem títulos com `supplier_id` 
 outra pessoa, que cria `finance_supplier_advances` (câmbio do dia; aplicado só sobe e ≤ valor) e o evento
 `SUPPLIER_ADVANCE`; a aplicação a uma factura do mesmo fornecedor, entidade e moeda paga a obrigação nas Compras pelo
 contrato `settleProcurementPayableByAdvance` (pagamento sem banco com `advance_ref`, evento `ADVANCE_APPLIED`) e fica em
-`finance_supplier_advance_applications` (só de acréscimo); o estorno do pagamento só sem aplicações.
+`finance_supplier_advance_applications` (só de acréscimo); o estorno do pagamento só sem aplicações. Crédito e
+cobrança (11.8, D-085): `finance_collection_policy_versions` por entidade (rascunho → submetida → aprovada por outra
+pessoa; fixas na base; uma aprovada por data) com juro, base, tolerância, desconto e níveis; juros, desconto e nível
+calculados na hora (`finance/domain/collections.ts`) sobre o calendário das prestações (`receivableSchedules`), nunca
+cobrados; `finance_collection_actions` uma por título e nível (gerada de forma idempotente), feita ou cancelada com
+resultado; permissões `finance.collections.read|manage|approve`.
 

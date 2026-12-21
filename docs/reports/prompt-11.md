@@ -1,7 +1,7 @@
 # Relatório — Prompt 11 (finanças, tesouraria, bancos, crédito e orçamentos)
 
-Estado: **Prompt 11 em curso** — 11.1 a 11.7 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 a D-077
-e D-081 a D-084.
+Estado: **Prompt 11 em curso** — 11.1 a 11.8 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 a D-077
+e D-081 a D-085.
 
 O Prompt 11 não traz sub-blocos: pede o inventário AS-IS, o TO-BE com as dependências, uma proposta de sub-blocos e o
 primeiro bloco viável de ponta a ponta. Esta é essa proposta.
@@ -910,3 +910,94 @@ usar esse dinheiro quando a factura chegasse.
 - Devolução de um adiantamento pelo fornecedor (dinheiro que volta).
 - Desfazer uma aplicação (hoje corrige-se com o fornecedor).
 - Regras de contabilização dos eventos novos na empresa.
+
+## 11.8 Crédito e cobrança
+
+Decisão D-085.
+
+### Diagnóstico
+
+As Vendas já tinham a lista de devedores, as promessas e os contactos de cobrança (10.10), e o limite de crédito
+existia no cliente (10.1). Faltavam as condições de cobrança configuradas e versionadas (juros de mora, tolerância,
+descontos de pronto pagamento, níveis) e uma fila de acções gerada pela carteira.
+
+### Modelo e migração (`0075_create_finance_collections`)
+
+- `finance_collection_policy_versions`:
+  - por entidade legal: data de início, juro anual (4 casas), base (360/365), tolerância, desconto (taxa e dias, sempre
+    os dois ou nenhum), níveis (JSON), fonte, estado, quem submeteu e quem decidiu;
+  - `CHECK`: valores, quem decide ≠ quem submeteu, motivo na recusa;
+  - índice único parcial: uma aprovada por entidade e data;
+  - gatilho: o rascunho altera-se ou apaga-se; submetida só passa a aprovada ou recusada sem mudar mais nada;
+    aprovada e recusada são fixas.
+- `finance_collection_actions`:
+  - título, versão, nível, dias, acção, instruções, data, estado (por fazer, feita, cancelada), resultado e quem
+    fechou;
+  - índice único: uma por título e nível;
+  - gatilho: fechada é fixa; nada se apaga.
+
+### Regras e API (`/api/v1/finance`)
+
+- `collection-policies`: `GET` (com "em vigor"), `POST`, `GET/PATCH :id` (só rascunho), `POST :id/submit`,
+  `POST :id/approve` (outra pessoa; `SELF_APPROVAL`, `VERSION_EXISTS`) e `POST :id/reject` (motivo).
+- `GET collections?legalEntityId&asOf&overdue`: títulos a receber em aberto com os dias de atraso, os juros
+  calculados por prestação, o desconto possível e o nível atingido, pela versão aprovada em vigor à data. Sem versão,
+  os juros vêm a `null`. Nada é cobrado.
+- `POST collections/generate`: cria as acções em falta (uma por título e nível; idempotente, sob bloqueio da entidade)
+  e cancela as abertas de títulos liquidados.
+- `GET collection-actions` (entidade, estado), `POST collection-actions/:id/done` (resultado) e
+  `POST collection-actions/:id/cancel` (motivo).
+- Uma entidade de outra empresa indicada no pedido dá 404 (como no resto da API).
+
+Permissões: `finance.collections.read`, `finance.collections.manage`, `finance.collections.approve`.
+
+### Interface
+
+- **Políticas de cobrança:**
+  - versões com as condições, os níveis, a fonte e o estado ("em vigor");
+  - "Nova versão" e "Alterar" (rascunho), com o editor de níveis que aponta os dias que não crescem;
+  - "Submeter", e "Aprovar" ou "Recusar" (com motivo) para outra pessoa.
+- **Cobrança:**
+  - por entidade, os títulos com atraso, juros calculados, desconto possível e nível ("Sem política" quando não há
+    versão em vigor);
+  - "Gerar acções";
+  - fila de acções com "Feita" (resultado) e "Cancelar" (motivo).
+
+### Testes e evidências
+
+- Unitários `finance_collections_domain.spec.ts` (4):
+  - taxas com 4 casas sem vírgula flutuante;
+  - validação da versão: níveis crescentes, desconto aos pares, fonte, base;
+  - juro simples depois da tolerância, ao cêntimo, nas duas bases;
+  - desconto dentro dos dias, versão em vigor e níveis atingidos.
+- Funcionais `finance_collections.spec.ts`:
+  - validações e permissões; rascunho alterável;
+  - sem versão aprovada, sem juros;
+  - submetida fixa; quem submeteu não aprova (`SELF_APPROVAL`); recusa com motivo; aprovação;
+  - outra aprovada na mesma data `VERSION_EXISTS`; aprovada fixa na base; "em vigor";
+  - carteira: juros 6,33 numa factura com 40 dias de atraso (12 %, tolerância 5, base 365), nível 2, desconto de
+    11,00 na factura de hoje, filtro "só vencidos", em aberto inalterado;
+  - acções:
+    - geração em paralelo dá 2 + 0, e a repetição 0;
+    - registar com resultado; fechada é fixa;
+    - depois de a factura ser paga, a acção aberta é cancelada;
+  - outra empresa 404 e listas vazias.
+- `isolation_matrix`: ver, alterar e decidir a política, criá-la em entidade alheia, carteira e geração em entidade
+  alheia, e fechar a acção alheia dão 404; as listas vêm vazias. `routes_protection` com as 12 rotas.
+- **Defeito apanhado pelos testes de isolamento e corrigido:** a geração e a criação da política numa entidade de outra
+  empresa davam 200 ou 422 em vez de 404. A RLS impedia que alguma coisa fosse lida ou criada, mas a resposta não era
+  a da API.
+- Frontend: `collections-model.spec.ts` (níveis crescentes, tons e rótulos).
+- Browser `p1110` (5 passos), três vezes seguidas:
+  - preparar pela API;
+  - política no ecrã com dois níveis, submetida, sem "Aprovar" para quem submeteu;
+  - outra pessoa aprova: em vigor;
+  - cobrança: juros 6,33 só calculados; gerar as duas acções e registar a primeira;
+  - telemóvel sem deslocamento horizontal.
+- Regressão E2E sem falhas: `p1102`, `p1103` e `p1010`.
+
+### Pendências
+
+- Os juros cobrados e os descontos concedidos continuam a ser notas emitidas à mão nas Vendas.
+- O atraso não se reparte entre versões da política: usa-se a versão em vigor na data pedida.
+- Ligar as acções das Finanças aos contactos de cobrança das Vendas (10.10), se for preciso um só histórico.

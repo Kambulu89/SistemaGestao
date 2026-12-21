@@ -130,6 +130,32 @@ export const NAVIGATION: NavGroup[] = [
         section: 'Contas a receber e a pagar',
       },
       {
+        label: 'Cobrança',
+        path: '/financas/cobranca',
+        icon: 'bell',
+        anyOf: [
+          'finance.collections.read',
+          'finance.collections.manage',
+          'finance.collections.approve',
+        ],
+        feature: 'finance',
+        anyScope: true,
+        section: 'Contas a receber e a pagar',
+      },
+      {
+        label: 'Políticas de cobrança',
+        path: '/financas/politicas-cobranca',
+        icon: 'settings',
+        anyOf: [
+          'finance.collections.read',
+          'finance.collections.manage',
+          'finance.collections.approve',
+        ],
+        feature: 'finance',
+        anyScope: true,
+        section: 'Contas a receber e a pagar',
+      },
+      {
         label: 'Adiantamentos a fornecedores',
         path: '/financas/adiantamentos-fornecedores',
         icon: 'coins',

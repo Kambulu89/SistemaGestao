@@ -563,3 +563,24 @@ export async function openTitles(scope: TenantScope, legalEntityId: string, kind
   const p = await plans(scope, rows)
   return rows.map((x) => titleView(x, computed(x, p.get(x.id) ?? [], today())))
 }
+
+/**
+ * Títulos a receber em aberto das entidades indicadas, com o calendário efectivo das prestações à data (para a
+ * cobrança, 11.8). Sincroniza a carteira antes.
+ */
+export async function receivableSchedules(scope: TenantScope, les: string[], asOf: string) {
+  if (!les.length) return []
+  await syncTitles(scope, les)
+  const rows = (
+    await scope.trx.rawQuery(
+      `${TITLE_SELECT} where t.tenant_id = ? and t.kind = 'RECEIVABLE' and t.status = 'OPEN'
+          and t.legal_entity_id = any(?::uuid[]) order by t.due_date, t.id`,
+      [scope.context.tenantId, les]
+    )
+  ).rows as any[]
+  const p = await plans(scope, rows)
+  return rows.map((x) => {
+    const c = computed(x, p.get(x.id) ?? [], asOf)
+    return { title: titleView(x, c), rows: c.rows }
+  })
+}
