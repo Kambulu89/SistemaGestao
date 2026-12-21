@@ -8,6 +8,10 @@ import { customerOfPartner, settleSalesReceipt } from '#modules/sales/index'
 import { settleProcurementPayable } from '#modules/procurement/index'
 import { settlePayrollObligation } from '#modules/hr/index'
 import { syncTitles } from '#modules/finance/application/titles_service'
+import {
+  functionalRateText,
+  recordTreasuryEvent,
+} from '#modules/finance/application/treasury_service'
 import { dbCents, money, requestContent } from '#modules/finance/domain/treasury'
 import { normalizePayment, partyKey } from '#modules/finance/domain/payments'
 import { latestReversal } from '#modules/finance/application/payment_reversals_service'
@@ -210,8 +214,23 @@ async function detail(scope: TenantScope, id: string, s: Scopes) {
     )
   ).rows as any[]
   const rev = await latestReversal(scope, id)
+  const adv = (
+    await scope.trx.rawQuery(
+      `select id, status, amount, applied from finance_supplier_advances where tenant_id = ? and payment_id = ?`,
+      [t, id]
+    )
+  ).rows[0] as any
   return {
     ...paymentView(p, s, scope.context.userId),
+    supplierAdvance: adv
+      ? {
+          id: adv.id as string,
+          status: adv.status as string,
+          applied: money(dbCents(adv.applied)),
+          balance: money(dbCents(adv.amount) - dbCents(adv.applied)),
+        }
+      : null,
+    isSupplierAdvance: !!p.supplier_id,
     reversal: rev.reversal,
     canRequestReversal: rev.canRequest(p),
     allocations: allocations.map((x) => ({
@@ -443,6 +462,30 @@ export async function executePaymentIn(scope: TenantScope, p: any) {
         version = version + 1, updated_at = now(), updated_by = ? where tenant_id = ? and id = ?`,
     [scope.context.userId, tx.id, scope.context.userId, t, id] as never[]
   )
+  // Adiantamento a fornecedor (11.7c): o saldo nasce com o câmbio do dia; o evento é das Finanças (não há origem).
+  if (p.supplier_id) {
+    await scope.trx.rawQuery(
+      `insert into finance_supplier_advances (tenant_id, legal_entity_id, supplier_id, payment_id, currency, amount,
+          exchange_rate, created_by, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        t,
+        p.legal_entity_id,
+        p.supplier_id,
+        id,
+        p.currency,
+        money(amount),
+        await functionalRateText(scope, p.legal_entity_id, String(p.currency), day(p.value_date)),
+        reg,
+        scope.context.userId,
+      ] as never[]
+    )
+    await recordTreasuryEvent(
+      scope,
+      tx.id,
+      `${p.party_label} ${p.reference ?? ''}`.trim(),
+      'SUPPLIER_ADVANCE'
+    )
+  }
   await syncTitles(scope, [p.legal_entity_id])
   await audit(scope, {
     action: p.direction === 'IN' ? 'finance_payment.receipt_executed' : 'finance_payment.executed',

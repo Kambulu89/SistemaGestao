@@ -617,5 +617,10 @@ tudo ou nada; o recebido e o pago só descem dentro do estorno (`app.settlement_
 `finance.payments.reverse`. Reembolsos (11.7b, D-083): `sales_refunds` do crédito de uma nota ou do adiantamento
 de um recibo (`advance_refunded`, reservado pelos pendentes); as Finanças pagam-nos (`finance.payments.confirm`, outra
 pessoa) pelo contrato `settleSalesRefund`, com um pagamento de saída ligado ao reembolso (`sales_refund_id`, único) e o
-`SETTLEMENT` na conta; nas entidades que liquidam nas Finanças as Vendas recusam a confirmação directa.
+`SETTLEMENT` na conta; nas entidades que liquidam nas Finanças as Vendas recusam a confirmação directa. Adiantamentos a
+fornecedores (11.7c, D-084): pagamento de saída sem títulos com `supplier_id` (fornecedor homologado), executado por
+outra pessoa, que cria `finance_supplier_advances` (câmbio do dia; aplicado só sobe e ≤ valor) e o evento
+`SUPPLIER_ADVANCE`; a aplicação a uma factura do mesmo fornecedor, entidade e moeda paga a obrigação nas Compras pelo
+contrato `settleProcurementPayableByAdvance` (pagamento sem banco com `advance_ref`, evento `ADVANCE_APPLIED`) e fica em
+`finance_supplier_advance_applications` (só de acréscimo); o estorno do pagamento só sem aplicações.
 

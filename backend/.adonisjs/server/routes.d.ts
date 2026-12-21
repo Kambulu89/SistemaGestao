@@ -798,6 +798,11 @@ export type ScannedRoutes = {
     'payment_reversals.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_refunds.index': { paramsTuple?: []; params?: {} }
     'finance_refunds.execute': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'supplier_advances.index': { paramsTuple?: []; params?: {} }
+    'supplier_advances.store': { paramsTuple?: []; params?: {} }
+    'supplier_advances.options': { paramsTuple?: []; params?: {} }
+    'supplier_advances.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'supplier_advances.apply': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.index': { paramsTuple?: []; params?: {} }
     'batches.store': { paramsTuple?: []; params?: {} }
     'batches.options': { paramsTuple?: []; params?: {} }
@@ -1154,6 +1159,9 @@ export type ScannedRoutes = {
     'payment_reversals.index': { paramsTuple?: []; params?: {} }
     'payment_reversals.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_refunds.index': { paramsTuple?: []; params?: {} }
+    'supplier_advances.index': { paramsTuple?: []; params?: {} }
+    'supplier_advances.options': { paramsTuple?: []; params?: {} }
+    'supplier_advances.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.index': { paramsTuple?: []; params?: {} }
     'batches.options': { paramsTuple?: []; params?: {} }
     'batches.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1482,6 +1490,9 @@ export type ScannedRoutes = {
     'payment_reversals.index': { paramsTuple?: []; params?: {} }
     'payment_reversals.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_refunds.index': { paramsTuple?: []; params?: {} }
+    'supplier_advances.index': { paramsTuple?: []; params?: {} }
+    'supplier_advances.options': { paramsTuple?: []; params?: {} }
+    'supplier_advances.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.index': { paramsTuple?: []; params?: {} }
     'batches.options': { paramsTuple?: []; params?: {} }
     'batches.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1881,6 +1892,8 @@ export type ScannedRoutes = {
     'payment_reversals.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payment_reversals.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_refunds.execute': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'supplier_advances.store': { paramsTuple?: []; params?: {} }
+    'supplier_advances.apply': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.store': { paramsTuple?: []; params?: {} }
     'batches.add_instructions': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.remove_instruction': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'titleId': ParamValue} }

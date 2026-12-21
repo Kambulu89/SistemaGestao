@@ -7,6 +7,7 @@ import { reverseSalesReceipt } from '#modules/sales/index'
 import { reverseProcurementPayment } from '#modules/procurement/index'
 import { reversePayrollPayment } from '#modules/hr/index'
 import { syncTitles } from '#modules/finance/application/titles_service'
+import { recordTreasuryEvent } from '#modules/finance/application/treasury_service'
 import { dbCents, money, reasonOf, requestKey } from '#modules/finance/domain/treasury'
 
 /*
@@ -139,6 +140,22 @@ async function originBlocker(scope: TenantScope, paymentId: string) {
     : null
 }
 
+/** Adiantamento a fornecedor (11.7c): só se estorna sem nada aplicado; com `lock`, bloqueia-o e devolve-o. */
+async function advanceBlocker(scope: TenantScope, paymentId: string, lock: boolean) {
+  const v = (
+    await scope.trx.rawQuery(
+      `select * from finance_supplier_advances where tenant_id = ? and payment_id = ?${lock ? ' for update' : ''}`,
+      [scope.context.tenantId, paymentId]
+    )
+  ).rows[0] as any
+  if (v && dbCents(v.applied) > 0n)
+    throw ApiError.conflict(
+      'ADVANCE_USED',
+      `O adiantamento já foi aplicado a facturas (${money(dbCents(v.applied))}): não se estorna.`
+    )
+  return v
+}
+
 export class FinancePaymentReversalService {
   list(context: TenantContext, f: { status?: string; limit: number; offset: number }) {
     return runInTenant(context, async (scope) => {
@@ -225,6 +242,7 @@ export class FinancePaymentReversalService {
         )
       const blocker = await originBlocker(scope, paymentId)
       if (blocker) throw blocker
+      if (p.supplier_id) await advanceBlocker(scope, paymentId, false)
       let id: string
       try {
         id = (
@@ -385,6 +403,22 @@ export class FinancePaymentReversalService {
         if (e?.code === '23505')
           throw ApiError.conflict('ALREADY_REVERSED', 'Este movimento já foi estornado.')
         throw e
+      }
+      // Adiantamento a fornecedor: o saldo é anulado e o estorno é contabilizado pelas Finanças.
+      if (p.supplier_id) {
+        const v = await advanceBlocker(scope, p.id, true)
+        if (v)
+          await scope.trx.rawQuery(
+            `update finance_supplier_advances set status = 'REVERSED', version = version + 1, updated_at = now(),
+                updated_by = ? where tenant_id = ? and id = ?`,
+            [context.userId, t, v.id]
+          )
+        await recordTreasuryEvent(
+          scope,
+          tx.id,
+          `${p.party_label} (estorno)`,
+          'SUPPLIER_ADVANCE_REVERSAL'
+        )
       }
       await scope.trx.rawQuery(
         `update finance_payments set status = 'REVERSED', version = version + 1, updated_at = now(), updated_by = ?

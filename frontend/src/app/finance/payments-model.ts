@@ -50,6 +50,8 @@ export interface FinancePayment {
   can?: { confirm: boolean; cancel: boolean };
   reversal?: PaymentReversal | null;
   canRequestReversal?: boolean;
+  isSupplierAdvance?: boolean;
+  supplierAdvance?: { id: string; status: string; applied: string; balance: string } | null;
   allocations?: {
     titleId: string;
     originType: string;

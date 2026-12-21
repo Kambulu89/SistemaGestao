@@ -2090,3 +2090,38 @@ a registá-lo pelo seu contrato (como os recebimentos no 11.3).
 - O dinheiro devolvido ao cliente passa a aparecer na conta e na conciliação.
 - Um reembolso pago por engano corrige-se registando um novo recebimento do cliente.
 
+## D-084 Adiantamentos a fornecedores: pagos sem factura por outra pessoa e aplicados às facturas (aceite)
+
+**Contexto.** Os adiantamentos de clientes existiam nas Vendas (10.7). Não havia forma de pagar um fornecedor antes da
+factura. O utilizador decidiu (11.7) incluí-los: um pagamento sem factura cria um adiantamento a pagar do fornecedor,
+com saldo protegido, aplicado depois a facturas desse fornecedor, na mesma entidade e moeda.
+
+**Decisão.**
+
+- **Pagamento.** É um pagamento das Finanças de saída, sem títulos, com o fornecedor (`finance_payments.supplier_id`).
+  - Regista-o quem tem `finance.payments.manage`, com referência obrigatória; numa caixa, o meio é numerário.
+  - Executa-o outra pessoa pela execução normal de pagamentos (11.3).
+  - Só a fornecedores **homologados** (`SUPPLIER_NOT_APPROVED`): a mesma condição de ordens e cotações (9.1). É a regra
+    mais estrita disponível; outra regra exige decisão.
+- **Execução.** Na mesma transacção: a conta move-se (`SETTLEMENT`), nasce o adiantamento
+  (`finance_supplier_advances`, com o câmbio do dia) e grava-se o evento das Finanças `SUPPLIER_ADVANCE`, com as chaves
+  dos movimentos.
+- **Saldo protegido.** O aplicado só sobe e nunca passa o valor (base). A aplicação bloqueia o adiantamento: duas
+  aplicações ao mesmo tempo não passam o saldo.
+- **Aplicação** (`finance.payments.manage`, uma pessoa, como nos adiantamentos de clientes): a uma factura do mesmo
+  fornecedor, entidade e moeda, até ao saldo e ao em aberto.
+  - Nas Compras, a obrigação fica paga pelo contrato `settleProcurementPayableByAdvance`: um pagamento sem conta
+    bancária, com a referência do adiantamento.
+  - Evento `ADVANCE_APPLIED`: a obrigação ao câmbio da factura, o adiantamento ao do dia em que foi pago, e a
+    diferença como ganho ou perda cambial.
+  - Aplicar não mexe em nenhuma conta.
+- **Estorno** (11.7a): o pagamento do adiantamento só se estorna sem nada aplicado (`ADVANCE_USED`). O saldo é anulado
+  e grava-se `SUPPLIER_ADVANCE_REVERSAL`.
+
+**Consequências.**
+
+- Os eventos novos (`SUPPLIER_ADVANCE`, `SUPPLIER_ADVANCE_REVERSAL`, `ADVANCE_APPLIED`) precisam de regras de
+  contabilização na empresa; sem elas ficam `FAILED` e repetíveis.
+- Uma aplicação não se desfaz por agora: corrige-se com o fornecedor (nota de crédito ou novo pagamento).
+- A devolução de um adiantamento pelo fornecedor (dinheiro que volta) fica por fazer.
+

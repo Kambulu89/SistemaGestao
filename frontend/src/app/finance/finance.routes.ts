@@ -182,6 +182,24 @@ export const FINANCE_ROUTES: Routes = [
     ],
   },
   {
+    path: 'adiantamentos-fornecedores',
+    title: 'Adiantamentos a fornecedores',
+    canActivate: [accessGuard],
+    data: { anyOf: PAYMENTS, anyScope: true },
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./supplier-advances').then((m) => m.FinanceSupplierAdvances),
+      },
+      {
+        path: ':id',
+        title: 'Adiantamento a fornecedor',
+        loadComponent: () =>
+          import('./supplier-advance-detail').then((m) => m.FinanceSupplierAdvanceDetail),
+      },
+    ],
+  },
+  {
     path: 'reembolsos',
     title: 'Reembolsos a clientes',
     canActivate: [accessGuard],

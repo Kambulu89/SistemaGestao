@@ -48,4 +48,7 @@ export {
 export {
   reverseProcurementPayment,
   settleProcurementPayable,
+  approvedSuppliers,
+  settleProcurementPayableByAdvance,
+  supplierForAdvance,
 } from '#modules/procurement/application/finance_service'

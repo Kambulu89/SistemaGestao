@@ -1108,6 +1108,22 @@ async function populate(client: any) {
       [tenant.id, le.id, financialAccount.id]
     )
   ).rows[0] as { id: string }
+  // Adiantamento a fornecedor da empresa A (11.7c), inserido directamente (pagamento de saída e saldo).
+  const advPayment = (
+    await owner.rawQuery(
+      `insert into finance_payments (tenant_id, legal_entity_id, direction, financial_account_id, party_label, supplier_id,
+         currency, amount, value_date, method, request_key, request_hash)
+       values (?, ?, 'OUT', ?, 'Fornecedor A', ?, 'AOA', 50, '2026-06-01', 'CASH', 'isolamento-adf-a', 'x') returning id`,
+      [tenant.id, le.id, financialAccount.id, supplier.id]
+    )
+  ).rows[0] as { id: string }
+  const supplierAdvance = (
+    await owner.rawQuery(
+      `insert into finance_supplier_advances (tenant_id, legal_entity_id, supplier_id, payment_id, currency, amount,
+         exchange_rate) values (?, ?, ?, ?, 'AOA', 50, 1) returning id`,
+      [tenant.id, le.id, supplier.id, advPayment.id]
+    )
+  ).rows[0] as { id: string }
   // Pedido de estorno pendente da empresa A (11.7a), inserido directamente.
   const paymentReversal = (
     await owner.rawQuery(
@@ -1177,6 +1193,7 @@ async function populate(client: any) {
   )
   const audit = (await as(client, s).get('/api/v1/audit-events?limit=1')).body().data[0]
   return {
+    supplierAdvance,
     paymentReversal,
     bankStatement,
     bankStatementLine,
@@ -2375,6 +2392,30 @@ test.group('isolamento | matriz entre empresas', (group) => {
         B.post(`/api/v1/finance/payments/${a.financePayment.id}/reversal`, {
           requestKey: 'isolamento-estorno-b',
           reason: 'xxxxxx',
+        }),
+      ],
+      [
+        'GET adiantamento a fornecedor alheio',
+        B.get(`/api/v1/finance/supplier-advances/${a.supplierAdvance.id}`),
+      ],
+      [
+        'aplicar adiantamento alheio',
+        B.post(`/api/v1/finance/supplier-advances/${a.supplierAdvance.id}/apply`, {
+          ...v,
+          titleId: a.financeTitle.id,
+          amount: '1',
+        }),
+      ],
+      [
+        'adiantamento a fornecedor alheio em conta alheia',
+        B.post('/api/v1/finance/supplier-advances', {
+          requestKey: 'isolamento-adf-b',
+          accountId: a.financialAccount.id,
+          supplierId: a.supplier.id,
+          amount: '1',
+          valueDate: '2026-06-01',
+          method: 'CASH',
+          reference: 'X',
         }),
       ],
       ['GET estorno alheio', B.get(`/api/v1/finance/payment-reversals/${a.paymentReversal.id}`)],
@@ -3678,6 +3719,7 @@ test.group('isolamento | matriz entre empresas', (group) => {
     assert.lengthOf((await B.get('/api/v1/finance/statements')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/payment-reversals')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/refunds')).body().data, 0)
+    assert.lengthOf((await B.get('/api/v1/finance/supplier-advances')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/reconciliation/accounts')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/reconciliation/matches')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/hr/loans')).body().data, 0)

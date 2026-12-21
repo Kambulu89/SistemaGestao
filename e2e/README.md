@@ -13,6 +13,7 @@ Scripts Playwright que percorrem os fluxos reais no browser contra uma instânci
 | `p1106.mjs`                  | Escrito com o bloco 11.6 (conciliação bancária).                                           |
 | `p1107.mjs`                  | Escrito com o bloco 11.7a (estorno de pagamentos executados).                              |
 | `p1108.mjs`                  | Escrito com o bloco 11.7b (reembolsos ao cliente pagos pelas Finanças).                    |
+| `p1109.mjs`                  | Escrito com o bloco 11.7c (adiantamentos a fornecedores).                                  |
 | `lib.mjs`                    | Original, alterado na auditoria: configuração só por variáveis de ambiente e só local.    |
 | `fixtures/bomba-partida.png` | Original (imagem de evidência de 8×8 usada pelo `p0909`).                                  |
 

@@ -130,6 +130,15 @@ export const NAVIGATION: NavGroup[] = [
         section: 'Contas a receber e a pagar',
       },
       {
+        label: 'Adiantamentos a fornecedores',
+        path: '/financas/adiantamentos-fornecedores',
+        icon: 'coins',
+        anyOf: ['finance.payments.read', 'finance.payments.manage', 'finance.payments.confirm'],
+        feature: 'finance',
+        anyScope: true,
+        section: 'Contas a receber e a pagar',
+      },
+      {
         label: 'Reembolsos a clientes',
         path: '/financas/reembolsos',
         icon: 'coins',

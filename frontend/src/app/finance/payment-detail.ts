@@ -110,6 +110,19 @@ const REASON_DIALOGS: Dialog[] = ['cancel', 'reversal', 'reject', 'withdraw'];
                 : ''
             }}
           </p>
+          @if (x.isSupplierAdvance) {
+            <p class="text-sm" data-testid="fpd-advance-info">
+              Adiantamento ao fornecedor, sem factura.
+              @if (x.supplierAdvance; as sa) {
+                Saldo {{ money(sa.balance, x.currency) }} ·
+                <a class="link" [routerLink]="['/financas/adiantamentos-fornecedores', sa.id]"
+                  >ver o adiantamento</a
+                >
+              } @else {
+                Nasce quando for executado.
+              }
+            </p>
+          }
           @if (x.treasuryTransactionId) {
             <a
               class="link text-sm"

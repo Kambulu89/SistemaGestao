@@ -1,7 +1,7 @@
 # Relatório — Prompt 11 (finanças, tesouraria, bancos, crédito e orçamentos)
 
-Estado: **Prompt 11 em curso** — 11.1 a 11.6, 11.7a e 11.7b feitos, no branch `claude/pensive-clarke-5gm075`. Decisões
-D-073 a D-077 e D-081 a D-083.
+Estado: **Prompt 11 em curso** — 11.1 a 11.7 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 a D-077
+e D-081 a D-084.
 
 O Prompt 11 não traz sub-blocos: pede o inventário AS-IS, o TO-BE com as dependências, uma proposta de sub-blocos e o
 primeiro bloco viável de ponta a ponta. Esta é essa proposta.
@@ -748,7 +748,7 @@ Na ficha do pagamento:
 
 ### Pendências
 
-- ~~11.7b (reembolsos ao cliente pelas Finanças)~~ (feito) e 11.7c (adiantamentos a fornecedores).
+- ~~11.7b (reembolsos ao cliente pelas Finanças) e 11.7c (adiantamentos a fornecedores)~~ (feitos).
 - A anulação de recibos é em simulação; a comunicação real depende da especificação AGT.
 - Lista própria de estornos no menu (hoje vê-se na ficha de cada pagamento e pela API).
 
@@ -825,5 +825,88 @@ devolvido não aparecia na tesouraria nem na conciliação. Não havia forma de 
 
 ### Pendências
 
-- 11.7c (adiantamentos a fornecedores).
+- ~~11.7c (adiantamentos a fornecedores)~~ (feito).
 - Ecrã de reembolsos já pagos (vêem-se em cada recibo ou nota e nos pagamentos).
+
+## 11.7c Adiantamentos a fornecedores
+
+Decisão D-084.
+
+### Diagnóstico
+
+Os adiantamentos de clientes existiam nas Vendas, mas não havia forma de pagar um fornecedor antes da factura nem de
+usar esse dinheiro quando a factura chegasse.
+
+### Modelo e migração (`0074_create_finance_supplier_advances`)
+
+- `finance_payments.supplier_id`: pagamento de saída sem factura a um fornecedor; nunca é recebimento nem reembolso
+  (`CHECK`).
+- `finance_supplier_advances`:
+  - um por pagamento; valor, câmbio do dia e aplicado;
+  - `CHECK`: aplicado ≤ valor; estornado só sem aplicações;
+  - gatilho: o aplicado só sobe; estornado é fixo; nada mais muda; nada se apaga.
+- `finance_supplier_advance_applications`: factura, valor e o pagamento criado nas Compras; só de acréscimo.
+- `procurement_payments`: `bank_account_id` passa a opcional e entra `advance_ref`; exactamente um dos dois (`CHECK`).
+  A reversão da migração repõe o banco obrigatório como `NOT VALID`, sem apagar pagamentos por adiantamento.
+
+### Regras e API (`/api/v1/finance/supplier-advances`)
+
+- `GET options`: fornecedores homologados (pelo contrato das Compras).
+- `POST /` (`finance.payments.manage`): regista o pagamento do adiantamento, que fica pendente.
+  - Conta, fornecedor homologado (`SUPPLIER_NOT_APPROVED`), valor, data, meio e referência obrigatória; numa caixa, o
+    meio é numerário.
+  - Chave idempotente.
+- **Execução:** `POST /finance/payments/:id/confirm`, por outra pessoa. A conta move-se, nasce o adiantamento e grava-se
+  o evento `SUPPLIER_ADVANCE`.
+- `GET /` (com saldo ou estornados) e `GET /:id`: aplicações e facturas em aberto do fornecedor nesta entidade e moeda.
+- `POST /:id/apply` (`finance.payments.manage`):
+  - até ao saldo (`OVER_ADVANCE`) e ao em aberto (`OVER_PAYMENT`);
+  - só facturas deste fornecedor nesta entidade e moeda;
+  - nas Compras, pagamento sem banco com o evento `ADVANCE_APPLIED`;
+  - a conta não mexe.
+- **Estorno (11.7a):** só sem aplicações (`ADVANCE_USED`). O saldo é anulado e grava-se o evento
+  `SUPPLIER_ADVANCE_REVERSAL`.
+
+### Interface
+
+- **Adiantamentos a fornecedores** (contas a receber e a pagar):
+  - lista com saldo e estado;
+  - "Novo adiantamento" (conta, fornecedor homologado, valor, meio, referência e data), que abre o pagamento por
+    executar.
+- **Ficha do adiantamento:**
+  - pago, aplicado e saldo;
+  - facturas em aberto com o valor a aplicar (o menor entre o saldo e o em aberto) e "Aplicar" com confirmação;
+  - aplicações e histórico.
+- **Ficha do pagamento:** indica que é um adiantamento e liga ao saldo.
+
+### Testes e evidências
+
+- Funcionais `finance_supplier_advances.spec.ts`:
+  - validações, permissão, fornecedor não homologado, opções e idempotência;
+  - pendente sem mexer na conta; quem registou não executa; outra pessoa executa (conta −2 000, evento
+    `SUPPLIER_ADVANCE`);
+  - aplicação:
+    - leitor 403; acima do saldo `OVER_ADVANCE`; factura de outra entidade recusada;
+    - 1 500 à factura: nas Compras pago 1 500 sem banco, com a referência do adiantamento, evento `ADVANCE_APPLIED`;
+      a conta não mexe; em aberto 3 500;
+  - duas aplicações de 300 com 500 de saldo: 200 + 409;
+  - estorno: com aplicações `ADVANCE_USED`; outro adiantamento sem aplicações estorna-se, o saldo é anulado e grava-se
+    `SUPPLIER_ADVANCE_REVERSAL`; aplicar um estornado dá `INVALID_STATE`;
+  - lista dos com saldo; fixo na base; outra empresa 404.
+- `isolation_matrix`: ver e aplicar o adiantamento alheio e registar em conta alheia dão 404; a lista vem vazia.
+  `routes_protection` com as 5 rotas.
+- Testes de pagamentos, estornos, compras e conciliação sem alterações e a passar.
+- Frontend: `supplier-advances-model.spec.ts` (valor aplicável sem vírgula flutuante; tons).
+- Browser `p1109` (5 passos), três vezes seguidas:
+  - preparar pela API (fornecedor homologado e factura de 2 280 validada);
+  - registar no ecrã: fica por executar;
+  - outra pessoa executa: conta 20 000 → 19 000, saldo 1 000;
+  - aplicar 600: saldo 400, em aberto 1 680, a conta não mexe;
+  - telemóvel sem deslocamento horizontal.
+- Regressão E2E sem falhas: `p1103`, `p1104`, `p1107` e `p1108`.
+
+### Pendências
+
+- Devolução de um adiantamento pelo fornecedor (dinheiro que volta).
+- Desfazer uma aplicação (hoje corrige-se com o fornecedor).
+- Regras de contabilização dos eventos novos na empresa.

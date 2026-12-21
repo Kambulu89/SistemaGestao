@@ -443,9 +443,9 @@ async function send(scope: TenantScope, id: string) {
 }
 
 /** Um evento por facto confirmado (a transferência tem um só, na perna de saída). Idempotente pela chave. */
-async function recordEvent(scope: TenantScope, tx: any, ref: string) {
-  let event = eventOf(tx.kind, tx.direction)
-  if (tx.kind === 'REVERSAL') {
+async function recordEvent(scope: TenantScope, tx: any, ref: string, named?: string) {
+  let event = named ?? eventOf(tx.kind, tx.direction)
+  if (!named && tx.kind === 'REVERSAL') {
     const o = (
       await scope.trx.rawQuery(
         `select kind, direction from treasury_transactions where tenant_id = ? and id = ?`,
@@ -472,6 +472,36 @@ async function recordEvent(scope: TenantScope, tx: any, ref: string) {
   )
   const id = (ins.rows[0] as any)?.id as string | undefined
   if (id) await send(scope, id)
+}
+
+/**
+ * Evento contabilístico com nome próprio para um movimento já confirmado (11.7c: pagamento e estorno de um
+ * adiantamento a fornecedor), com os montantes do movimento; idempotente pelo movimento.
+ */
+export async function recordTreasuryEvent(
+  scope: TenantScope,
+  txId: string,
+  ref: string,
+  event: string
+) {
+  const tx = (
+    await scope.trx.rawQuery(`select * from treasury_transactions where tenant_id = ? and id = ?`, [
+      scope.context.tenantId,
+      txId,
+    ])
+  ).rows[0] as any
+  await recordEvent(scope, tx, ref, event)
+}
+
+/** Câmbio da moeda para a moeda funcional da entidade na data (10 casas, como texto). */
+export async function functionalRateText(
+  scope: TenantScope,
+  le: string,
+  currency: string,
+  on: string
+) {
+  const r = await functionalRate(scope, le, currency, on)
+  return `${r / RATE_ONE}.${(r % RATE_ONE).toString().padStart(10, '0')}`
 }
 
 /** Eventos contabilísticos de movimentos (para as fichas). */
