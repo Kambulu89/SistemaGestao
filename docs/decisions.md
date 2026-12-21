@@ -2058,3 +2058,35 @@ os recibos, com pedido e execução por pessoas diferentes.
   devolução).
 - Um estorno não se estorna: corrige-se registando um novo pagamento.
 
+## D-083 Reembolsos ao cliente: registados nas Vendas, pagos pelas Finanças por outra pessoa (aceite)
+
+**Contexto.** O reembolso do crédito de uma nota existia nas Vendas (10.8): registo pendente e confirmação por outra
+pessoa, sem mexer em nenhuma conta. Não havia reembolso de adiantamentos por usar. O utilizador decidiu (11.7) que, nas
+entidades que liquidam nas Finanças, o reembolso é pago pelas Finanças por outra pessoa e move a conta, com as Vendas
+a registá-lo pelo seu contrato (como os recebimentos no 11.3).
+
+**Decisão.**
+
+- **Duas origens.** O reembolso é do crédito de uma nota (como antes) ou do adiantamento por usar de um recibo (novo).
+  `sales_refunds` liga-se a exactamente uma das duas.
+- **Adiantamento reservado.** Um reembolso pendente reserva o adiantamento: não se aplica a outra factura nem se
+  reembolsa duas vezes. O reembolsado só sobe e, com o usado, nunca passa o adiantamento (base).
+- **Registo nas Vendas** (`sales.receipts.manage`), com chave idempotente, valor, meio, data e referência.
+- **Pagamento nas Finanças** (`finance.payments.confirm`, nunca quem registou):
+  - escolhe uma conta da entidade e da moeda do reembolso: caixa para numerário, banco para os outros meios
+    (`ACCOUNT_KIND`), com saldo (`INSUFFICIENT_FUNDS`) e, em caixa, a sessão aberta;
+  - na mesma transacção: o reembolso fica confirmado nas Vendas pelo contrato `settleSalesRefund` (com o evento
+    contabilístico `REFUND` de lá), um pagamento das Finanças de saída ligado ao reembolso (um por reembolso) e o
+    movimento `SETTLEMENT` na conta.
+- **Nas entidades que liquidam nas Finanças**, as Vendas recusam a confirmação directa (`SETTLEMENT_IN_FINANCE`); nas
+  outras, a confirmação nas Vendas continua como no 10.8, e as Finanças também a podem pagar.
+- **Contabilidade.** O reembolso de adiantamento usa o câmbio do dia em que o adiantamento foi recebido; o de nota, o
+  da nota (como antes).
+- **Estornos.** O pagamento de um reembolso não se estorna pelo 11.7a (`REFUND_PAYMENT`). Um recebimento cujo
+  adiantamento foi usado, reembolsado ou tem um reembolso pendente também não (`ADVANCE_USED`).
+
+**Consequências.**
+
+- O dinheiro devolvido ao cliente passa a aparecer na conta e na conciliação.
+- Um reembolso pago por engano corrige-se registando um novo recebimento do cliente.
+

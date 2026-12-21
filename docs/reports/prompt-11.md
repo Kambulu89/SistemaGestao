@@ -1,7 +1,7 @@
 # Relatório — Prompt 11 (finanças, tesouraria, bancos, crédito e orçamentos)
 
-Estado: **Prompt 11 em curso** — 11.1 a 11.6 e 11.7a feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073
-a D-077, D-081 e D-082.
+Estado: **Prompt 11 em curso** — 11.1 a 11.6, 11.7a e 11.7b feitos, no branch `claude/pensive-clarke-5gm075`. Decisões
+D-073 a D-077 e D-081 a D-083.
 
 O Prompt 11 não traz sub-blocos: pede o inventário AS-IS, o TO-BE com as dependências, uma proposta de sub-blocos e o
 primeiro bloco viável de ponta a ponta. Esta é essa proposta.
@@ -317,7 +317,7 @@ Permissões: `finance.payments.read`, `finance.payments.manage`, `finance.paymen
 ### Pendências
 
 - ~~Lotes de pagamento (11.4)~~ (feito); ~~extractos e conciliação (11.5–11.6)~~ (feitos).
-- ~~Estornos de pagamentos executados (11.7a)~~ (feito); reembolsos pelas Finanças (11.7b).
+- ~~Estornos de pagamentos executados (11.7a) e reembolsos pelas Finanças (11.7b)~~ (feitos).
 - Pagamento em moeda diferente da do título (conversão na liquidação).
 - **E2E intermitente p1009 (integração fiscal, Prompt 10.9):** voltou a falhar uma vez na regressão deste bloco, com
   a máquina sob carga (suite do backend e outros E2E em paralelo), e passou ao repetir sem carga. Na base, um clique em
@@ -748,6 +748,82 @@ Na ficha do pagamento:
 
 ### Pendências
 
-- 11.7b (reembolsos ao cliente pelas Finanças) e 11.7c (adiantamentos a fornecedores).
+- ~~11.7b (reembolsos ao cliente pelas Finanças)~~ (feito) e 11.7c (adiantamentos a fornecedores).
 - A anulação de recibos é em simulação; a comunicação real depende da especificação AGT.
 - Lista própria de estornos no menu (hoje vê-se na ficha de cada pagamento e pela API).
+
+## 11.7b Reembolsos ao cliente pelas Finanças
+
+Decisão D-083.
+
+### Diagnóstico
+
+O reembolso do crédito de uma nota era registado e confirmado nas Vendas, mas não mexia em nenhuma conta: o dinheiro
+devolvido não aparecia na tesouraria nem na conciliação. Não havia forma de devolver um adiantamento por usar.
+
+### Modelo e migração (`0073_create_finance_refunds`)
+
+- `sales_refunds`: `note_id` deixa de ser obrigatório e entra `receipt_id`. `CHECK`: exactamente uma das duas origens;
+  chave do pedido única por recibo.
+- `sales_receipts.advance_refunded`:
+  - `CHECK`: usado + reembolsado ≤ adiantamento;
+  - gatilho: o reembolsado só sobe.
+- `finance_payments.sales_refund_id`: único (um pagamento por reembolso); só saídas (`CHECK`).
+- A reversão da migração não apaga reembolsos de adiantamento: repõe a regra da nota obrigatória como `NOT VALID`.
+
+### Regras e API
+
+- `POST /sales/receipts/:id/refunds` (`sales.receipts.manage`): regista o reembolso de adiantamento.
+  - Valor até ao disponível menos os pendentes (`OVER_REFUND`); meio, data e referência obrigatória para
+    transferência, cartão ou cheque; chave idempotente.
+  - O pendente reserva o adiantamento: aplicá-lo a outra factura dá `OVER_ADVANCE`.
+- `POST /sales/refunds/:id/confirm|reject|cancel`: serve as duas origens. A confirmação directa é recusada nas
+  entidades que liquidam nas Finanças (`SETTLEMENT_IN_FINANCE`).
+- `GET /finance/refunds`: reembolsos pendentes visíveis, com a origem, quem registou e as contas onde quem pede os pode
+  pagar.
+- `POST /finance/refunds/:id/execute` (`finance.payments.confirm`, nunca quem registou: `SELF_CONFIRMATION`):
+  - conta da entidade e da moeda: caixa para numerário, banco para os outros meios (`ACCOUNT_KIND`);
+  - saldo (`INSUFFICIENT_FUNDS`) e, em caixa, sessão aberta;
+  - na mesma transacção: confirmação nas Vendas pelo contrato `settleSalesRefund` (evento `REFUND`), pagamento das
+    Finanças de saída ligado ao reembolso e `SETTLEMENT` na conta.
+- O pagamento de um reembolso não se estorna (`REFUND_PAYMENT`). Um recebimento com adiantamento reembolsado ou com
+  reembolso pendente também não (`ADVANCE_USED`).
+
+### Interface
+
+- **Reembolsos a clientes** (Finanças, contas a receber e a pagar): lista dos pendentes com a origem e quem registou;
+  conta (só as com saldo suficiente) e "Pagar" com confirmação; "Outra pessoa paga" para quem registou.
+- **Ficha do recibo** (Vendas): "Reembolsar adiantamento" (valor, meio, referência e data); lista dos reembolsos com o
+  estado, "Confirmar" e "Anular"; o saldo mostra o reembolsado.
+
+### Testes e evidências
+
+- Funcionais `finance_refunds.spec.ts`:
+  - recebimento com adiantamento e nota de crédito emitida; entidade a liquidar nas Finanças;
+  - registo do reembolso da nota e do adiantamento: `OVER_REFUND`, idempotência, o pendente reserva
+    (`OVER_ADVANCE`);
+  - confirmação directa nas Vendas: `SETTLEMENT_IN_FINANCE`;
+  - lista nas Finanças com as contas; sem permissão 403; quem não confirma não executa; caixa para transferência
+    `ACCOUNT_KIND`;
+  - pagamento da nota: conta −220, nota reembolsada, pagamento de saída, `SETTLEMENT`, estorno recusado
+    (`REFUND_PAYMENT`);
+  - adiantamento: duas execuções em simultâneo dão 200 + 409; conta −450; dois eventos `REFUND`;
+  - recebimento com adiantamento reembolsado não se estorna;
+  - fixo na base; quem registou não paga (`SELF_CONFIRMATION`) e anula nas Vendas; outra empresa 404.
+- `isolation_matrix`: reembolso de adiantamento e pagamento de reembolso alheios dão 404; a lista vem vazia.
+  `routes_protection` com as 3 rotas.
+- **Teste intermitente corrigido na matriz de isolamento:** a "transferência de conta alheia" trocava o último carácter
+  do id por `0`. Quando o id já acabava em `0`, a origem e o destino eram a mesma conta e dava 422 (1 em 16).
+- Testes das notas (10.8), recibos, integração e estornos sem alterações e a passar.
+- Frontend: `refunds-model.spec.ts` (origem e contas com saldo em cêntimos).
+- Browser `p1108` (5 passos), três vezes seguidas:
+  - reembolsar 300 do adiantamento no ecrã do recibo;
+  - quem registou não paga; outra pessoa escolhe a conta e paga (conta 13 000 → 12 700);
+  - o recibo mostra o reembolso pago e 500 disponíveis;
+  - telemóvel sem deslocamento horizontal.
+- Regressão E2E sem falhas: `p1107`, `p1103`, `p1007`, `p1008` e `p1010`.
+
+### Pendências
+
+- 11.7c (adiantamentos a fornecedores).
+- Ecrã de reembolsos já pagos (vêem-se em cada recibo ou nota e nos pagamentos).

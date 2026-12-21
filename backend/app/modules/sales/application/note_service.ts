@@ -9,6 +9,11 @@ import { allocateFiscalNumber } from '#modules/sales/application/fiscal_service'
 import { enqueueFiscalDocument } from '#modules/sales/application/fiscal_integration_service'
 import { recordSalesEvent } from '#modules/sales/application/sales_integration_service'
 import {
+  advanceRefundRights,
+  confirmAdvanceRefundIn,
+} from '#modules/sales/application/receipt_service'
+import { assertDirectSettlement } from '#shared/settlement_guard'
+import {
   adjustInvoice,
   applyInvoicePayment,
   invoiceForNote,
@@ -1168,7 +1173,10 @@ export class NoteService {
     })
   }
 
-  /** Decidir um reembolso: confirmar (outra pessoa; só então conta), recusar ou anular (com motivo). */
+  /**
+   * Decidir um reembolso (de crédito de nota ou de adiantamento): confirmar (outra pessoa; só então conta), recusar ou
+   * anular (com motivo). Nas entidades que liquidam nas Finanças, a confirmação é feita lá, ao pagar (11.7b).
+   */
   decideRefund(
     context: TenantContext,
     refundId: string,
@@ -1184,64 +1192,160 @@ export class NoteService {
         )
       ).rows[0] as any
       if (!f) throw ApiError.notFound()
-      const { n } = await authorized(
-        scope,
-        f.note_id,
-        action === 'cancel' ? 'pay' : 'confirm',
-        true
-      )
+      if (f.receipt_id) {
+        const { g } = await advanceRefundRights(scope, f.receipt_id)
+        if (!g.read) throw ApiError.notFound()
+        if (!(action === 'cancel' ? g.manage : g.confirm))
+          throw ApiError.forbidden('OUT_OF_SCOPE', 'Não decide reembolsos desta entidade.')
+      } else await authorized(scope, f.note_id, action === 'cancel' ? 'pay' : 'confirm', true)
       if (f.status !== 'PENDING')
         throw ApiError.conflict('INVALID_STATE', 'Só um reembolso pendente.')
       versionCheck(f, input.expectedVersion)
-      const fields: Record<string, unknown> = {}
       if (action === 'confirm') {
         if (f.created_by === context.userId)
           throw ApiError.forbidden('SELF_CONFIRMATION', 'Quem registou o reembolso não o confirma.')
-        const free = available(n)
-        if (cents(f.amount) > free)
-          throw ApiError.conflict('OVER_REFUND', `A nota só tem ${scaledText(free, 2)} de crédito.`)
-        await setNote(scope, n.id, {
-          refunded_total: scaledText(cents(n.refunded_total) + cents(f.amount), 2),
+        await assertDirectSettlement(scope, f.legal_entity_id)
+        await confirmRefundIn(scope, f)
+      } else {
+        const reason = reasonOf(input.reason)
+        await scope.trx.rawQuery(
+          `update sales_refunds set status = ?, decision_reason = ?, version = version + 1, updated_at = now(), updated_by = ?
+            where tenant_id = ? and id = ?`,
+          [
+            action === 'reject' ? 'REJECTED' : 'CANCELLED',
+            reason,
+            context.userId,
+            context.tenantId,
+            refundId,
+          ] as never[]
+        )
+        await audit(scope, {
+          action: `sales_refund.${action === 'reject' ? 'rejected' : 'cancelled'}`,
+          entityType: f.receipt_id ? 'sales_receipt' : 'sales_note',
+          entityId: f.receipt_id ?? f.note_id,
+          changes: {
+            status: { from: 'PENDING', to: action === 'reject' ? 'REJECTED' : 'CANCELLED' },
+          },
+          metadata: { refundId, amount: money(f.amount), reason },
         })
-        Object.assign(fields, {
-          status: 'CONFIRMED',
-          confirmed_by: context.userId,
-          confirmed_at: new Date(),
-        })
-      } else
-        Object.assign(fields, {
-          status: action === 'reject' ? 'REJECTED' : 'CANCELLED',
-          decision_reason: reasonOf(input.reason),
-        })
-      const cols = Object.keys(fields)
-      await scope.trx.rawQuery(
-        `update sales_refunds set ${cols.map((c) => `${c} = ?`).join(', ')}, version = version + 1, updated_at = now(), updated_by = ?
-          where tenant_id = ? and id = ?`,
-        [...cols.map((c) => fields[c]), context.userId, context.tenantId, refundId] as never[]
-      )
-      if (action === 'confirm')
-        await recordSalesEvent(scope, {
-          documentType: 'REFUND',
-          documentId: refundId,
-          legalEntityId: f.legal_entity_id,
-          ref: `${n.number} reembolso`,
-          occurredOn: f.fd,
-          customerId: f.customer_id,
-        })
-      await audit(scope, {
-        action: `sales_refund.${action === 'confirm' ? 'confirmed' : action === 'reject' ? 'rejected' : 'cancelled'}`,
-        entityType: 'sales_note',
-        entityId: n.id,
-        changes: { status: { from: 'PENDING', to: fields.status } },
-        metadata: {
-          refundId,
-          amount: money(f.amount),
-          reason: fields.decision_reason ?? undefined,
-        },
-      })
-      return detail(scope, n.id)
+      }
+      return f.receipt_id
+        ? { receiptId: f.receipt_id as string, refundId, status: action }
+        : detail(scope, f.note_id)
     })
   }
+}
+
+/**
+ * Confirma um reembolso pendente já bloqueado (`f`), de nota ou de adiantamento: o crédito ou o adiantamento
+ * reembolsado sobe, o reembolso fica confirmado por quem pede e grava-se o evento contabilístico `REFUND`. Quem chama
+ * verifica as permissões, a segregação e quem liquida.
+ */
+async function confirmRefundIn(scope: TenantScope, f: any) {
+  let ref: string
+  if (f.receipt_id) ref = (await confirmAdvanceRefundIn(scope, f)).ref
+  else {
+    const n = await load(scope, f.note_id, true)
+    const free = available(n)
+    if (cents(f.amount) > free)
+      throw ApiError.conflict('OVER_REFUND', `A nota só tem ${scaledText(free, 2)} de crédito.`)
+    await setNote(scope, n.id, {
+      refunded_total: scaledText(cents(n.refunded_total) + cents(f.amount), 2),
+    })
+    ref = `${n.number} reembolso`
+  }
+  await scope.trx.rawQuery(
+    `update sales_refunds set status = 'CONFIRMED', confirmed_by = ?, confirmed_at = now(), version = version + 1,
+        updated_at = now(), updated_by = ? where tenant_id = ? and id = ?`,
+    [scope.context.userId, scope.context.userId, scope.context.tenantId, f.id] as never[]
+  )
+  await recordSalesEvent(scope, {
+    documentType: 'REFUND',
+    documentId: f.id,
+    legalEntityId: f.legal_entity_id,
+    ref,
+    occurredOn: f.fd,
+    customerId: f.customer_id,
+  })
+  await audit(scope, {
+    action: 'sales_refund.confirmed',
+    entityType: f.receipt_id ? 'sales_receipt' : 'sales_note',
+    entityId: f.receipt_id ?? f.note_id,
+    changes: { status: { from: 'PENDING', to: 'CONFIRMED' } },
+    metadata: { refundId: f.id, amount: money(f.amount) },
+  })
+  return ref
+}
+
+/**
+ * CONTRATO para as Finanças (11.7b): reembolsos pendentes das entidades indicadas (todas, se `null`), com o que as
+ * Finanças precisam para os pagar.
+ */
+export async function pendingSalesRefunds(scope: TenantScope, legalEntityIds: string[] | null) {
+  const params: unknown[] = [scope.context.tenantId]
+  let where = `f.tenant_id = ? and f.status = 'PENDING'`
+  if (legalEntityIds !== null) {
+    if (!legalEntityIds.length) return []
+    where += ` and f.legal_entity_id in (${legalEntityIds.map(() => '?').join(', ')})`
+    params.push(...legalEntityIds)
+  }
+  const rows = (
+    await scope.trx.rawQuery(
+      `select f.id, f.version, f.legal_entity_id, f.currency, f.amount, f.method, f.reference, f.refund_date::text as fd,
+              f.created_by, f.note_id, f.receipt_id, n.number as note_number, r.number as receipt_number,
+              le.code as le_code, bp.id as partner_id, bp.code as cus_code, bp.name as cus_name, u.full_name as creator
+         from sales_refunds f
+         join legal_entities le on le.tenant_id = f.tenant_id and le.id = f.legal_entity_id
+         join customers c on c.tenant_id = f.tenant_id and c.id = f.customer_id
+         join business_partners bp on bp.tenant_id = c.tenant_id and bp.id = c.partner_id
+         left join sales_notes n on n.tenant_id = f.tenant_id and n.id = f.note_id
+         left join sales_receipts r on r.tenant_id = f.tenant_id and r.id = f.receipt_id
+         left join users u on u.id = f.created_by
+        where ${where} order by f.refund_date, f.created_at, f.id`,
+      params as never[]
+    )
+  ).rows as any[]
+  return rows.map((f) => ({
+    id: f.id as string,
+    version: Number(f.version),
+    legalEntity: { id: f.legal_entity_id as string, code: f.le_code as string },
+    partnerId: f.partner_id as string,
+    customer: `${f.cus_code} — ${f.cus_name}`,
+    currency: String(f.currency).trim(),
+    amount: money(f.amount),
+    method: f.method as string,
+    reference: (f.reference as string) ?? null,
+    refundDate: f.fd as string,
+    origin: f.note_id
+      ? { kind: 'CREDIT_NOTE' as const, id: f.note_id as string, number: f.note_number as string }
+      : {
+          kind: 'ADVANCE' as const,
+          id: f.receipt_id as string,
+          number: f.receipt_number as string,
+        },
+    createdBy: f.created_by as string,
+    createdByName: (f.creator as string) ?? null,
+  }))
+}
+
+/**
+ * CONTRATO para as Finanças (11.7b): confirma um reembolso pendente na transacção das Finanças, que o pagam. Quem
+ * confirma é quem executa nas Finanças (nunca quem registou o reembolso).
+ */
+export async function settleSalesRefund(scope: TenantScope, refundId: string) {
+  const f = (
+    await scope.trx.rawQuery(
+      `select *, refund_date::text as fd from sales_refunds where tenant_id = ? and id = ? for update`,
+      [scope.context.tenantId, refundId]
+    )
+  ).rows[0] as any
+  if (!f) throw ApiError.notFound()
+  if (f.status !== 'PENDING')
+    throw ApiError.conflict('INVALID_STATE', 'O reembolso já não está pendente.')
+  if (f.created_by === scope.context.userId)
+    throw ApiError.conflict('SELF_CONFIRMATION', 'Quem registou o reembolso não o paga.')
+  const ref = await confirmRefundIn(scope, f)
+  return { id: f.id as string, ref }
 }
 
 export { REFUND_STATUSES }

@@ -836,6 +836,8 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
   'POST /api/v1/sales/receipts/:id/apply-advance':
     'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
+  'POST /api/v1/sales/receipts/:id/refunds':
+    'âmbito RBAC de sales.receipts.read/manage/confirm por entidade legal, verificado no serviço (confirmar exige outra pessoa)',
   'GET /api/v1/sales/notes':
     'âmbito RBAC de sales.notes.read/manage/issue (reembolsos: sales.receipts.manage/confirm) por entidade legal, verificado no serviço (a nota de crédito e o reembolso exigem outra pessoa)',
   'GET /api/v1/sales/notes/options':
@@ -1050,6 +1052,10 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de finance.payments.read/manage/confirm/reverse por entidade legal, verificado no serviço',
   'POST /api/v1/finance/payment-reversals/:id/cancel':
     'âmbito RBAC de finance.payments.read/manage/confirm/reverse por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/refunds':
+    'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/refunds/:id/execute':
+    'âmbito RBAC de finance.payments.read/manage/confirm por entidade legal, verificado no serviço',
   'GET /api/v1/finance/batches':
     'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
   'POST /api/v1/finance/batches':

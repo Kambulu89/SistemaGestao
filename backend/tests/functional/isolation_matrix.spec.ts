@@ -2125,6 +2125,15 @@ test.group('isolamento | matriz entre empresas', (group) => {
         B.post(`/api/v1/sales/receipts/${a.salesReceipt.id}/cancel`, { ...v, reason: 'xxx' }),
       ],
       [
+        'reembolso de adiantamento alheio',
+        B.post(`/api/v1/sales/receipts/${a.salesReceipt.id}/refunds`, {
+          requestKey: 'isolamento-reemb-b',
+          amount: '1',
+          method: 'CASH',
+          refundDate: '2026-06-01',
+        }),
+      ],
+      [
         'adiantamento alheio',
         B.post(`/api/v1/sales/receipts/${a.salesReceipt.id}/apply-advance`, {
           ...v,
@@ -2234,7 +2243,8 @@ test.group('isolamento | matriz entre empresas', (group) => {
         B.post('/api/v1/finance/transfers', {
           requestKey: 'isolamento-0002',
           fromAccountId: a.financialAccount.id,
-          toAccountId: a.financialAccount.id.replace(/.$/, '0'),
+          // Outro id (o último carácter sempre diferente: trocar por '0' um id que já acaba em '0' dava a mesma conta).
+          toAccountId: a.financialAccount.id.replace(/.$/, (c: string) => (c === '0' ? '1' : '0')),
           amount: '1',
           valueDate: '2026-06-01',
         }),
@@ -3667,6 +3677,7 @@ test.group('isolamento | matriz entre empresas', (group) => {
     assert.lengthOf((await B.get('/api/v1/finance/batches')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/statements')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/payment-reversals')).body().data, 0)
+    assert.lengthOf((await B.get('/api/v1/finance/refunds')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/reconciliation/accounts')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/reconciliation/matches')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/hr/loans')).body().data, 0)
@@ -4043,6 +4054,14 @@ test.group('isolamento | matriz entre empresas', (group) => {
           B.patch(`/api/v1/sales/recurring-versions/${a.recurringVersion.id}`, {
             ...v,
             description: 'x',
+          }),
+      ],
+      [
+        'pagar reembolso alheio nas Finanças',
+        () =>
+          B.post(`/api/v1/finance/refunds/${id(extra.refund)}/execute`, {
+            ...v,
+            accountId: a.financialAccount.id,
           }),
       ],
       ...(['confirm', 'reject', 'cancel'] as const).map(

@@ -287,6 +287,7 @@ export class AuditHistory {
       'finance_payment.reversed': 'Estornado',
       'finance_payment.reversal_rejected': 'Estorno recusado',
       'finance_payment.reversal_cancelled': 'Pedido de estorno anulado',
+      'finance_payment.refund_executed': 'Reembolso pago',
       'sales_note.created': 'Nota preparada',
       'sales_note.updated': 'Nota alterada',
       'sales_note.issued': 'Nota emitida',

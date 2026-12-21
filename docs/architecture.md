@@ -614,5 +614,8 @@ recusado por outra pessoa, anulado por quem pediu; um activo por pagamento); a e
 contratos `reverseSalesReceipt` (recibo `REVERSED`, facturas em dívida), `reverseProcurementPayment` e
 `reversePayrollPayment` (linhas negativas ligadas à original), contra-movimento do `SETTLEMENT` e pagamento `REVERSED`,
 tudo ou nada; o recebido e o pago só descem dentro do estorno (`app.settlement_reversal` na transacção); permissão
-`finance.payments.reverse`.
+`finance.payments.reverse`. Reembolsos (11.7b, D-083): `sales_refunds` do crédito de uma nota ou do adiantamento
+de um recibo (`advance_refunded`, reservado pelos pendentes); as Finanças pagam-nos (`finance.payments.confirm`, outra
+pessoa) pelo contrato `settleSalesRefund`, com um pagamento de saída ligado ao reembolso (`sales_refund_id`, único) e o
+`SETTLEMENT` na conta; nas entidades que liquidam nas Finanças as Vendas recusam a confirmação directa.
 

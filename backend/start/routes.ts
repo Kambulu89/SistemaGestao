@@ -81,6 +81,7 @@ const BankStatementsController = () => import('#modules/finance/http/bank_statem
 const ReconciliationController = () => import('#modules/finance/http/reconciliation_controller')
 const PaymentReversalsController = () =>
   import('#modules/finance/http/payment_reversals_controller')
+const FinanceRefundsController = () => import('#modules/finance/http/refunds_controller')
 const FiscalIntegrationController = () =>
   import('#modules/sales/http/fiscal_integration_controller')
 const IntegrationsController = () => import('#modules/inventory/http/integrations_controller')
@@ -1275,6 +1276,7 @@ router
                 router.post('receipts/:id/reject', [SalesReceiptsController, 'reject'])
                 router.post('receipts/:id/cancel', [SalesReceiptsController, 'cancel'])
                 router.post('receipts/:id/apply-advance', [SalesReceiptsController, 'applyAdvance'])
+                router.post('receipts/:id/refunds', [SalesReceiptsController, 'refundAdvance'])
                 router.get('integration/events', [SalesIntegrationController, 'index'])
                 router.post('integration/events/retry-failed', [
                   SalesIntegrationController,
@@ -1423,6 +1425,8 @@ router
                 ])
                 router.post('payment-reversals/:id/reject', [PaymentReversalsController, 'reject'])
                 router.post('payment-reversals/:id/cancel', [PaymentReversalsController, 'cancel'])
+                router.get('refunds', [FinanceRefundsController, 'index'])
+                router.post('refunds/:id/execute', [FinanceRefundsController, 'execute'])
                 router.get('batches', [BatchesController, 'index'])
                 router.post('batches', [BatchesController, 'store'])
                 router.get('batches/options', [BatchesController, 'options'])

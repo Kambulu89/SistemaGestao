@@ -182,6 +182,13 @@ export const FINANCE_ROUTES: Routes = [
     ],
   },
   {
+    path: 'reembolsos',
+    title: 'Reembolsos a clientes',
+    canActivate: [accessGuard],
+    data: { anyOf: PAYMENTS, anyScope: true },
+    loadComponent: () => import('./refunds').then((m) => m.FinanceRefunds),
+  },
+  {
     path: 'conciliacao',
     title: 'Conciliação bancária',
     canActivate: [accessGuard],

@@ -177,15 +177,20 @@ async function amountsOf(scope: TenantScope, x: any) {
     case 'REFUND': {
       const f = (
         await scope.trx.rawQuery(
-          `select f.*, f.refund_date::text as fd, n.exchange_rate from sales_refunds f join sales_notes n on n.tenant_id = f.tenant_id and n.id = f.note_id
+          `select f.*, f.refund_date::text as fd, n.exchange_rate, r.received_date::text as rd from sales_refunds f
+             left join sales_notes n on n.tenant_id = f.tenant_id and n.id = f.note_id
+             left join sales_receipts r on r.tenant_id = f.tenant_id and r.id = f.receipt_id
             where f.tenant_id = ? and f.id = ?`,
           [t, x.document_id]
         )
       ).rows[0] as any
+      // Crédito de nota ao câmbio da nota; adiantamento ao câmbio do dia em que foi recebido (11.7b).
       return refundAmounts(
         cents(f.amount),
         f.method,
-        rate10(f.exchange_rate),
+        f.note_id
+          ? rate10(f.exchange_rate)
+          : await dayRate(scope, f.legal_entity_id, f.currency, f.rd),
         await dayRate(scope, f.legal_entity_id, f.currency, f.fd)
       )
     }

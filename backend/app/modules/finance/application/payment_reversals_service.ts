@@ -112,6 +112,7 @@ export async function latestReversal(scope: TenantScope, paymentId: string) {
     reversal: r ? reversalView(r, s, scope.context.userId) : null,
     canRequest: (p: any) =>
       p.status === 'CONFIRMED' &&
+      !p.sales_refund_id &&
       covers(s.manage, p.legal_entity_id) &&
       (!r || r.status === 'REJECTED' || r.status === 'CANCELLED'),
   }
@@ -124,14 +125,16 @@ async function originBlocker(scope: TenantScope, paymentId: string) {
       `select r.number, r.advance_used from finance_payment_allocations x
          join finance_titles ti on ti.tenant_id = x.tenant_id and ti.id = x.title_id
          join sales_receipts r on r.tenant_id = x.tenant_id and r.id = x.origin_settlement_id
-        where x.tenant_id = ? and x.payment_id = ? and ti.origin_type = 'SALES_INVOICE' and r.advance_used > 0 limit 1`,
+        where x.tenant_id = ? and x.payment_id = ? and ti.origin_type = 'SALES_INVOICE'
+          and (r.advance_used > 0 or r.advance_refunded > 0 or exists (select 1 from sales_refunds f
+               where f.tenant_id = r.tenant_id and f.receipt_id = r.id and f.status = 'PENDING')) limit 1`,
       [scope.context.tenantId, paymentId]
     )
   ).rows[0] as any
   return r
     ? ApiError.conflict(
         'ADVANCE_USED',
-        `O adiantamento do recibo ${r.number} já foi usado: desfaça primeiro essa aplicação nas Vendas.`
+        `O adiantamento do recibo ${r.number} já foi usado ou reembolsado (ou tem um reembolso pendente): resolva-o primeiro nas Vendas.`
       )
     : null
 }
@@ -215,6 +218,11 @@ export class FinancePaymentReversalService {
       }
       if (p.status !== 'CONFIRMED')
         throw ApiError.conflict('INVALID_STATE', 'Só um pagamento executado se estorna.')
+      if (p.sales_refund_id)
+        throw ApiError.conflict(
+          'REFUND_PAYMENT',
+          'O pagamento de um reembolso não se estorna aqui: regista-se um recebimento do cliente.'
+        )
       const blocker = await originBlocker(scope, paymentId)
       if (blocker) throw blocker
       let id: string

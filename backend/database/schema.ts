@@ -2439,7 +2439,7 @@ export class FinancePaymentReversalSchema extends BaseModel {
 }
 
 export class FinancePaymentSchema extends BaseModel {
-  static $columns = ['advance', 'amount', 'confirmedAt', 'confirmedBy', 'createdAt', 'createdBy', 'currency', 'decisionReason', 'direction', 'financialAccountId', 'id', 'legalEntityId', 'method', 'notes', 'partnerId', 'partyLabel', 'reference', 'requestHash', 'requestKey', 'status', 'tenantId', 'treasuryTransactionId', 'updatedAt', 'updatedBy', 'valueDate', 'version'] as const
+  static $columns = ['advance', 'amount', 'confirmedAt', 'confirmedBy', 'createdAt', 'createdBy', 'currency', 'decisionReason', 'direction', 'financialAccountId', 'id', 'legalEntityId', 'method', 'notes', 'partnerId', 'partyLabel', 'reference', 'requestHash', 'requestKey', 'salesRefundId', 'status', 'tenantId', 'treasuryTransactionId', 'updatedAt', 'updatedBy', 'valueDate', 'version'] as const
   $columns = FinancePaymentSchema.$columns
   @column()
   declare advance: string
@@ -2479,6 +2479,8 @@ export class FinancePaymentSchema extends BaseModel {
   declare requestHash: string
   @column()
   declare requestKey: string
+  @column()
+  declare salesRefundId: string | null
   @column()
   declare status: string
   @column()
@@ -8206,8 +8208,10 @@ export class SalesReceiptAllocationSchema extends BaseModel {
 }
 
 export class SalesReceiptSchema extends BaseModel {
-  static $columns = ['advanceTotal', 'advanceUsed', 'allocatedTotal', 'amount', 'bankAccountId', 'confirmedAt', 'confirmedBy', 'createdAt', 'createdBy', 'currency', 'customerId', 'decisionReason', 'fiscalNumber', 'id', 'invoiceId', 'legalEntityId', 'method', 'notes', 'number', 'purpose', 'receivedDate', 'reference', 'requestHash', 'requestKey', 'reversalReason', 'reversedAt', 'reversedBy', 'seriesId', 'status', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
+  static $columns = ['advanceRefunded', 'advanceTotal', 'advanceUsed', 'allocatedTotal', 'amount', 'bankAccountId', 'confirmedAt', 'confirmedBy', 'createdAt', 'createdBy', 'currency', 'customerId', 'decisionReason', 'fiscalNumber', 'id', 'invoiceId', 'legalEntityId', 'method', 'notes', 'number', 'purpose', 'receivedDate', 'reference', 'requestHash', 'requestKey', 'reversalReason', 'reversedAt', 'reversedBy', 'seriesId', 'status', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
   $columns = SalesReceiptSchema.$columns
+  @column()
+  declare advanceRefunded: string
   @column()
   declare advanceTotal: string
   @column()
@@ -8431,7 +8435,7 @@ export class SalesRecurringVersionSchema extends BaseModel {
 }
 
 export class SalesRefundSchema extends BaseModel {
-  static $columns = ['amount', 'bankAccountId', 'confirmedAt', 'confirmedBy', 'createdAt', 'createdBy', 'currency', 'customerId', 'decisionReason', 'id', 'legalEntityId', 'method', 'noteId', 'reference', 'refundDate', 'requestHash', 'requestKey', 'status', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
+  static $columns = ['amount', 'bankAccountId', 'confirmedAt', 'confirmedBy', 'createdAt', 'createdBy', 'currency', 'customerId', 'decisionReason', 'id', 'legalEntityId', 'method', 'noteId', 'receiptId', 'reference', 'refundDate', 'requestHash', 'requestKey', 'status', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
   $columns = SalesRefundSchema.$columns
   @column()
   declare amount: string
@@ -8458,7 +8462,9 @@ export class SalesRefundSchema extends BaseModel {
   @column()
   declare method: string
   @column()
-  declare noteId: string
+  declare noteId: string | null
+  @column()
+  declare receiptId: string | null
   @column()
   declare reference: string | null
   @column.date()
