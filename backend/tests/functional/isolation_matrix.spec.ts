@@ -1108,6 +1108,14 @@ async function populate(client: any) {
       [tenant.id, le.id, financialAccount.id]
     )
   ).rows[0] as { id: string }
+  // Pedido de estorno pendente da empresa A (11.7a), inserido directamente.
+  const paymentReversal = (
+    await owner.rawQuery(
+      `insert into finance_payment_reversals (tenant_id, legal_entity_id, payment_id, reason, request_key)
+       values (?, ?, ?, 'Estorno da empresa A', 'isolamento-estorno-a') returning id`,
+      [tenant.id, le.id, financePayment.id]
+    )
+  ).rows[0] as { id: string }
   // Lote de pagamento em rascunho da empresa A (11.4), inserido directamente.
   const financeBatch = (
     await owner.rawQuery(
@@ -1169,6 +1177,7 @@ async function populate(client: any) {
   )
   const audit = (await as(client, s).get('/api/v1/audit-events?limit=1')).body().data[0]
   return {
+    paymentReversal,
     bankStatement,
     bankStatementLine,
     reconciledTx,
@@ -2347,6 +2356,32 @@ test.group('isolamento | matriz entre empresas', (group) => {
       [
         'desfazer conciliação alheia',
         B.post(`/api/v1/finance/reconciliation/matches/${a.reconciliation.id}/undo`, {
+          ...v,
+          reason: 'xxxxxx',
+        }),
+      ],
+      [
+        'pedir estorno de pagamento alheio',
+        B.post(`/api/v1/finance/payments/${a.financePayment.id}/reversal`, {
+          requestKey: 'isolamento-estorno-b',
+          reason: 'xxxxxx',
+        }),
+      ],
+      ['GET estorno alheio', B.get(`/api/v1/finance/payment-reversals/${a.paymentReversal.id}`)],
+      [
+        'executar estorno alheio',
+        B.post(`/api/v1/finance/payment-reversals/${a.paymentReversal.id}/execute`, v),
+      ],
+      [
+        'recusar estorno alheio',
+        B.post(`/api/v1/finance/payment-reversals/${a.paymentReversal.id}/reject`, {
+          ...v,
+          reason: 'xxxxxx',
+        }),
+      ],
+      [
+        'anular estorno alheio',
+        B.post(`/api/v1/finance/payment-reversals/${a.paymentReversal.id}/cancel`, {
           ...v,
           reason: 'xxxxxx',
         }),
@@ -3631,6 +3666,7 @@ test.group('isolamento | matriz entre empresas', (group) => {
     assert.lengthOf((await B.get('/api/v1/hr/interviews/mine')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/batches')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/statements')).body().data, 0)
+    assert.lengthOf((await B.get('/api/v1/finance/payment-reversals')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/reconciliation/accounts')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/reconciliation/matches')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/hr/loans')).body().data, 0)

@@ -79,6 +79,8 @@ const PaymentsController = () => import('#modules/finance/http/payments_controll
 const BatchesController = () => import('#modules/finance/http/batches_controller')
 const BankStatementsController = () => import('#modules/finance/http/bank_statements_controller')
 const ReconciliationController = () => import('#modules/finance/http/reconciliation_controller')
+const PaymentReversalsController = () =>
+  import('#modules/finance/http/payment_reversals_controller')
 const FiscalIntegrationController = () =>
   import('#modules/sales/http/fiscal_integration_controller')
 const IntegrationsController = () => import('#modules/inventory/http/integrations_controller')
@@ -1412,6 +1414,15 @@ router
                 router.get('payments/:id', [PaymentsController, 'show'])
                 router.post('payments/:id/confirm', [PaymentsController, 'confirm'])
                 router.post('payments/:id/cancel', [PaymentsController, 'cancel'])
+                router.post('payments/:id/reversal', [PaymentReversalsController, 'store'])
+                router.get('payment-reversals', [PaymentReversalsController, 'index'])
+                router.get('payment-reversals/:id', [PaymentReversalsController, 'show'])
+                router.post('payment-reversals/:id/execute', [
+                  PaymentReversalsController,
+                  'execute',
+                ])
+                router.post('payment-reversals/:id/reject', [PaymentReversalsController, 'reject'])
+                router.post('payment-reversals/:id/cancel', [PaymentReversalsController, 'cancel'])
                 router.get('batches', [BatchesController, 'index'])
                 router.post('batches', [BatchesController, 'store'])
                 router.get('batches/options', [BatchesController, 'options'])

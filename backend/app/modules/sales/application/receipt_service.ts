@@ -12,6 +12,7 @@ import {
   invoiceForPayment,
   issueDraft,
   lockDraftInvoice,
+  unapplyInvoicePayment,
 } from '#modules/sales/application/invoice_service'
 import { searchSalesRefs } from '#modules/sales/application/pricing_service'
 import { recordSalesEvent } from '#modules/sales/application/sales_integration_service'
@@ -32,7 +33,13 @@ const fail = (issues: ErrorDetail[]) => {
 const money = (v: unknown) => scaledText(dbScaled(v, 2), 2)
 const cents = (v: unknown) => dbScaled(v, 2)
 const METHODS = ['CASH', 'TRANSFER', 'CARD', 'CHEQUE', 'OTHER'] as const
-export const RECEIPT_STATUSES = ['PENDING', 'CONFIRMED', 'REJECTED', 'CANCELLED'] as const
+export const RECEIPT_STATUSES = [
+  'PENDING',
+  'CONFIRMED',
+  'REJECTED',
+  'CANCELLED',
+  'REVERSED',
+] as const
 
 type Need = 'read' | 'manage' | 'confirm'
 async function scopesOf(scope: TenantScope): Promise<Record<Need, PermissionScope>> {
@@ -968,4 +975,58 @@ export async function customerOfPartner(scope: TenantScope, partnerId: string) {
     ])
   ).rows[0] as any
   return (r?.id as string) ?? null
+}
+
+/**
+ * CONTRATO para as Finanças (11.7, D-082): estorna um recibo confirmado na transacção das Finanças. O recibo passa a
+ * anulado (em simulação: a anulação de documentos fiscais depende da especificação AGT), as facturas voltam a ficar em
+ * dívida pelo que lhes foi afectado e grava-se o evento contabilístico `RECEIPT_REVERSAL` com os mesmos montantes.
+ * Recusa a factura-recibo (corrige-se por nota de crédito) e o recibo cujo adiantamento já foi usado.
+ */
+export async function reverseSalesReceipt(scope: TenantScope, receiptId: string, reason: string) {
+  const t = scope.context.tenantId
+  const r = await load(scope, receiptId, true)
+  if (r.status !== 'CONFIRMED')
+    throw ApiError.conflict('INVALID_STATE', `O recibo ${r.number ?? ''} não está confirmado.`)
+  if (r.purpose === 'INVOICE_RECEIPT')
+    throw ApiError.conflict(
+      'INVOICE_RECEIPT_REVERSAL',
+      'Uma factura-recibo não se estorna aqui: corrige-se por nota de crédito.'
+    )
+  if (cents(r.advance_used) > 0n)
+    throw ApiError.conflict(
+      'ADVANCE_USED',
+      `O adiantamento do recibo ${r.number} já foi usado (${money(r.advance_used)}): desfaça primeiro essa aplicação.`
+    )
+  const allocations = (
+    await scope.trx.rawQuery(
+      `select invoice_id, amount from sales_receipt_allocations where tenant_id = ? and receipt_id = ? order by invoice_id`,
+      [t, receiptId]
+    )
+  ).rows as any[]
+  await scope.trx.rawQuery(`select set_config('app.settlement_reversal', 'on', true)`)
+  for (const a of allocations)
+    await unapplyInvoicePayment(scope, a.invoice_id, money(a.amount), reason)
+  await scope.trx.rawQuery(`select set_config('app.settlement_reversal', 'off', true)`)
+  await scope.trx.rawQuery(
+    `update sales_receipts set status = 'REVERSED', reversal_reason = ?, reversed_by = ?, reversed_at = now(),
+        version = version + 1, updated_at = now(), updated_by = ? where tenant_id = ? and id = ?`,
+    [reason, scope.context.userId, scope.context.userId, t, receiptId] as never[]
+  )
+  await recordSalesEvent(scope, {
+    documentType: 'RECEIPT',
+    documentId: receiptId,
+    legalEntityId: r.legal_entity_id,
+    ref: `${r.number} (estorno)`,
+    occurredOn: today(),
+    customerId: r.customer_id,
+    reversal: true,
+  })
+  await audit(scope, {
+    action: 'sales_receipt.reversed',
+    entityType: 'sales_receipt',
+    entityId: receiptId,
+    metadata: { number: r.number, amount: money(r.amount), reason, invoices: allocations.length },
+  })
+  return { id: receiptId as string, number: r.number as string }
 }

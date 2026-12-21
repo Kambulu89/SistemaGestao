@@ -1038,6 +1038,18 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de finance.reconciliation.read/manage por entidade legal, verificado no serviço',
   'POST /api/v1/finance/reconciliation/matches/:id/undo':
     'âmbito RBAC de finance.reconciliation.read/manage por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/payments/:id/reversal':
+    'âmbito RBAC de finance.payments.read/manage/confirm/reverse por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/payment-reversals':
+    'âmbito RBAC de finance.payments.read/manage/confirm/reverse por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/payment-reversals/:id':
+    'âmbito RBAC de finance.payments.read/manage/confirm/reverse por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/payment-reversals/:id/execute':
+    'âmbito RBAC de finance.payments.read/manage/confirm/reverse por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/payment-reversals/:id/reject':
+    'âmbito RBAC de finance.payments.read/manage/confirm/reverse por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/payment-reversals/:id/cancel':
+    'âmbito RBAC de finance.payments.read/manage/confirm/reverse por entidade legal, verificado no serviço',
   'GET /api/v1/finance/batches':
     'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
   'POST /api/v1/finance/batches':

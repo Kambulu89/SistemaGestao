@@ -19,3 +19,4 @@ export {
 export { FinanceBatchService } from '#modules/finance/application/batches_service'
 export { FinanceStatementService } from '#modules/finance/application/statements_service'
 export { FinanceReconciliationService } from '#modules/finance/application/reconciliation_service'
+export { FinancePaymentReversalService } from '#modules/finance/application/payment_reversals_service'

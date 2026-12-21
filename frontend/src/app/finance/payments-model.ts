@@ -40,7 +40,7 @@ export interface FinancePayment {
   method: string;
   reference: string | null;
   notes: string | null;
-  status: 'PENDING' | 'CONFIRMED' | 'CANCELLED';
+  status: 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'REVERSED';
   createdBy: string | null;
   createdAt: string;
   confirmedBy: string | null;
@@ -48,6 +48,8 @@ export interface FinancePayment {
   decisionReason: string | null;
   treasuryTransactionId: string | null;
   can?: { confirm: boolean; cancel: boolean };
+  reversal?: PaymentReversal | null;
+  canRequestReversal?: boolean;
   allocations?: {
     titleId: string;
     originType: string;
@@ -57,6 +59,45 @@ export interface FinancePayment {
     titleOpen: string;
     originSettlementId: string | null;
   }[];
+}
+
+/** Pedido de estorno de um pagamento executado (11.7a): pedido com motivo, executado ou recusado por outra pessoa. */
+export interface PaymentReversal {
+  id: string;
+  version: number;
+  legalEntityId: string;
+  payment: {
+    id: string;
+    direction: 'IN' | 'OUT';
+    amount: string;
+    currency: string;
+    partyLabel: string;
+    reference: string | null;
+    status: string;
+    account: { code: string; name: string };
+  };
+  reason: string;
+  status: 'PENDING' | 'EXECUTED' | 'REJECTED' | 'CANCELLED';
+  requestedBy: string | null;
+  requestedAt: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionReason: string | null;
+  treasuryTransactionId: string | null;
+  can?: { execute: boolean; reject: boolean; cancel: boolean };
+}
+
+export const REVERSAL_STATUS: Record<string, string> = {
+  PENDING: 'Estorno pedido',
+  EXECUTED: 'Estorno executado',
+  REJECTED: 'Estorno recusado',
+  CANCELLED: 'Pedido anulado',
+};
+
+export function reversalTone(s: string): string {
+  if (s === 'EXECUTED') return 'bg-danger-soft text-danger-text';
+  if (s === 'PENDING') return 'bg-warning-soft text-warning-text';
+  return 'bg-surface-2 text-muted';
 }
 
 export interface FinanceSetting {
@@ -71,6 +112,7 @@ export const PAYMENT_STATUS: Record<string, string> = {
   PENDING: 'Por executar',
   CONFIRMED: 'Executado',
   CANCELLED: 'Cancelado',
+  REVERSED: 'Estornado',
 };
 export const METHOD: Record<string, string> = {
   TRANSFER: 'Transferência',
@@ -83,6 +125,7 @@ export const METHOD: Record<string, string> = {
 export function paymentTone(s: string): string {
   if (s === 'CONFIRMED') return 'bg-success-soft text-success-text';
   if (s === 'CANCELLED') return 'bg-surface-2 text-muted';
+  if (s === 'REVERSED') return 'bg-danger-soft text-danger-text';
   return 'bg-warning-soft text-warning-text';
 }
 

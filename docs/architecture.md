@@ -609,5 +609,10 @@ datas e tolerância; sem regra, o estrito); a automática (pura, `finance/domain
 a escolha é única nos dois sentidos e guarda os critérios; a manual 1:N tem de fechar e pode executar recebimentos
 pendentes (`executePaymentIn`, outra pessoa com `finance.payments.confirm`); tudo sob o bloqueio da conta; o extracto
 com linhas conciliadas não se anula (serviço e gatilho); não mexe em saldos nem lança; permissões
-`finance.reconciliation.read|manage`.
+`finance.reconciliation.read|manage`. Estornos (11.7a, D-082): `finance_payment_reversals` (pedido com motivo → executado ou
+recusado por outra pessoa, anulado por quem pediu; um activo por pagamento); a execução desfaz nas origens pelos
+contratos `reverseSalesReceipt` (recibo `REVERSED`, facturas em dívida), `reverseProcurementPayment` e
+`reversePayrollPayment` (linhas negativas ligadas à original), contra-movimento do `SETTLEMENT` e pagamento `REVERSED`,
+tudo ou nada; o recebido e o pago só descem dentro do estorno (`app.settlement_reversal` na transacção); permissão
+`finance.payments.reverse`.
 

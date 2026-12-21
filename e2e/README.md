@@ -11,6 +11,7 @@ Scripts Playwright que percorrem os fluxos reais no browser contra uma instânci
 | `p1001.mjs` … `p1013.mjs`    | **Originais recuperados** (Prompt 10, blocos 10.1 a 10.13).                                |
 | `p1101.mjs` … `p1105.mjs`    | **Originais recuperados** (Prompt 11, blocos 11.1 a 11.5).                                 |
 | `p1106.mjs`                  | Escrito com o bloco 11.6 (conciliação bancária).                                           |
+| `p1107.mjs`                  | Escrito com o bloco 11.7a (estorno de pagamentos executados).                              |
 | `lib.mjs`                    | Original, alterado na auditoria: configuração só por variáveis de ambiente e só local.    |
 | `fixtures/bomba-partida.png` | Original (imagem de evidência de 8×8 usada pelo `p0909`).                                  |
 

@@ -1324,3 +1324,100 @@ export async function settleProcurementPayable(
   const r = await payPayableIn(scope, payableId, input, { createdBy: registeredBy, direct: false })
   return { id: r.paymentId }
 }
+
+/**
+ * CONTRATO para as Finanças (11.7, D-082): estorna um pagamento de uma obrigação de compra. Acrescenta uma linha de
+ * pagamento negativa ligada à original (uma por pagamento), o pago desce e o estado é recalculado; grava o evento
+ * contabilístico `PAYMENT_REVERSAL` com os mesmos montantes do pagamento.
+ */
+export async function reverseProcurementPayment(
+  scope: TenantScope,
+  paymentId: string,
+  reason: string
+) {
+  const t = scope.context.tenantId
+  const pay = (
+    await scope.trx.rawQuery(
+      `select *, paid_on::text as pd from procurement_payments where tenant_id = ? and id = ?`,
+      [t, paymentId]
+    )
+  ).rows[0] as any
+  if (!pay || pay.reversal_of_id) throw ApiError.notFound()
+  const p = (
+    await scope.trx.rawQuery(
+      `select * from procurement_payables where tenant_id = ? and id = ? for update`,
+      [t, pay.payable_id]
+    )
+  ).rows[0] as any
+  const done = (
+    await scope.trx.rawQuery(
+      `select 1 from procurement_payments where tenant_id = ? and reversal_of_id = ?`,
+      [t, paymentId]
+    )
+  ).rows[0]
+  if (done) throw ApiError.conflict('ALREADY_REVERSED', 'Este pagamento já foi estornado.')
+  const amount = c2(pay.amount)
+  const ins = await scope.trx.rawQuery(
+    `insert into procurement_payments (tenant_id, payable_id, bank_account_id, paid_on, amount, exchange_rate,
+        amount_functional, reference, notes, reversal_of_id, created_by, updated_by)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
+    [
+      t,
+      p.id,
+      pay.bank_account_id,
+      today(),
+      money(-amount),
+      pay.exchange_rate,
+      money(-c2(pay.amount_functional)),
+      pay.reference,
+      `Estorno: ${reason}`.slice(0, 500),
+      paymentId,
+      scope.context.userId,
+      scope.context.userId,
+    ] as never[]
+  )
+  const reversalId = (ins.rows[0] as { id: string }).id
+  const paid = c2(p.paid_amount) - amount
+  const status = payableStatus({ amount: c2(p.amount), credited: c2(p.credited_amount), paid })
+  await scope.trx.rawQuery(`select set_config('app.settlement_reversal', 'on', true)`)
+  await scope.trx.rawQuery(
+    `update procurement_payables set paid_amount = ?, status = ?, updated_by = ?, updated_at = now(),
+        version = version + 1 where tenant_id = ? and id = ?`,
+    [money(paid), status, scope.context.userId, t, p.id] as never[]
+  )
+  await scope.trx.rawQuery(`select set_config('app.settlement_reversal', 'off', true)`)
+  const sup = (
+    await scope.trx.rawQuery(
+      `select bp.code, i.number from purchase_invoices i join suppliers s on s.tenant_id = i.tenant_id and s.id = i.supplier_id
+         join business_partners bp on bp.tenant_id = s.tenant_id and bp.id = s.partner_id
+        where i.tenant_id = ? and i.id = ?`,
+      [t, p.invoice_id]
+    )
+  ).rows[0] as any
+  const a = paymentAmounts(amount, r10(p.exchange_rate), r10(pay.exchange_rate))
+  const ev = await insertAccountingEvent(scope, {
+    le: p.legal_entity_id,
+    documentType: 'PAYMENT',
+    documentId: reversalId,
+    event: 'PAYMENT_REVERSAL',
+    ref: `${sup.number} ${pay.reference} (estorno)`,
+    occurredOn: today(),
+    total: a.total,
+    amounts: a.amounts,
+    costCenterId: p.cost_center_id,
+    thirdPartyRef: sup.code,
+    key: `payment-reversal:${paymentId}`,
+  })
+  if (ev) await send(scope, ev)
+  await audit(scope, {
+    action: 'procurement_payable.payment_reversed',
+    entityType: 'procurement_payable',
+    entityId: p.id,
+    changes: {
+      paidAmount: { from: money(c2(p.paid_amount)), to: money(paid) },
+      status: { from: p.status, to: status },
+    },
+    metadata: { paymentId, reversalId, reason },
+  })
+  return { id: reversalId }
+}

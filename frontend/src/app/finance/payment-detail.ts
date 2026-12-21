@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Api, ApiError } from '../core/api';
 import { Breadcrumbs } from '../core/breadcrumbs';
 import { AuditHistory } from '../ui/audit-history';
+import { ConfirmService } from '../ui/confirm';
 import { CellDef, type Column, DataTable } from '../ui/data-table';
 import { formatDateTime } from '../ui/dates';
 import { ErrorAlert } from '../ui/error-alert';
@@ -18,12 +19,16 @@ import {
   METHOD,
   PAYMENT_DIRECTION,
   PAYMENT_STATUS,
+  type PaymentReversal,
   paymentTone,
+  REVERSAL_STATUS,
+  reversalTone,
 } from './payments-model';
 import { ORIGIN } from './titles-model';
 
 type Alloc = NonNullable<FinancePayment['allocations']>[number];
-type Dialog = 'confirm' | 'cancel' | null;
+type Dialog = 'confirm' | 'cancel' | 'reversal' | 'reject' | 'withdraw' | null;
+const REASON_DIALOGS: Dialog[] = ['cancel', 'reversal', 'reject', 'withdraw'];
 
 /**
  * Pagamento ou recebimento: dados, títulos afectados e o registo criado em cada origem; execução por outra pessoa
@@ -140,6 +145,87 @@ type Dialog = 'confirm' | 'cancel' | null;
           </div>
         </section>
 
+        @if (x.reversal || x.canRequestReversal) {
+          <section
+            class="card space-y-2"
+            aria-labelledby="fpd-rev-title"
+            data-testid="fpd-reversal"
+          >
+            <h2 id="fpd-rev-title" class="font-semibold">Estorno</h2>
+            @if (x.reversal; as r) {
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="badge" [class]="revTone(r.status)" data-testid="fpd-rev-status">{{
+                  revStatus(r.status)
+                }}</span>
+                <span class="text-sm">{{ r.reason }}</span>
+              </div>
+              <p class="text-sm text-muted">
+                Pedido por {{ r.requestedBy ?? '—' }} em {{ when(r.requestedAt)
+                }}{{
+                  r.decidedBy ? ' · decidido por ' + r.decidedBy + ' em ' + when(r.decidedAt) : ''
+                }}{{ r.decisionReason ? ' · ' + r.decisionReason : '' }}
+              </p>
+              @if (r.treasuryTransactionId) {
+                <a
+                  class="link text-sm"
+                  data-testid="fpd-rev-movement"
+                  [routerLink]="['/financas/movimentos', r.treasuryTransactionId]"
+                  >Ver o contra-movimento da conta</a
+                >
+              }
+            } @else {
+              <p class="text-sm text-muted">
+                Um estorno desfaz a liquidação nas origens (o recibo é anulado, em simulação; o
+                pagamento ao fornecedor ou de salários volta a ficar por pagar) e devolve o
+                movimento da conta. Outra pessoa executa-o.
+              </p>
+            }
+            <div class="flex flex-wrap gap-2">
+              @if (x.canRequestReversal) {
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  data-testid="fpd-rev-request"
+                  (click)="open('reversal')"
+                >
+                  Pedir estorno
+                </button>
+              }
+              @if (x.reversal?.can?.execute) {
+                <button
+                  type="button"
+                  class="btn-primary"
+                  data-testid="fpd-rev-execute"
+                  [disabled]="act.busy()"
+                  (click)="executeReversal()"
+                >
+                  Executar estorno
+                </button>
+              }
+              @if (x.reversal?.can?.reject) {
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  data-testid="fpd-rev-reject"
+                  (click)="open('reject')"
+                >
+                  Recusar
+                </button>
+              }
+              @if (x.reversal?.can?.cancel) {
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  data-testid="fpd-rev-withdraw"
+                  (click)="open('withdraw')"
+                >
+                  Anular o pedido
+                </button>
+              }
+            </div>
+          </section>
+        }
+
         <section class="card space-y-2" aria-labelledby="fpd-alloc-title">
           <h2 id="fpd-alloc-title" class="font-semibold">Títulos</h2>
           <app-data-table
@@ -157,7 +243,11 @@ type Dialog = 'confirm' | 'cancel' | null;
               <span class="block text-xs text-muted">{{ origin(row.originType) }}</span>
             </ng-template>
             <ng-template appCell="settled" let-row>
-              @if (row.originSettlementId) {
+              @if (row.originSettlementId && x.status === 'REVERSED') {
+                <span class="badge bg-danger-soft text-danger-text" data-testid="fpd-settled"
+                  >Estornado na origem</span
+                >
+              } @else if (row.originSettlementId) {
                 <span class="badge bg-success-soft text-success-text" data-testid="fpd-settled"
                   >Liquidado na origem</span
                 >
@@ -176,11 +266,7 @@ type Dialog = 'confirm' | 'cancel' | null;
       }
     </app-entity-form-page>
 
-    <app-modal
-      [title]="dialog() === 'confirm' ? 'Executar' : 'Cancelar'"
-      [open]="dialog() !== null"
-      (closed)="dialog.set(null)"
-    >
+    <app-modal [title]="dialogTitle()" [open]="dialog() !== null" (closed)="dialog.set(null)">
       <app-error-alert [error]="act.error()" [showDetails]="true" />
       @if (dialog() === 'confirm') {
         <p class="text-sm">
@@ -189,6 +275,11 @@ type Dialog = 'confirm' | 'cancel' | null;
           título fica liquidado na origem e a conta move-se. Não se altera depois.
         </p>
       } @else {
+        @if (dialog() === 'reversal') {
+          <p class="mb-2 text-sm">
+            O pedido fica pendente: outra pessoa executa-o ou recusa-o. Nada muda até lá.
+          </p>
+        }
         <app-field label="Motivo" [required]="true" [error]="act.field('reason')">
           <textarea
             appControl
@@ -220,6 +311,7 @@ export class FinancePaymentDetail {
   private readonly router = inject(Router);
   private readonly toasts = inject(ToastService);
   private readonly breadcrumbs = inject(Breadcrumbs);
+  private readonly confirmService = inject(ConfirmService);
   protected readonly p = signal<FinancePayment | null>(null);
   protected readonly loadError = signal<ApiError | null>(null);
   protected readonly dialog = signal<Dialog>(null);
@@ -231,6 +323,16 @@ export class FinancePaymentDetail {
   protected readonly direction = (d: string) => PAYMENT_DIRECTION[d] ?? d;
   protected readonly method = (m: string) => METHOD[m] ?? m;
   protected readonly origin = (o: string) => ORIGIN[o] ?? o;
+  protected readonly revStatus = (s: string) => REVERSAL_STATUS[s] ?? s;
+  protected readonly revTone = reversalTone;
+  protected readonly dialogTitle = () =>
+    ({
+      confirm: 'Executar',
+      cancel: 'Cancelar',
+      reversal: 'Pedir estorno',
+      reject: 'Recusar o estorno',
+      withdraw: 'Anular o pedido de estorno',
+    })[this.dialog() ?? 'cancel'];
   protected reason = '';
   protected readonly columns: Column<Alloc>[] = [
     { key: 'originRef', label: 'Título', required: true, value: (a) => a.originRef },
@@ -242,7 +344,12 @@ export class FinancePaymentDetail {
       hideOnMobile: true,
       value: (a) => money(a.titleOpen),
     },
-    { key: 'settled', label: 'Origem', value: (a) => (a.originSettlementId ? 'Liquidado' : '—') },
+    {
+      key: 'settled',
+      label: 'Origem',
+      value: (a) =>
+        !a.originSettlementId ? '—' : this.p()?.status === 'REVERSED' ? 'Estornado' : 'Liquidado',
+    },
   ];
 
   constructor() {
@@ -275,15 +382,62 @@ export class FinancePaymentDetail {
   protected async submit() {
     const p = this.p()!;
     const d = this.dialog()!;
-    const res = await this.act.run(() =>
-      this.api.post<FinancePayment>(`finance/payments/${p.id}/${d}`, {
+    const rev = p.reversal;
+    const reason = { reason: this.reason };
+    const call = (): Promise<unknown> => {
+      if (d === 'reversal')
+        return this.api.post(`finance/payments/${p.id}/reversal`, {
+          requestKey: `estorno-${crypto.randomUUID()}`,
+          ...reason,
+        });
+      if (d === 'reject' || d === 'withdraw')
+        return this.api.post(
+          `finance/payment-reversals/${rev!.id}/${d === 'reject' ? 'reject' : 'cancel'}`,
+          { expectedVersion: rev!.version, ...reason },
+        );
+      return this.api.post<FinancePayment>(`finance/payments/${p.id}/${d}`, {
         expectedVersion: p.version,
-        ...(d === 'cancel' ? { reason: this.reason } : {}),
+        ...(REASON_DIALOGS.includes(d) ? reason : {}),
+      });
+    };
+    const res = await this.act.run(call);
+    if (!res) return;
+    this.dialog.set(null);
+    await this.load();
+    this.toasts.show(
+      {
+        confirm: 'Executado: títulos liquidados.',
+        cancel: 'Cancelado.',
+        reversal: 'Estorno pedido: falta a decisão de outra pessoa.',
+        reject: 'Estorno recusado.',
+        withdraw: 'Pedido de estorno anulado.',
+      }[d],
+    );
+  }
+
+  protected async executeReversal() {
+    const p = this.p()!;
+    const rev = p.reversal!;
+    const ok = await this.confirmService.ask({
+      title: 'Executar o estorno',
+      message: `${p.direction === 'IN' ? 'Saem' : 'Voltam'} ${money(p.amount, p.currency)} ${
+        p.direction === 'IN' ? 'da' : 'para a'
+      } conta ${p.account.code}. Nas origens, ${
+        p.direction === 'IN'
+          ? 'o recibo é anulado (em simulação) e as facturas voltam a ficar em dívida'
+          : 'o pagamento é estornado e a dívida volta a ficar por pagar'
+      }. Não se desfaz.`,
+      confirmLabel: 'Executar estorno',
+      danger: true,
+    });
+    if (!ok) return;
+    const res = await this.act.run(() =>
+      this.api.post<PaymentReversal>(`finance/payment-reversals/${rev.id}/execute`, {
+        expectedVersion: rev.version,
       }),
     );
     if (!res) return;
-    this.set(res);
-    this.dialog.set(null);
-    this.toasts.show(d === 'confirm' ? 'Executado: títulos liquidados.' : 'Cancelado.');
+    await this.load();
+    this.toasts.show('Estornado: liquidação desfeita e conta devolvida.');
   }
 }

@@ -10,6 +10,7 @@ import { settlePayrollObligation } from '#modules/hr/index'
 import { syncTitles } from '#modules/finance/application/titles_service'
 import { dbCents, money, requestContent } from '#modules/finance/domain/treasury'
 import { normalizePayment, partyKey } from '#modules/finance/domain/payments'
+import { latestReversal } from '#modules/finance/application/payment_reversals_service'
 
 /*
  * Pagamentos e recebimentos (Prompt 11, bloco 11.3). Permissões no âmbito da entidade legal:
@@ -208,8 +209,11 @@ async function detail(scope: TenantScope, id: string, s: Scopes) {
       [t, id]
     )
   ).rows as any[]
+  const rev = await latestReversal(scope, id)
   return {
     ...paymentView(p, s, scope.context.userId),
+    reversal: rev.reversal,
+    canRequestReversal: rev.canRequest(p),
     allocations: allocations.map((x) => ({
       titleId: x.title_id as string,
       originType: x.origin_type as string,

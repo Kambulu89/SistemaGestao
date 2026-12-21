@@ -925,6 +925,12 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
       'Executar pagamentos e recebimentos registados por outra pessoa: liquida os títulos nas origens e move a conta.',
   },
   {
+    code: 'finance.payments.reverse',
+    module: 'finance',
+    description:
+      'Executar ou recusar estornos de pagamentos e recebimentos executados pedidos por outra pessoa: desfaz a liquidação nas origens e devolve o movimento da conta.',
+  },
+  {
     code: 'finance.batches.read',
     module: 'finance',
     description: 'Consultar lotes de pagamento e as suas instruções (por entidade legal).',

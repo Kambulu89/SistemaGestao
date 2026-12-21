@@ -1,7 +1,7 @@
 # Relatório — Prompt 11 (finanças, tesouraria, bancos, crédito e orçamentos)
 
-Estado: **Prompt 11 em curso** — 11.1 a 11.6 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 a D-077 e
-D-081.
+Estado: **Prompt 11 em curso** — 11.1 a 11.6 e 11.7a feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073
+a D-077, D-081 e D-082.
 
 O Prompt 11 não traz sub-blocos: pede o inventário AS-IS, o TO-BE com as dependências, uma proposta de sub-blocos e o
 primeiro bloco viável de ponta a ponta. Esta é essa proposta.
@@ -317,7 +317,7 @@ Permissões: `finance.payments.read`, `finance.payments.manage`, `finance.paymen
 ### Pendências
 
 - ~~Lotes de pagamento (11.4)~~ (feito); ~~extractos e conciliação (11.5–11.6)~~ (feitos).
-- Estornos de pagamentos executados e reembolsos pelas Finanças (11.7).
+- ~~Estornos de pagamentos executados (11.7a)~~ (feito); reembolsos pelas Finanças (11.7b).
 - Pagamento em moeda diferente da do título (conversão na liquidação).
 - **E2E intermitente p1009 (integração fiscal, Prompt 10.9):** voltou a falhar uma vez na regressão deste bloco, com
   a máquina sob carga (suite do backend e outros E2E em paralelo), e passou ao repetir sem carga. Na base, um clique em
@@ -639,3 +639,115 @@ Permissões: `finance.reconciliation.read`, `finance.reconciliation.manage`.
 - O movimento de saldo inicial (anterior ao primeiro extracto) fica na lista de movimentos por conciliar; o resumo
   compara-o com o saldo inicial do primeiro extracto ("diferença inicial"). Marcá-lo como coberto pelo saldo inicial
   do banco fica por decidir.
+
+## 11.7 Adiantamentos, reembolsos e estornos
+
+O bloco é grande e mexe nas três origens; segue o Contrato Universal ("decompor em subetapas e executar as
+prioritárias"). Decisões do utilizador para todo o 11.7:
+
+- estorno em todas as origens, incluindo os recibos de vendas;
+- pedido e execução por pessoas diferentes;
+- adiantamentos a fornecedores incluídos;
+- reembolsos ao cliente pagos pelas Finanças nas entidades que já liquidam lá.
+
+| Subetapa                                   | Estado        |
+| ------------------------------------------ | ------------- |
+| 11.7a Estorno de pagamentos executados     | feito (D-082) |
+| 11.7b Reembolsos ao cliente pelas Finanças | por fazer     |
+| 11.7c Adiantamentos a fornecedores         | por fazer     |
+
+## 11.7a Estorno de pagamentos executados
+
+Decisão D-082.
+
+### Diagnóstico
+
+Um pagamento executado pelas Finanças era final e as origens não desfaziam liquidações:
+
+- um recibo de vendas confirmado não voltava atrás e o recebido da factura só subia (gatilho);
+- os pagamentos de compras e de salários eram só de acréscimo e o pago só subia.
+
+Uma transferência devolvida pelo banco ou um pagamento em duplicado não tinham correcção.
+
+### Modelo e migração (`0072_create_finance_payment_reversals`)
+
+- `finance_payment_reversals`:
+  - colunas: pagamento, entidade, motivo, estado (pendente, executado, recusado, anulado), quem decidiu e quando,
+    motivo da decisão, contra-movimento, chave do pedido (única);
+  - `CHECK`: quem executa ou recusa ≠ quem pediu; só quem pediu anula; executado tem o contra-movimento;
+  - índice único parcial: um pedido pendente ou executado por pagamento;
+  - gatilho: decidido é fixo; nada se apaga.
+- `finance_payments`: novo estado `REVERSED`; o gatilho só deixa passar de executado a estornado, sem mexer em mais
+  nada.
+- `procurement_payments` e `payroll_obligation_payments`: `reversal_of_id` (uma linha de estorno por pagamento, com
+  montante negativo; `CHECK` do sinal).
+- `sales_receipts`: novo estado `REVERSED` com motivo, quem e quando; o gatilho só deixa passar de confirmado a
+  anulado.
+- O recebido da factura e o pago da obrigação de compra só descem dentro da operação de estorno
+  (`app.settlement_reversal`, local à transacção); fora dela a base recusa como antes.
+
+### Regras e API
+
+- `POST /finance/payments/:id/reversal` (`finance.payments.manage`): pede com motivo e chave idempotente.
+  - Só executados (`INVALID_STATE`).
+  - Um pedido activo por pagamento (`REVERSAL_EXISTS`).
+  - Recibo com adiantamento já usado: recusado logo (`ADVANCE_USED`).
+- `POST /finance/payment-reversals/:id/execute` (`finance.payments.reverse`, outra pessoa; `SELF_REVERSAL`):
+  - desfaz cada liquidação na origem pelos contratos `reverseSalesReceipt`, `reverseProcurementPayment` e
+    `reversePayrollPayment`, com o evento de estorno de cada origem;
+  - contra-movimento do `SETTLEMENT` na conta (confirmado; em caixa, na sessão aberta);
+  - estornar um recebimento exige saldo (`INSUFFICIENT_FUNDS`);
+  - pagamento estornado e carteira sincronizada;
+  - tudo ou nada; bloqueio pagamento → pedido → conta.
+- `POST .../reject` (outra pessoa, com motivo) e `POST .../cancel` (quem pediu, com motivo).
+- `GET /finance/payment-reversals` (estado) e `GET /finance/payment-reversals/:id`.
+- A ficha do pagamento traz o último pedido de estorno e se se pode pedir.
+
+Permissão nova: `finance.payments.reverse`.
+
+### Interface
+
+Na ficha do pagamento:
+
+- secção "Estorno" com o estado, o motivo, quem pediu e quem decidiu, e a ligação ao contra-movimento;
+- "Pedir estorno" (motivo), "Executar estorno" (confirmação com o efeito nas origens), "Recusar" e "Anular o
+  pedido";
+- o estado "Estornado" e, nos títulos, "Estornado na origem".
+
+### Testes e evidências
+
+- Funcionais `finance_reversals.spec.ts` (2):
+  - **recebimento de vendas**:
+    - pendente não se estorna;
+    - motivo, permissão, idempotência, um pedido activo;
+    - pedir não mexe em nada;
+    - quem pediu não executa; duas execuções em simultâneo: 200 + 409;
+    - conta devolvida, recibo anulado, facturas em dívida, títulos em aberto, contra-movimento, evento
+      `RECEIPT_REVERSAL`;
+    - fixo na base: pagamento, pedido, recibo e recebido da factura fora do estorno;
+    - adiantamento usado: `ADVANCE_USED`;
+    - auditoria;
+  - **compras e salários**:
+    - quem pede não recusa nem executa o seu; outra pessoa recusa; só quem pediu anula;
+    - estorno do pagamento ao fornecedor: linha −3 000, obrigação em aberto, evento `PAYMENT_REVERSAL`, uma linha de
+      estorno por pagamento (base);
+    - estorno do IRT: obrigação por pagar outra vez;
+    - saldo insuficiente: `INSUFFICIENT_FUNDS` e nada muda;
+    - lista; outra empresa 404.
+- `isolation_matrix`: 5 pedidos novos dão 404 (pedir, ver, executar, recusar e anular estorno alheio) e a lista vem
+  vazia. `routes_protection` com as 6 rotas.
+- Testes das origens (recibos, pagamentos de compras e de salários, lotes, conciliação) sem alterações e a passar.
+- Frontend: `payments-model.spec.ts` (estados e tons do estorno).
+- Browser `p1107` (5 passos), três vezes seguidas:
+  - pedir no ecrã com motivo; quem pediu não executa;
+  - outra pessoa executa: pagamento estornado, recibo anulado, factura em dívida, conta devolvida, "Estornado na
+    origem";
+  - recusa com motivo; o estorno pode voltar a ser pedido;
+  - telemóvel sem deslocamento horizontal.
+- Regressão E2E sem falhas: `p1103`–`p1106`, `p1007` e `p1010`.
+
+### Pendências
+
+- 11.7b (reembolsos ao cliente pelas Finanças) e 11.7c (adiantamentos a fornecedores).
+- A anulação de recibos é em simulação; a comunicação real depende da especificação AGT.
+- Lista própria de estornos no menu (hoje vê-se na ficha de cada pagamento e pela API).

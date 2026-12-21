@@ -45,4 +45,7 @@ export {
   EvaluationService,
   latestEvaluation,
 } from '#modules/procurement/application/evaluation_service'
-export { settleProcurementPayable } from '#modules/procurement/application/finance_service'
+export {
+  reverseProcurementPayment,
+  settleProcurementPayable,
+} from '#modules/procurement/application/finance_service'

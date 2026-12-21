@@ -2017,3 +2017,44 @@ os das liquidações, D-075) são fixos. Não há regra de negócio dada para tr
 - Pendente de decisão de negócio: conciliar com diferença dentro da tolerância (e com que conta e categoria se lança a
   diferença).
 
+## D-082 Estorno de pagamentos executados: pedido e execução por pessoas diferentes, desfeito em todas as origens (aceite)
+
+**Contexto.** Um pagamento ou recebimento executado pelas Finanças (D-075) era final: as origens também não
+desfaziam liquidações (recibos de vendas confirmados, pagamentos de compras e de salários são só de acréscimo). A
+auditoria deixou o estorno como regra por definir. O utilizador decidiu (11.7): estornar em todas as origens, incluindo
+os recibos, com pedido e execução por pessoas diferentes.
+
+**Decisão.**
+
+- **Pedido ≠ execução.**
+  - Quem tem `finance.payments.manage` pede o estorno de um pagamento executado, com motivo; o pedido não mexe em nada.
+  - Outra pessoa com a nova permissão `finance.payments.reverse` executa-o ou recusa-o (com motivo).
+  - Quem pediu pode anular o próprio pedido pendente; nunca o executa nem o recusa (`SELF_REVERSAL`, também na base).
+  - Um pedido activo (pendente ou executado) por pagamento (índice único parcial). Decidido é fixo.
+- **Execução, tudo ou nada.** Na mesma transacção:
+  - **Vendas:** o recibo passa a `REVERSED` (anulado em simulação, com motivo e quem anulou); as facturas voltam a
+    ficar em dívida pelo afectado; evento `RECEIPT_REVERSAL` com os mesmos montantes do recibo. A factura-recibo não se
+    estorna (corrige-se por nota de crédito); o recibo cujo adiantamento já foi usado também não (`ADVANCE_USED`,
+    verificado logo no pedido).
+  - **Compras:** linha de pagamento negativa ligada à original (uma por pagamento); a obrigação volta a ficar por pagar;
+    evento `PAYMENT_REVERSAL`.
+  - **Salários:** linha de pagamento negativa ligada à original; a contabilização do lote lança-a como
+    `<tipo>_PAID_REVERSAL`.
+  - **Conta:** contra-movimento (`REVERSAL`) do movimento `SETTLEMENT`, confirmado, sem evento próprio (as origens
+    lançam). Estornar um recebimento exige saldo (`INSUFFICIENT_FUNDS`) e, em caixa, a sessão aberta.
+  - O pagamento passa a `REVERSED` e a carteira é sincronizada (os títulos voltam a ficar em aberto).
+- **A base protege.** O recebido de uma factura e o pago de uma obrigação de compra só descem dentro da operação de
+  estorno (`app.settlement_reversal`, local à transacção); fora dela a base continua a recusar. As linhas de estorno
+  têm sinal negativo e uma só por pagamento; o pagamento e o recibo só passam de confirmado a estornado.
+- **Ordem de bloqueio** pagamento → pedido → conta, a mesma da execução de pagamentos.
+- **Os eventos de estorno** precisam de regras de contabilização na empresa (nada é pré-configurado); sem regra ficam
+  `FAILED`, repetíveis, sem bloquear o estorno.
+
+**Consequências.**
+
+- A anulação de um recibo fiscal é feita em simulação: a comunicação real depende da especificação AGT, ainda não
+  verificada.
+- Estornar um recebimento que já foi conciliado deixa o contra-movimento por conciliar (com a linha do banco da
+  devolução).
+- Um estorno não se estorna: corrige-se registando um novo pagamento.
+

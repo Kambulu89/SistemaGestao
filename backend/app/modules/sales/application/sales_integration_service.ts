@@ -261,6 +261,8 @@ export async function recordSalesEvent(
     ref: string
     occurredOn: string
     customerId: string
+    /** Estorno do documento (11.7): o mesmo documento e montantes com o evento `<tipo>_REVERSAL`. */
+    reversal?: boolean
   }
 ) {
   const t = scope.context.tenantId
@@ -271,7 +273,8 @@ export async function recordSalesEvent(
       [t, e.customerId]
     )
   ).rows[0] as any
-  const key = `${e.documentType.toLowerCase()}:${e.documentId}`
+  const key = `${e.documentType.toLowerCase()}${e.reversal ? '-reversal' : ''}:${e.documentId}`
+  const eventName = e.reversal ? `${e.documentType}_REVERSAL` : e.documentType
   const ins = await scope.trx.rawQuery(
     `insert into sales_accounting_events (tenant_id, legal_entity_id, document_type, document_id, event, source_ref, occurred_on,
         third_party_ref, idempotency_key, created_by, updated_by)
@@ -282,7 +285,7 @@ export async function recordSalesEvent(
       e.legalEntityId,
       e.documentType,
       e.documentId,
-      e.documentType,
+      eventName,
       e.ref.slice(0, 120),
       day(e.occurredOn),
       (cus?.code as string)?.slice(0, 80) ?? null,
