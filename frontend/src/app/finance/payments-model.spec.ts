@@ -1,4 +1,11 @@
-import { partiesOf, paymentTone, totals } from './payments-model';
+import {
+  PAYMENT_STATUS,
+  partiesOf,
+  paymentTone,
+  REVERSAL_STATUS,
+  reversalTone,
+  totals,
+} from './payments-model';
 
 describe('payments-model', () => {
   it('total afectado e resto sem vírgula flutuante', () => {
@@ -24,5 +31,15 @@ describe('payments-model', () => {
       { key: 'Y', label: 'Y', count: 1 },
     ]);
     expect(paymentTone('CONFIRMED')).toContain('success');
+  });
+
+  it('estorno: estados e tons (estornado distinto de executado)', () => {
+    expect(PAYMENT_STATUS['REVERSED']).toBe('Estornado');
+    expect(paymentTone('REVERSED')).toContain('danger');
+    expect(paymentTone('REVERSED')).not.toBe(paymentTone('CONFIRMED'));
+    expect(REVERSAL_STATUS['PENDING']).toBe('Estorno pedido');
+    expect(reversalTone('PENDING')).toContain('warning');
+    expect(reversalTone('EXECUTED')).toContain('danger');
+    expect(reversalTone('REJECTED')).toContain('muted');
   });
 });

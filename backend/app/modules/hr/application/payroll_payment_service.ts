@@ -425,14 +425,16 @@ export class PayrollPaymentService {
         [context.tenantId, runId]
       )
       for (const p of pending.rows as any[]) {
+        // Estorno (11.7): linha negativa → evento `<tipo>_PAID_REVERSAL` com o montante positivo (a regra inverte).
+        const reversal = !!p.reversal_of_id
         const result = await postAccountingEvent(scope, {
           legalEntityId: u.legal_entity_id,
           source: 'PAYROLL',
-          event: `${p.kind}_PAID`,
+          event: reversal ? `${p.kind}_PAID_REVERSAL` : `${p.kind}_PAID`,
           sourceRef: `${u.code}:${p.kind}:${p.sequence}`,
           occurredOn: p.paid_text,
           currency: p.currency,
-          amounts: { amount: p.amount },
+          amounts: { amount: reversal ? String(p.amount).replace(/^-/, '') : p.amount },
           description: `${KIND_LABEL[p.kind as ObligationKind]} — ${u.code} (${p.reference})`,
         })
         await scope.trx.rawQuery(
@@ -594,4 +596,72 @@ export async function settlePayrollObligation(
     { ...input, bankAccountId: input.bankAccountId ?? undefined },
     { createdBy: registeredBy, direct: false }
   )
+}
+
+/**
+ * CONTRATO para as Finanças (11.7, D-082): estorna um pagamento de uma obrigação salarial. Acrescenta uma linha de
+ * pagamento negativa ligada à original (uma por pagamento) e o pago da obrigação desce; a contabilização do lote
+ * lança-a como `<tipo>_PAID_REVERSAL`.
+ */
+export async function reversePayrollPayment(scope: TenantScope, paymentId: string, reason: string) {
+  const t = scope.context.tenantId
+  if (!isUuid(paymentId)) throw ApiError.notFound()
+  const pay = (
+    await scope.trx.rawQuery(
+      `select * from payroll_obligation_payments where tenant_id = ? and id = ?`,
+      [t, paymentId]
+    )
+  ).rows[0] as any
+  if (!pay || pay.reversal_of_id) throw ApiError.notFound()
+  const o = (
+    await scope.trx.rawQuery(
+      `select * from payroll_obligations where tenant_id = ? and id = ? for update`,
+      [t, pay.obligation_id]
+    )
+  ).rows[0] as any
+  const done = (
+    await scope.trx.rawQuery(
+      `select 1 from payroll_obligation_payments where tenant_id = ? and reversal_of_id = ?`,
+      [t, paymentId]
+    )
+  ).rows[0]
+  if (done) throw ApiError.conflict('ALREADY_REVERSED', 'Este pagamento já foi estornado.')
+  const seq = (
+    await scope.trx.rawQuery(
+      `select coalesce(max(sequence), 0) + 1 as n from payroll_obligation_payments
+        where tenant_id = ? and obligation_id = ?`,
+      [t, o.id]
+    )
+  ).rows[0] as { n: number }
+  const amount = moneyText(-(cents(pay.amount) ?? 0n))
+  const r = await scope.trx.rawQuery(
+    `insert into payroll_obligation_payments (tenant_id, obligation_id, sequence, amount, paid_on, reference,
+       bank_account_id, note, reversal_of_id, created_by, updated_by)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
+    [
+      t,
+      o.id,
+      seq.n,
+      amount,
+      today(),
+      pay.reference,
+      pay.bank_account_id,
+      `Estorno: ${reason}`,
+      paymentId,
+      scope.context.userId,
+      scope.context.userId,
+    ] as never[]
+  )
+  await scope.trx.rawQuery(
+    `update payroll_obligations set paid_amount = paid_amount + ?::numeric, version = version + 1,
+       updated_by = ?, updated_at = now() where tenant_id = ? and id = ?`,
+    [amount, scope.context.userId, t, o.id] as never[]
+  )
+  await audit(scope, {
+    action: 'hr.payroll.obligation_payment_reversed',
+    entityType: 'payroll_run',
+    entityId: o.run_id,
+    metadata: { obligation: o.kind, currency: o.currency, amount, paymentId, reason },
+  })
+  return { id: (r.rows[0] as { id: string }).id }
 }

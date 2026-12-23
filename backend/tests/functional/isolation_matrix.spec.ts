@@ -1108,6 +1108,61 @@ async function populate(client: any) {
       [tenant.id, le.id, financialAccount.id]
     )
   ).rows[0] as { id: string }
+  // Adiantamento a fornecedor da empresa A (11.7c), inserido directamente (pagamento de saída e saldo).
+  const advPayment = (
+    await owner.rawQuery(
+      `insert into finance_payments (tenant_id, legal_entity_id, direction, financial_account_id, party_label, supplier_id,
+         currency, amount, value_date, method, request_key, request_hash)
+       values (?, ?, 'OUT', ?, 'Fornecedor A', ?, 'AOA', 50, '2026-06-01', 'CASH', 'isolamento-adf-a', 'x') returning id`,
+      [tenant.id, le.id, financialAccount.id, supplier.id]
+    )
+  ).rows[0] as { id: string }
+  const supplierAdvance = (
+    await owner.rawQuery(
+      `insert into finance_supplier_advances (tenant_id, legal_entity_id, supplier_id, payment_id, currency, amount,
+         exchange_rate) values (?, ?, ?, ?, 'AOA', 50, 1) returning id`,
+      [tenant.id, le.id, supplier.id, advPayment.id]
+    )
+  ).rows[0] as { id: string }
+  // Política de cobrança em rascunho e acção de cobrança da empresa A (11.8), inseridas directamente.
+  const collectionPolicy = (
+    await owner.rawQuery(
+      `insert into finance_collection_policy_versions (tenant_id, legal_entity_id, valid_from, interest_rate, day_count,
+         grace_days, discount_rate, discount_days, levels, source)
+       values (?, ?, '2026-01-01', 10, 365, 0, 0, 0, '[]', 'Fonte A') returning id`,
+      [tenant.id, le.id]
+    )
+  ).rows[0] as { id: string }
+  const collectionAction = (
+    await owner.rawQuery(
+      `insert into finance_collection_actions (tenant_id, legal_entity_id, title_id, policy_version_id, level_no,
+         days_threshold, action, due_on) values (?, ?, ?, ?, 1, 1, 'REMINDER', '2026-06-01') returning id`,
+      [tenant.id, le.id, financeTitle.id, collectionPolicy.id]
+    )
+  ).rows[0] as { id: string }
+  // Orçamento da empresa A com a versão 1 em rascunho (11.9a), inserido directamente.
+  const budget = (
+    await owner.rawQuery(
+      `insert into finance_budgets (tenant_id, legal_entity_id, fiscal_year_id, code, name)
+       values (?, ?, ?, 'ORC-A', 'Orçamento A') returning id`,
+      [tenant.id, le.id, fy.id]
+    )
+  ).rows[0] as { id: string }
+  const budgetVersion = (
+    await owner.rawQuery(
+      `insert into finance_budget_versions (tenant_id, budget_id, number, currency, control)
+       values (?, ?, 1, 'AOA', 'BLOCK') returning id`,
+      [tenant.id, budget.id]
+    )
+  ).rows[0] as { id: string }
+  // Pedido de estorno pendente da empresa A (11.7a), inserido directamente.
+  const paymentReversal = (
+    await owner.rawQuery(
+      `insert into finance_payment_reversals (tenant_id, legal_entity_id, payment_id, reason, request_key)
+       values (?, ?, ?, 'Estorno da empresa A', 'isolamento-estorno-a') returning id`,
+      [tenant.id, le.id, financePayment.id]
+    )
+  ).rows[0] as { id: string }
   // Lote de pagamento em rascunho da empresa A (11.4), inserido directamente.
   const financeBatch = (
     await owner.rawQuery(
@@ -1128,14 +1183,57 @@ async function populate(client: any) {
       [tenant.id, le.id, financialAccount.id]
     )
   ).rows[0] as { id: string }
+  const bankStatementLine = (
+    await owner.rawQuery(
+      `insert into finance_bank_statement_lines (tenant_id, statement_id, financial_account_id, line_no, booking_date,
+         direction, amount, description) values (?, ?, ?, 1, '2026-05-02', 'CREDIT', 10, 'Linha A') returning id`,
+      [tenant.id, bankStatement.id, financialAccount.id]
+    )
+  ).rows[0] as { id: string }
+  // Conciliação da empresa A (11.6): a linha com um movimento confirmado de 10, inseridos directamente.
+  const reconciledTx = (
+    await owner.rawQuery(
+      `insert into treasury_transactions (tenant_id, legal_entity_id, financial_account_id, direction, kind, amount,
+         currency, value_date, description, status, confirmed_by, confirmed_at)
+       values (?, ?, ?, 'IN', 'MANUAL', 10, 'AOA', '2026-05-02', 'Movimento A', 'CONFIRMED', gen_random_uuid(), now())
+       returning id`,
+      [tenant.id, le.id, financialAccount.id]
+    )
+  ).rows[0] as { id: string }
+  const reconciliation = (
+    await owner.rawQuery(
+      `insert into finance_reconciliations (tenant_id, legal_entity_id, financial_account_id, method, criteria,
+         lines_total, transactions_total, lines_count, transactions_count)
+       values (?, ?, ?, 'MANUAL', '{}', 10, 10, 1, 1) returning id`,
+      [tenant.id, le.id, financialAccount.id]
+    )
+  ).rows[0] as { id: string }
   await owner.rawQuery(
-    `insert into finance_bank_statement_lines (tenant_id, statement_id, financial_account_id, line_no, booking_date,
-       direction, amount, description) values (?, ?, ?, 1, '2026-05-02', 'CREDIT', 10, 'Linha A')`,
-    [tenant.id, bankStatement.id, financialAccount.id]
+    `insert into finance_reconciliation_items (tenant_id, reconciliation_id, financial_account_id, statement_line_id,
+       transaction_id, amount) values (?, ?, ?, ?, null, 10), (?, ?, ?, null, ?, 10)`,
+    [
+      tenant.id,
+      reconciliation.id,
+      financialAccount.id,
+      bankStatementLine.id,
+      tenant.id,
+      reconciliation.id,
+      financialAccount.id,
+      reconciledTx.id,
+    ]
   )
   const audit = (await as(client, s).get('/api/v1/audit-events?limit=1')).body().data[0]
   return {
+    budget,
+    budgetVersion,
+    collectionPolicy,
+    collectionAction,
+    supplierAdvance,
+    paymentReversal,
     bankStatement,
+    bankStatementLine,
+    reconciledTx,
+    reconciliation,
     financeBatch,
     financePayment,
     financeTitle,
@@ -2079,6 +2177,15 @@ test.group('isolamento | matriz entre empresas', (group) => {
         B.post(`/api/v1/sales/receipts/${a.salesReceipt.id}/cancel`, { ...v, reason: 'xxx' }),
       ],
       [
+        'reembolso de adiantamento alheio',
+        B.post(`/api/v1/sales/receipts/${a.salesReceipt.id}/refunds`, {
+          requestKey: 'isolamento-reemb-b',
+          amount: '1',
+          method: 'CASH',
+          refundDate: '2026-06-01',
+        }),
+      ],
+      [
         'adiantamento alheio',
         B.post(`/api/v1/sales/receipts/${a.salesReceipt.id}/apply-advance`, {
           ...v,
@@ -2188,7 +2295,8 @@ test.group('isolamento | matriz entre empresas', (group) => {
         B.post('/api/v1/finance/transfers', {
           requestKey: 'isolamento-0002',
           fromAccountId: a.financialAccount.id,
-          toAccountId: a.financialAccount.id.replace(/.$/, '0'),
+          // Outro id (o último carácter sempre diferente: trocar por '0' um id que já acaba em '0' dava a mesma conta).
+          toAccountId: a.financialAccount.id.replace(/.$/, (c: string) => (c === '0' ? '1' : '0')),
           amount: '1',
           valueDate: '2026-06-01',
         }),
@@ -2278,6 +2386,175 @@ test.group('isolamento | matriz entre empresas', (group) => {
           requestKey: 'isolamento-extracto-b',
           accountId: a.financialAccount.id,
           content: 'x',
+        }),
+      ],
+      [
+        'área de conciliação de conta alheia',
+        B.get(`/api/v1/finance/reconciliation/accounts/${a.financialAccount.id}`),
+      ],
+      [
+        'regras de conciliação de conta alheia',
+        B.put(`/api/v1/finance/reconciliation/accounts/${a.financialAccount.id}/rules`, {
+          dateWindowDays: 1,
+          amountTolerance: '0',
+        }),
+      ],
+      [
+        'conciliação automática em conta alheia',
+        B.post(`/api/v1/finance/reconciliation/accounts/${a.financialAccount.id}/auto`, {}),
+      ],
+      [
+        'conciliar linha e movimento alheios',
+        B.post('/api/v1/finance/reconciliation/matches', {
+          accountId: a.financialAccount.id,
+          lineIds: [a.bankStatementLine.id],
+          transactionIds: [a.reconciledTx.id],
+        }),
+      ],
+      [
+        'GET conciliação alheia',
+        B.get(`/api/v1/finance/reconciliation/matches/${a.reconciliation.id}`),
+      ],
+      [
+        'desfazer conciliação alheia',
+        B.post(`/api/v1/finance/reconciliation/matches/${a.reconciliation.id}/undo`, {
+          ...v,
+          reason: 'xxxxxx',
+        }),
+      ],
+      [
+        'pedir estorno de pagamento alheio',
+        B.post(`/api/v1/finance/payments/${a.financePayment.id}/reversal`, {
+          requestKey: 'isolamento-estorno-b',
+          reason: 'xxxxxx',
+        }),
+      ],
+      [
+        'GET adiantamento a fornecedor alheio',
+        B.get(`/api/v1/finance/supplier-advances/${a.supplierAdvance.id}`),
+      ],
+      [
+        'aplicar adiantamento alheio',
+        B.post(`/api/v1/finance/supplier-advances/${a.supplierAdvance.id}/apply`, {
+          ...v,
+          titleId: a.financeTitle.id,
+          amount: '1',
+        }),
+      ],
+      [
+        'adiantamento a fornecedor alheio em conta alheia',
+        B.post('/api/v1/finance/supplier-advances', {
+          requestKey: 'isolamento-adf-b',
+          accountId: a.financialAccount.id,
+          supplierId: a.supplier.id,
+          amount: '1',
+          valueDate: '2026-06-01',
+          method: 'CASH',
+          reference: 'X',
+        }),
+      ],
+      ['GET orçamentos de A', B.get(`/api/v1/finance/budgets?legalEntityId=${a.le.id}`)],
+      [
+        'opções de orçamento de A',
+        B.get(`/api/v1/finance/budgets/options?legalEntityId=${a.le.id}`),
+      ],
+      [
+        'criar orçamento em A',
+        B.post('/api/v1/finance/budgets', {
+          legalEntityId: a.le.id,
+          fiscalYearId: a.fy.id,
+          code: 'X',
+          name: 'Intruso',
+        }),
+      ],
+      ['GET orçamento alheio', B.get(`/api/v1/finance/budgets/${a.budget.id}`)],
+      [
+        'revisão de orçamento alheio',
+        B.post(`/api/v1/finance/budgets/${a.budget.id}/revisions`, { ...v, reason: 'xxxxxx' }),
+      ],
+      [
+        'fechar orçamento alheio',
+        B.post(`/api/v1/finance/budgets/${a.budget.id}/close`, { ...v, reason: 'xxxxxx' }),
+      ],
+      [
+        'GET versão de orçamento alheia',
+        B.get(`/api/v1/finance/budget-versions/${a.budgetVersion.id}`),
+      ],
+      [
+        'verificar versão de orçamento alheia',
+        B.get(`/api/v1/finance/budget-versions/${a.budgetVersion.id}/check`),
+      ],
+      [
+        'linhas de versão de orçamento alheia',
+        B.put(`/api/v1/finance/budget-versions/${a.budgetVersion.id}/lines`, { ...v, lines: [] }),
+      ],
+      ...(['submit', 'approve', 'reject', 'activate', 'discard'] as const).map(
+        (x) =>
+          [
+            `versão de orçamento ${x}`,
+            B.post(`/api/v1/finance/budget-versions/${a.budgetVersion.id}/${x}`, {
+              ...v,
+              reason: 'xxxxxx',
+            }),
+          ] as [string, any]
+      ),
+      [
+        'GET política de cobrança alheia',
+        B.get(`/api/v1/finance/collection-policies/${a.collectionPolicy.id}`),
+      ],
+      [
+        'alterar política de cobrança alheia',
+        B.patch(`/api/v1/finance/collection-policies/${a.collectionPolicy.id}`, { ...v }),
+      ],
+      ...(['submit', 'approve', 'reject'] as const).map(
+        (x) =>
+          [
+            `política de cobrança ${x}`,
+            B.post(`/api/v1/finance/collection-policies/${a.collectionPolicy.id}/${x}`, {
+              ...v,
+              reason: 'xxxxxx',
+            }),
+          ] as [string, any]
+      ),
+      [
+        'política de cobrança em entidade alheia',
+        B.post('/api/v1/finance/collection-policies', { legalEntityId: a.le.id }),
+      ],
+      [
+        'carteira em cobrança de entidade alheia',
+        B.get(`/api/v1/finance/collections?legalEntityId=${a.le.id}`),
+      ],
+      [
+        'gerar acções em entidade alheia',
+        B.post('/api/v1/finance/collections/generate', { legalEntityId: a.le.id }),
+      ],
+      ...(['done', 'cancel'] as const).map(
+        (x) =>
+          [
+            `acção de cobrança ${x}`,
+            B.post(`/api/v1/finance/collection-actions/${a.collectionAction.id}/${x}`, {
+              ...v,
+              result: 'xxxxxx',
+            }),
+          ] as [string, any]
+      ),
+      ['GET estorno alheio', B.get(`/api/v1/finance/payment-reversals/${a.paymentReversal.id}`)],
+      [
+        'executar estorno alheio',
+        B.post(`/api/v1/finance/payment-reversals/${a.paymentReversal.id}/execute`, v),
+      ],
+      [
+        'recusar estorno alheio',
+        B.post(`/api/v1/finance/payment-reversals/${a.paymentReversal.id}/reject`, {
+          ...v,
+          reason: 'xxxxxx',
+        }),
+      ],
+      [
+        'anular estorno alheio',
+        B.post(`/api/v1/finance/payment-reversals/${a.paymentReversal.id}/cancel`, {
+          ...v,
+          reason: 'xxxxxx',
         }),
       ],
       ['GET lote alheio', B.get(`/api/v1/finance/batches/${a.financeBatch.id}`)],
@@ -3560,6 +3837,13 @@ test.group('isolamento | matriz entre empresas', (group) => {
     assert.lengthOf((await B.get('/api/v1/hr/interviews/mine')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/batches')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/finance/statements')).body().data, 0)
+    assert.lengthOf((await B.get('/api/v1/finance/payment-reversals')).body().data, 0)
+    assert.lengthOf((await B.get('/api/v1/finance/refunds')).body().data, 0)
+    assert.lengthOf((await B.get('/api/v1/finance/supplier-advances')).body().data, 0)
+    assert.lengthOf((await B.get('/api/v1/finance/collection-actions')).body().data, 0)
+    assert.lengthOf((await B.get('/api/v1/finance/collection-policies')).body().data, 0)
+    assert.lengthOf((await B.get('/api/v1/finance/reconciliation/accounts')).body().data, 0)
+    assert.lengthOf((await B.get('/api/v1/finance/reconciliation/matches')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/hr/loans')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/hr/payroll/runs')).body().data, 0)
     assert.lengthOf((await B.get('/api/v1/hr/payslips')).body().data, 0)
@@ -3934,6 +4218,14 @@ test.group('isolamento | matriz entre empresas', (group) => {
           B.patch(`/api/v1/sales/recurring-versions/${a.recurringVersion.id}`, {
             ...v,
             description: 'x',
+          }),
+      ],
+      [
+        'pagar reembolso alheio nas Finanças',
+        () =>
+          B.post(`/api/v1/finance/refunds/${id(extra.refund)}/execute`, {
+            ...v,
+            accountId: a.financialAccount.id,
           }),
       ],
       ...(['confirm', 'reject', 'cancel'] as const).map(

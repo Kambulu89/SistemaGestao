@@ -33,7 +33,10 @@ export interface Receipt {
   allocatedTotal: string;
   advanceTotal: string;
   advanceUsed: string;
+  advanceRefunded?: string;
+  pendingRefunds?: string;
   advanceRemaining: string;
+  refunds?: AdvanceRefund[];
   registeredBy: string | null;
   confirmedBy: string | null;
   confirmedAt: string | null;
@@ -46,8 +49,36 @@ export interface Receipt {
     at: string;
     by: string | null;
   }[];
-  can: { confirm: boolean; reject: boolean; cancel: boolean; applyAdvance: boolean };
+  can: {
+    confirm: boolean;
+    reject: boolean;
+    cancel: boolean;
+    applyAdvance: boolean;
+    refundAdvance?: boolean;
+  };
 }
+
+/** Reembolso de adiantamento por usar (11.7b): pendente até outra pessoa o confirmar (ou as Finanças o pagarem). */
+export interface AdvanceRefund {
+  id: string;
+  version: number;
+  amount: string;
+  method: string;
+  reference: string | null;
+  refundDate: string;
+  status: 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED';
+  createdBy: string | null;
+  confirmedBy: string | null;
+  decisionReason: string | null;
+  can: { confirm: boolean; cancel: boolean };
+}
+
+export const REFUND_STATUS: Record<string, string> = {
+  PENDING: 'Por pagar',
+  CONFIRMED: 'Pago',
+  REJECTED: 'Recusado',
+  CANCELLED: 'Anulado',
+};
 
 export interface OpenItems {
   invoices: {

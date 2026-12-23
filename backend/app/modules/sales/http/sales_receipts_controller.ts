@@ -3,7 +3,11 @@ import vine from '@vinejs/vine'
 import { ApiError } from '#shared/http/api_error'
 import { created, ok, sendFile } from '#shared/http/respond'
 import { isUuid } from '#shared/db/sql'
-import { RECEIPT_STATUSES, ReceiptService } from '#modules/sales/application/receipt_service'
+import {
+  RECEIPT_STATUSES,
+  ReceiptService,
+  registerAdvanceRefund,
+} from '#modules/sales/application/receipt_service'
 
 /** Recebimentos (10.7): âmbito RBAC de `sales.receipts.*` por entidade legal, verificado no serviço. */
 const receipts = new ReceiptService()
@@ -28,6 +32,17 @@ const param = (ctx: HttpContext, name = 'id') => {
   if (!isUuid(v)) throw ApiError.notFound()
   return v
 }
+const refundBody = vine.create(
+  vine
+    .object({
+      requestKey: vine.string().trim().maxLength(80),
+      amount: vine.string().trim().maxLength(30),
+      method: vine.string().trim().maxLength(10),
+      refundDate: vine.string().trim().maxLength(10),
+      reference: vine.string().trim().maxLength(80).optional(),
+    })
+    .allowUnknownProperties()
+)
 const vbody = (ctx: HttpContext) =>
   ctx.request.validateUsing(versioned, { data: ctx.request.body() })
 
@@ -79,6 +94,10 @@ export default class SalesReceiptsController {
       ctx,
       await receipts.decide(ctx.tenantContext!, param(ctx), await vbody(ctx), 'cancel')
     )
+  }
+  async refundAdvance(ctx: HttpContext) {
+    const b = await ctx.request.validateUsing(refundBody, { data: ctx.request.body() })
+    return created(ctx, await registerAdvanceRefund(ctx.tenantContext!, param(ctx), b))
   }
   async applyAdvance(ctx: HttpContext) {
     return ok(ctx, await receipts.applyAdvance(ctx.tenantContext!, param(ctx), await vbody(ctx)))

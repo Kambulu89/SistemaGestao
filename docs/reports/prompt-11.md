@@ -1,6 +1,7 @@
 # Relatório — Prompt 11 (finanças, tesouraria, bancos, crédito e orçamentos)
 
-Estado: **Prompt 11 em curso** — 11.1 a 11.5 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 a D-077.
+Estado: **Prompt 11 em curso** — 11.1 a 11.8 e 11.9a feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 a
+D-077 e D-081 a D-086.
 
 O Prompt 11 não traz sub-blocos: pede o inventário AS-IS, o TO-BE com as dependências, uma proposta de sub-blocos e o
 primeiro bloco viável de ponta a ponta. Esta é essa proposta.
@@ -315,8 +316,8 @@ Permissões: `finance.payments.read`, `finance.payments.manage`, `finance.paymen
 
 ### Pendências
 
-- ~~Lotes de pagamento (11.4)~~ (feito); extractos e conciliação (11.5–11.6).
-- Estornos de pagamentos executados e reembolsos pelas Finanças (11.7).
+- ~~Lotes de pagamento (11.4)~~ (feito); ~~extractos e conciliação (11.5–11.6)~~ (feitos).
+- ~~Estornos de pagamentos executados (11.7a) e reembolsos pelas Finanças (11.7b)~~ (feitos).
 - Pagamento em moeda diferente da do título (conversão na liquidação).
 - **E2E intermitente p1009 (integração fiscal, Prompt 10.9):** voltou a falhar uma vez na regressão deste bloco, com
   a máquina sob carga (suite do backend e outros E2E em paralelo), e passou ao repetir sem carga. Na base, um clique em
@@ -520,5 +521,574 @@ Permissões: `finance.statements.read`, `finance.statements.import`.
 ### Pendências
 
 - Formatos dos bancos e ISO 20022 (camt.053): só com a especificação oficial verificada, no conector bancário (11.12).
-- Conciliação das linhas com os movimentos e pagamentos (11.6).
+- ~~Conciliação das linhas com os movimentos e pagamentos (11.6)~~ (feita).
 - Ficheiros acima de 700 KB têm de ser divididos (o ficheiro vai no corpo JSON).
+
+## 11.6 Conciliação bancária
+
+Decisão D-081.
+
+### Diagnóstico
+
+Os extractos (11.5) traziam a prova do banco e a tesouraria tinha os movimentos confirmados, mas nada os ligava: não
+se sabia que linhas do banco já estavam explicadas, que movimentos ainda não tinham passado no banco, nem se a
+diferença entre os dois saldos estava explicada. Os recebimentos registados ficavam pendentes até alguém os executar à
+mão, mesmo quando o dinheiro já estava no extracto.
+
+### Modelo e migração (`0071_create_finance_reconciliation`)
+
+- `finance_reconciliation_rules`: uma por conta. Janela de datas (0–31 dias) e tolerância de montante. Sem regra vale o
+  mais estrito.
+- `finance_reconciliations`:
+  - colunas: conta, entidade, tipo (automática ou manual), critérios (JSON), somas do extracto e da tesouraria, número
+    de linhas e de movimentos, nota, estado, motivo e quem desfez;
+  - `CHECK`: somas iguais, pelo menos dois itens, nunca N:M;
+  - gatilho: activa é fixa, só passa a desfeita com motivo; nada se apaga.
+- `finance_reconciliation_items`:
+  - uma linha do extracto ou um movimento, com o montante com sinal;
+  - índices únicos parciais: uma linha e um movimento numa só conciliação activa;
+  - gatilho: só deixa de estar activo (ao desfazer); nada se altera nem se apaga.
+- Gatilho novo nas linhas dos extractos: uma linha conciliada não deixa de estar activa (`LINE_RECONCILED`).
+
+### Regras e API (`/api/v1/finance/reconciliation`)
+
+- `GET accounts`: contas bancárias visíveis com as linhas por conciliar, o último extracto e os recebimentos pendentes.
+- `GET accounts/:id` (área de trabalho):
+  - resumo banco × tesouraria no período dos extractos;
+  - regras da conta;
+  - linhas e movimentos confirmados por conciliar (as 500 mais antigas de cada lado);
+  - por linha, a proposta automática com os critérios, a ambiguidade com os candidatos, ou os candidatos próximos
+    (tolerância);
+  - recebimentos pendentes, com quem os pode executar.
+- `PUT accounts/:id/rules`: janela e tolerância, com versão.
+- `POST accounts/:id/auto`: conciliação automática 1:1 só para as escolhas únicas e explicáveis; devolve conciliadas,
+  ambíguas e sem candidato.
+- `POST matches`: conciliação manual.
+  - 1:N, tem de fechar: `UNBALANCED` com a diferença, `MANY_TO_MANY`, `TOO_FEW`.
+  - Só movimentos confirmados (`TRANSACTION_NOT_CONFIRMED`) e linhas activas da conta.
+  - Recebimentos pendentes executados ao conciliar, por outra pessoa com `finance.payments.confirm`
+    (`SELF_CONFIRMATION`). As somas conferem antes de executar.
+  - `ALREADY_RECONCILED` quando uma linha ou movimento já está noutra conciliação.
+- `GET matches` (conta e estado), `GET matches/:id` (com as linhas e os movimentos), `POST matches/:id/undo` (motivo).
+- Anular um extracto com linhas conciliadas: `STATEMENT_RECONCILED`.
+
+Permissões: `finance.reconciliation.read`, `finance.reconciliation.manage`.
+
+### Interface
+
+- **Conciliação bancária** (Tesouraria): contas com o saldo, o último extracto, as linhas por conciliar e os
+  recebimentos pendentes.
+- **Área de trabalho da conta**:
+  - resumo: saldo final do banco, saldo da tesouraria no fim do período, diferença, o que está por conciliar de cada
+    lado e o que fica por explicar;
+  - regras (modal) e "Conciliar automaticamente" (com confirmação e o resultado);
+  - selecção fixa no topo com as duas somas, a diferença, o estado ("pode conciliar", "vários a vários", "explique a
+    diferença") e "Conciliar", que só fica activo quando fecha;
+  - linhas do extracto com a sugestão (critérios em texto e "Escolher o par", ambiguidade, candidatos próximos com a
+    diferença);
+  - movimentos com o filtro "só os candidatos das linhas escolhidas";
+  - recebimentos pendentes (bloqueados a quem os registou; confirmação antes de executar);
+  - histórico com os critérios, a nota e "Desfazer" com motivo.
+
+### Testes e evidências
+
+- Unitários `finance_reconciliation_domain.spec.ts` (5):
+  - regras sem vírgula flutuante;
+  - automática única nos dois sentidos: referência que desempata, linhas disputadas, nada escolhido pela ordem,
+    referências curtas ignoradas;
+  - candidatos próximos só com tolerância;
+  - grupo 1:N com comissão, N:M recusado, um só lado a somar zero;
+  - resumo.
+- Funcionais `finance_reconciliation.spec.ts` (2):
+  - **ciclo completo**:
+    - permissões (sem permissão 403; leitor não concilia);
+    - propostas com critérios e ambiguidade; o movimento pendente não entra;
+    - resumo antes e depois (tudo conciliado: diferença 0);
+    - automática 3 + 1 ambígua, e a seguinte resolve a ambígua;
+    - regras validadas, com versão, e a janela de 3 dias liga a linha com 2 dias de diferença;
+    - candidato próximo com a diferença; `UNBALANCED`; comissão registada e 1:N fechado;
+    - recusas: já conciliada, N:M, pendente, linha de outra conta;
+    - **recebimento pendente**: quem o registou não o executa (`SELF_CONFIRMATION`); somas erradas não executam
+      nada; conciliar executa-o, move a conta e a factura fica paga;
+    - extracto conciliado não se anula (serviço e base); conciliação e itens fixos na base;
+    - desfazer com motivo (leitor 403); o recebimento continua executado;
+    - **concorrência**: a mesma linha e movimento ao mesmo tempo dá 201 + 409; automática em paralelo com a manual
+      não duplica;
+    - auditoria;
+  - **âmbito**: só a entidade B não vê a conta da A (404); conta de caixa `ACCOUNT_KIND`; outra empresa 404 e listas
+    vazias.
+- `isolation_matrix`: 6 pedidos novos dão 404 (área de trabalho, regras, automática, conciliar, conciliação, desfazer)
+  e as listas vêm vazias. `routes_protection` com as 8 rotas.
+- Frontend: `reconciliation-model.spec.ts` (somas sem vírgula flutuante e estados da selecção; critérios em texto).
+- Browser `p1106` (6 passos):
+  - preparar pela API;
+  - resumo e propostas; automática liga as duas únicas;
+  - regras; diferença de 3 bloqueia; comissão e 1:N;
+  - o recebimento pendente está bloqueado a quem o registou; outra pessoa concilia e executa, a factura fica paga e
+    nada fica por explicar;
+  - desfazer com motivo;
+  - telemóvel sem deslocamento horizontal.
+
+### Pendências
+
+- **Decisão de negócio:** conciliar com diferença dentro da tolerância, e com que conta e categoria se lança a
+  diferença. Por agora, regista-se o movimento que falta.
+- Confirmar movimentos manuais pendentes ao conciliar (hoje confirmam-se primeiro na tesouraria).
+- Executar pagamentos (saídas) pendentes ao conciliar com o débito do banco.
+- Conciliação automática 1:N (soma de vários movimentos) não é feita: não é explicável sem regra.
+- O movimento de saldo inicial (anterior ao primeiro extracto) fica na lista de movimentos por conciliar; o resumo
+  compara-o com o saldo inicial do primeiro extracto ("diferença inicial"). Marcá-lo como coberto pelo saldo inicial
+  do banco fica por decidir.
+
+## 11.7 Adiantamentos, reembolsos e estornos
+
+O bloco é grande e mexe nas três origens; segue o Contrato Universal ("decompor em subetapas e executar as
+prioritárias"). Decisões do utilizador para todo o 11.7:
+
+- estorno em todas as origens, incluindo os recibos de vendas;
+- pedido e execução por pessoas diferentes;
+- adiantamentos a fornecedores incluídos;
+- reembolsos ao cliente pagos pelas Finanças nas entidades que já liquidam lá.
+
+| Subetapa                                   | Estado        |
+| ------------------------------------------ | ------------- |
+| 11.7a Estorno de pagamentos executados     | feito (D-082) |
+| 11.7b Reembolsos ao cliente pelas Finanças | por fazer     |
+| 11.7c Adiantamentos a fornecedores         | por fazer     |
+
+## 11.7a Estorno de pagamentos executados
+
+Decisão D-082.
+
+### Diagnóstico
+
+Um pagamento executado pelas Finanças era final e as origens não desfaziam liquidações:
+
+- um recibo de vendas confirmado não voltava atrás e o recebido da factura só subia (gatilho);
+- os pagamentos de compras e de salários eram só de acréscimo e o pago só subia.
+
+Uma transferência devolvida pelo banco ou um pagamento em duplicado não tinham correcção.
+
+### Modelo e migração (`0072_create_finance_payment_reversals`)
+
+- `finance_payment_reversals`:
+  - colunas: pagamento, entidade, motivo, estado (pendente, executado, recusado, anulado), quem decidiu e quando,
+    motivo da decisão, contra-movimento, chave do pedido (única);
+  - `CHECK`: quem executa ou recusa ≠ quem pediu; só quem pediu anula; executado tem o contra-movimento;
+  - índice único parcial: um pedido pendente ou executado por pagamento;
+  - gatilho: decidido é fixo; nada se apaga.
+- `finance_payments`: novo estado `REVERSED`; o gatilho só deixa passar de executado a estornado, sem mexer em mais
+  nada.
+- `procurement_payments` e `payroll_obligation_payments`: `reversal_of_id` (uma linha de estorno por pagamento, com
+  montante negativo; `CHECK` do sinal).
+- `sales_receipts`: novo estado `REVERSED` com motivo, quem e quando; o gatilho só deixa passar de confirmado a
+  anulado.
+- O recebido da factura e o pago da obrigação de compra só descem dentro da operação de estorno
+  (`app.settlement_reversal`, local à transacção); fora dela a base recusa como antes.
+
+### Regras e API
+
+- `POST /finance/payments/:id/reversal` (`finance.payments.manage`): pede com motivo e chave idempotente.
+  - Só executados (`INVALID_STATE`).
+  - Um pedido activo por pagamento (`REVERSAL_EXISTS`).
+  - Recibo com adiantamento já usado: recusado logo (`ADVANCE_USED`).
+- `POST /finance/payment-reversals/:id/execute` (`finance.payments.reverse`, outra pessoa; `SELF_REVERSAL`):
+  - desfaz cada liquidação na origem pelos contratos `reverseSalesReceipt`, `reverseProcurementPayment` e
+    `reversePayrollPayment`, com o evento de estorno de cada origem;
+  - contra-movimento do `SETTLEMENT` na conta (confirmado; em caixa, na sessão aberta);
+  - estornar um recebimento exige saldo (`INSUFFICIENT_FUNDS`);
+  - pagamento estornado e carteira sincronizada;
+  - tudo ou nada; bloqueio pagamento → pedido → conta.
+- `POST .../reject` (outra pessoa, com motivo) e `POST .../cancel` (quem pediu, com motivo).
+- `GET /finance/payment-reversals` (estado) e `GET /finance/payment-reversals/:id`.
+- A ficha do pagamento traz o último pedido de estorno e se se pode pedir.
+
+Permissão nova: `finance.payments.reverse`.
+
+### Interface
+
+Na ficha do pagamento:
+
+- secção "Estorno" com o estado, o motivo, quem pediu e quem decidiu, e a ligação ao contra-movimento;
+- "Pedir estorno" (motivo), "Executar estorno" (confirmação com o efeito nas origens), "Recusar" e "Anular o
+  pedido";
+- o estado "Estornado" e, nos títulos, "Estornado na origem".
+
+### Testes e evidências
+
+- Funcionais `finance_reversals.spec.ts` (2):
+  - **recebimento de vendas**:
+    - pendente não se estorna;
+    - motivo, permissão, idempotência, um pedido activo;
+    - pedir não mexe em nada;
+    - quem pediu não executa; duas execuções em simultâneo: 200 + 409;
+    - conta devolvida, recibo anulado, facturas em dívida, títulos em aberto, contra-movimento, evento
+      `RECEIPT_REVERSAL`;
+    - fixo na base: pagamento, pedido, recibo e recebido da factura fora do estorno;
+    - adiantamento usado: `ADVANCE_USED`;
+    - auditoria;
+  - **compras e salários**:
+    - quem pede não recusa nem executa o seu; outra pessoa recusa; só quem pediu anula;
+    - estorno do pagamento ao fornecedor: linha −3 000, obrigação em aberto, evento `PAYMENT_REVERSAL`, uma linha de
+      estorno por pagamento (base);
+    - estorno do IRT: obrigação por pagar outra vez;
+    - saldo insuficiente: `INSUFFICIENT_FUNDS` e nada muda;
+    - lista; outra empresa 404.
+- `isolation_matrix`: 5 pedidos novos dão 404 (pedir, ver, executar, recusar e anular estorno alheio) e a lista vem
+  vazia. `routes_protection` com as 6 rotas.
+- Testes das origens (recibos, pagamentos de compras e de salários, lotes, conciliação) sem alterações e a passar.
+- Frontend: `payments-model.spec.ts` (estados e tons do estorno).
+- Browser `p1107` (5 passos), três vezes seguidas:
+  - pedir no ecrã com motivo; quem pediu não executa;
+  - outra pessoa executa: pagamento estornado, recibo anulado, factura em dívida, conta devolvida, "Estornado na
+    origem";
+  - recusa com motivo; o estorno pode voltar a ser pedido;
+  - telemóvel sem deslocamento horizontal.
+- Regressão E2E sem falhas: `p1103`–`p1106`, `p1007` e `p1010`.
+
+### Pendências
+
+- ~~11.7b (reembolsos ao cliente pelas Finanças) e 11.7c (adiantamentos a fornecedores)~~ (feitos).
+- A anulação de recibos é em simulação; a comunicação real depende da especificação AGT.
+- Lista própria de estornos no menu (hoje vê-se na ficha de cada pagamento e pela API).
+
+## 11.7b Reembolsos ao cliente pelas Finanças
+
+Decisão D-083.
+
+### Diagnóstico
+
+O reembolso do crédito de uma nota era registado e confirmado nas Vendas, mas não mexia em nenhuma conta: o dinheiro
+devolvido não aparecia na tesouraria nem na conciliação. Não havia forma de devolver um adiantamento por usar.
+
+### Modelo e migração (`0073_create_finance_refunds`)
+
+- `sales_refunds`: `note_id` deixa de ser obrigatório e entra `receipt_id`. `CHECK`: exactamente uma das duas origens;
+  chave do pedido única por recibo.
+- `sales_receipts.advance_refunded`:
+  - `CHECK`: usado + reembolsado ≤ adiantamento;
+  - gatilho: o reembolsado só sobe.
+- `finance_payments.sales_refund_id`: único (um pagamento por reembolso); só saídas (`CHECK`).
+- A reversão da migração não apaga reembolsos de adiantamento: repõe a regra da nota obrigatória como `NOT VALID`.
+
+### Regras e API
+
+- `POST /sales/receipts/:id/refunds` (`sales.receipts.manage`): regista o reembolso de adiantamento.
+  - Valor até ao disponível menos os pendentes (`OVER_REFUND`); meio, data e referência obrigatória para
+    transferência, cartão ou cheque; chave idempotente.
+  - O pendente reserva o adiantamento: aplicá-lo a outra factura dá `OVER_ADVANCE`.
+- `POST /sales/refunds/:id/confirm|reject|cancel`: serve as duas origens. A confirmação directa é recusada nas
+  entidades que liquidam nas Finanças (`SETTLEMENT_IN_FINANCE`).
+- `GET /finance/refunds`: reembolsos pendentes visíveis, com a origem, quem registou e as contas onde quem pede os pode
+  pagar.
+- `POST /finance/refunds/:id/execute` (`finance.payments.confirm`, nunca quem registou: `SELF_CONFIRMATION`):
+  - conta da entidade e da moeda: caixa para numerário, banco para os outros meios (`ACCOUNT_KIND`);
+  - saldo (`INSUFFICIENT_FUNDS`) e, em caixa, sessão aberta;
+  - na mesma transacção: confirmação nas Vendas pelo contrato `settleSalesRefund` (evento `REFUND`), pagamento das
+    Finanças de saída ligado ao reembolso e `SETTLEMENT` na conta.
+- O pagamento de um reembolso não se estorna (`REFUND_PAYMENT`). Um recebimento com adiantamento reembolsado ou com
+  reembolso pendente também não (`ADVANCE_USED`).
+
+### Interface
+
+- **Reembolsos a clientes** (Finanças, contas a receber e a pagar): lista dos pendentes com a origem e quem registou;
+  conta (só as com saldo suficiente) e "Pagar" com confirmação; "Outra pessoa paga" para quem registou.
+- **Ficha do recibo** (Vendas): "Reembolsar adiantamento" (valor, meio, referência e data); lista dos reembolsos com o
+  estado, "Confirmar" e "Anular"; o saldo mostra o reembolsado.
+
+### Testes e evidências
+
+- Funcionais `finance_refunds.spec.ts`:
+  - recebimento com adiantamento e nota de crédito emitida; entidade a liquidar nas Finanças;
+  - registo do reembolso da nota e do adiantamento: `OVER_REFUND`, idempotência, o pendente reserva
+    (`OVER_ADVANCE`);
+  - confirmação directa nas Vendas: `SETTLEMENT_IN_FINANCE`;
+  - lista nas Finanças com as contas; sem permissão 403; quem não confirma não executa; caixa para transferência
+    `ACCOUNT_KIND`;
+  - pagamento da nota: conta −220, nota reembolsada, pagamento de saída, `SETTLEMENT`, estorno recusado
+    (`REFUND_PAYMENT`);
+  - adiantamento: duas execuções em simultâneo dão 200 + 409; conta −450; dois eventos `REFUND`;
+  - recebimento com adiantamento reembolsado não se estorna;
+  - fixo na base; quem registou não paga (`SELF_CONFIRMATION`) e anula nas Vendas; outra empresa 404.
+- `isolation_matrix`: reembolso de adiantamento e pagamento de reembolso alheios dão 404; a lista vem vazia.
+  `routes_protection` com as 3 rotas.
+- **Teste intermitente corrigido na matriz de isolamento:** a "transferência de conta alheia" trocava o último carácter
+  do id por `0`. Quando o id já acabava em `0`, a origem e o destino eram a mesma conta e dava 422 (1 em 16).
+- Testes das notas (10.8), recibos, integração e estornos sem alterações e a passar.
+- Frontend: `refunds-model.spec.ts` (origem e contas com saldo em cêntimos).
+- Browser `p1108` (5 passos), três vezes seguidas:
+  - reembolsar 300 do adiantamento no ecrã do recibo;
+  - quem registou não paga; outra pessoa escolhe a conta e paga (conta 13 000 → 12 700);
+  - o recibo mostra o reembolso pago e 500 disponíveis;
+  - telemóvel sem deslocamento horizontal.
+- Regressão E2E sem falhas: `p1107`, `p1103`, `p1007`, `p1008` e `p1010`.
+
+### Pendências
+
+- ~~11.7c (adiantamentos a fornecedores)~~ (feito).
+- Ecrã de reembolsos já pagos (vêem-se em cada recibo ou nota e nos pagamentos).
+
+## 11.7c Adiantamentos a fornecedores
+
+Decisão D-084.
+
+### Diagnóstico
+
+Os adiantamentos de clientes existiam nas Vendas, mas não havia forma de pagar um fornecedor antes da factura nem de
+usar esse dinheiro quando a factura chegasse.
+
+### Modelo e migração (`0074_create_finance_supplier_advances`)
+
+- `finance_payments.supplier_id`: pagamento de saída sem factura a um fornecedor; nunca é recebimento nem reembolso
+  (`CHECK`).
+- `finance_supplier_advances`:
+  - um por pagamento; valor, câmbio do dia e aplicado;
+  - `CHECK`: aplicado ≤ valor; estornado só sem aplicações;
+  - gatilho: o aplicado só sobe; estornado é fixo; nada mais muda; nada se apaga.
+- `finance_supplier_advance_applications`: factura, valor e o pagamento criado nas Compras; só de acréscimo.
+- `procurement_payments`: `bank_account_id` passa a opcional e entra `advance_ref`; exactamente um dos dois (`CHECK`).
+  A reversão da migração repõe o banco obrigatório como `NOT VALID`, sem apagar pagamentos por adiantamento.
+
+### Regras e API (`/api/v1/finance/supplier-advances`)
+
+- `GET options`: fornecedores homologados (pelo contrato das Compras).
+- `POST /` (`finance.payments.manage`): regista o pagamento do adiantamento, que fica pendente.
+  - Conta, fornecedor homologado (`SUPPLIER_NOT_APPROVED`), valor, data, meio e referência obrigatória; numa caixa, o
+    meio é numerário.
+  - Chave idempotente.
+- **Execução:** `POST /finance/payments/:id/confirm`, por outra pessoa. A conta move-se, nasce o adiantamento e grava-se
+  o evento `SUPPLIER_ADVANCE`.
+- `GET /` (com saldo ou estornados) e `GET /:id`: aplicações e facturas em aberto do fornecedor nesta entidade e moeda.
+- `POST /:id/apply` (`finance.payments.manage`):
+  - até ao saldo (`OVER_ADVANCE`) e ao em aberto (`OVER_PAYMENT`);
+  - só facturas deste fornecedor nesta entidade e moeda;
+  - nas Compras, pagamento sem banco com o evento `ADVANCE_APPLIED`;
+  - a conta não mexe.
+- **Estorno (11.7a):** só sem aplicações (`ADVANCE_USED`). O saldo é anulado e grava-se o evento
+  `SUPPLIER_ADVANCE_REVERSAL`.
+
+### Interface
+
+- **Adiantamentos a fornecedores** (contas a receber e a pagar):
+  - lista com saldo e estado;
+  - "Novo adiantamento" (conta, fornecedor homologado, valor, meio, referência e data), que abre o pagamento por
+    executar.
+- **Ficha do adiantamento:**
+  - pago, aplicado e saldo;
+  - facturas em aberto com o valor a aplicar (o menor entre o saldo e o em aberto) e "Aplicar" com confirmação;
+  - aplicações e histórico.
+- **Ficha do pagamento:** indica que é um adiantamento e liga ao saldo.
+
+### Testes e evidências
+
+- Funcionais `finance_supplier_advances.spec.ts`:
+  - validações, permissão, fornecedor não homologado, opções e idempotência;
+  - pendente sem mexer na conta; quem registou não executa; outra pessoa executa (conta −2 000, evento
+    `SUPPLIER_ADVANCE`);
+  - aplicação:
+    - leitor 403; acima do saldo `OVER_ADVANCE`; factura de outra entidade recusada;
+    - 1 500 à factura: nas Compras pago 1 500 sem banco, com a referência do adiantamento, evento `ADVANCE_APPLIED`;
+      a conta não mexe; em aberto 3 500;
+  - duas aplicações de 300 com 500 de saldo: 200 + 409;
+  - estorno: com aplicações `ADVANCE_USED`; outro adiantamento sem aplicações estorna-se, o saldo é anulado e grava-se
+    `SUPPLIER_ADVANCE_REVERSAL`; aplicar um estornado dá `INVALID_STATE`;
+  - lista dos com saldo; fixo na base; outra empresa 404.
+- `isolation_matrix`: ver e aplicar o adiantamento alheio e registar em conta alheia dão 404; a lista vem vazia.
+  `routes_protection` com as 5 rotas.
+- Testes de pagamentos, estornos, compras e conciliação sem alterações e a passar.
+- Frontend: `supplier-advances-model.spec.ts` (valor aplicável sem vírgula flutuante; tons).
+- Browser `p1109` (5 passos), três vezes seguidas:
+  - preparar pela API (fornecedor homologado e factura de 2 280 validada);
+  - registar no ecrã: fica por executar;
+  - outra pessoa executa: conta 20 000 → 19 000, saldo 1 000;
+  - aplicar 600: saldo 400, em aberto 1 680, a conta não mexe;
+  - telemóvel sem deslocamento horizontal.
+- Regressão E2E sem falhas: `p1103`, `p1104`, `p1107` e `p1108`.
+
+### Pendências
+
+- Devolução de um adiantamento pelo fornecedor (dinheiro que volta).
+- Desfazer uma aplicação (hoje corrige-se com o fornecedor).
+- Regras de contabilização dos eventos novos na empresa.
+
+## 11.8 Crédito e cobrança
+
+Decisão D-085.
+
+### Diagnóstico
+
+As Vendas já tinham a lista de devedores, as promessas e os contactos de cobrança (10.10), e o limite de crédito
+existia no cliente (10.1). Faltavam as condições de cobrança configuradas e versionadas (juros de mora, tolerância,
+descontos de pronto pagamento, níveis) e uma fila de acções gerada pela carteira.
+
+### Modelo e migração (`0075_create_finance_collections`)
+
+- `finance_collection_policy_versions`:
+  - por entidade legal: data de início, juro anual (4 casas), base (360/365), tolerância, desconto (taxa e dias, sempre
+    os dois ou nenhum), níveis (JSON), fonte, estado, quem submeteu e quem decidiu;
+  - `CHECK`: valores, quem decide ≠ quem submeteu, motivo na recusa;
+  - índice único parcial: uma aprovada por entidade e data;
+  - gatilho: o rascunho altera-se ou apaga-se; submetida só passa a aprovada ou recusada sem mudar mais nada;
+    aprovada e recusada são fixas.
+- `finance_collection_actions`:
+  - título, versão, nível, dias, acção, instruções, data, estado (por fazer, feita, cancelada), resultado e quem
+    fechou;
+  - índice único: uma por título e nível;
+  - gatilho: fechada é fixa; nada se apaga.
+
+### Regras e API (`/api/v1/finance`)
+
+- `collection-policies`: `GET` (com "em vigor"), `POST`, `GET/PATCH :id` (só rascunho), `POST :id/submit`,
+  `POST :id/approve` (outra pessoa; `SELF_APPROVAL`, `VERSION_EXISTS`) e `POST :id/reject` (motivo).
+- `GET collections?legalEntityId&asOf&overdue`: títulos a receber em aberto com os dias de atraso, os juros
+  calculados por prestação, o desconto possível e o nível atingido, pela versão aprovada em vigor à data. Sem versão,
+  os juros vêm a `null`. Nada é cobrado.
+- `POST collections/generate`: cria as acções em falta (uma por título e nível; idempotente, sob bloqueio da entidade)
+  e cancela as abertas de títulos liquidados.
+- `GET collection-actions` (entidade, estado), `POST collection-actions/:id/done` (resultado) e
+  `POST collection-actions/:id/cancel` (motivo).
+- Uma entidade de outra empresa indicada no pedido dá 404 (como no resto da API).
+
+Permissões: `finance.collections.read`, `finance.collections.manage`, `finance.collections.approve`.
+
+### Interface
+
+- **Políticas de cobrança:**
+  - versões com as condições, os níveis, a fonte e o estado ("em vigor");
+  - "Nova versão" e "Alterar" (rascunho), com o editor de níveis que aponta os dias que não crescem;
+  - "Submeter", e "Aprovar" ou "Recusar" (com motivo) para outra pessoa.
+- **Cobrança:**
+  - por entidade, os títulos com atraso, juros calculados, desconto possível e nível ("Sem política" quando não há
+    versão em vigor);
+  - "Gerar acções";
+  - fila de acções com "Feita" (resultado) e "Cancelar" (motivo).
+
+### Testes e evidências
+
+- Unitários `finance_collections_domain.spec.ts` (4):
+  - taxas com 4 casas sem vírgula flutuante;
+  - validação da versão: níveis crescentes, desconto aos pares, fonte, base;
+  - juro simples depois da tolerância, ao cêntimo, nas duas bases;
+  - desconto dentro dos dias, versão em vigor e níveis atingidos.
+- Funcionais `finance_collections.spec.ts`:
+  - validações e permissões; rascunho alterável;
+  - sem versão aprovada, sem juros;
+  - submetida fixa; quem submeteu não aprova (`SELF_APPROVAL`); recusa com motivo; aprovação;
+  - outra aprovada na mesma data `VERSION_EXISTS`; aprovada fixa na base; "em vigor";
+  - carteira: juros 6,33 numa factura com 40 dias de atraso (12 %, tolerância 5, base 365), nível 2, desconto de
+    11,00 na factura de hoje, filtro "só vencidos", em aberto inalterado;
+  - acções:
+    - geração em paralelo dá 2 + 0, e a repetição 0;
+    - registar com resultado; fechada é fixa;
+    - depois de a factura ser paga, a acção aberta é cancelada;
+  - outra empresa 404 e listas vazias.
+- `isolation_matrix`: ver, alterar e decidir a política, criá-la em entidade alheia, carteira e geração em entidade
+  alheia, e fechar a acção alheia dão 404; as listas vêm vazias. `routes_protection` com as 12 rotas.
+- **Defeito apanhado pelos testes de isolamento e corrigido:** a geração e a criação da política numa entidade de outra
+  empresa davam 200 ou 422 em vez de 404. A RLS impedia que alguma coisa fosse lida ou criada, mas a resposta não era
+  a da API.
+- Frontend: `collections-model.spec.ts` (níveis crescentes, tons e rótulos).
+- Browser `p1110` (5 passos), três vezes seguidas:
+  - preparar pela API;
+  - política no ecrã com dois níveis, submetida, sem "Aprovar" para quem submeteu;
+  - outra pessoa aprova: em vigor;
+  - cobrança: juros 6,33 só calculados; gerar as duas acções e registar a primeira;
+  - telemóvel sem deslocamento horizontal.
+- Regressão E2E sem falhas: `p1102`, `p1103` e `p1010`.
+
+### Pendências
+
+- Os juros cobrados e os descontos concedidos continuam a ser notas emitidas à mão nas Vendas.
+- O atraso não se reparte entre versões da política: usa-se a versão em vigor na data pedida.
+- Ligar as acções das Finanças aos contactos de cobrança das Vendas (10.10), se for preciso um só histórico.
+
+## 11.9 Orçamentos
+
+Decisão D-086. Antes de codificar fez-se uma auditoria de validação só de leitura (514 testes do backend e 244 do
+frontend a passar, lint, formatação, tipos e builds sem erros; sem P0). Pendências da auditoria: P1-1 ano civil nas
+Compras, P1-2 centro de custo que depende de `use_event_cost_center`, P1-3 bens de stock em inventário, P1-4 sem
+`FinancialPeriod`; P2 `ReconciliationSession`, câmbio editável, `ApprovalPolicy` fixa. Decisões do utilizador: 1a 2a
+3a 4a e D1a a D5a. Sub-blocos: **11.9a** modelo e ciclo, **11.9b** comprometido, realizado e relatórios, **11.9c**
+controlo das Compras.
+
+## 11.9a Orçamentos: modelo, ciclo e activação contra o consumido
+
+### Modelo e migração (`0076_create_finance_budgets`)
+
+- `finance_budgets`: um por entidade e exercício (`finance_budgets_year_unique`), código único na entidade, aberto ou
+  fechado (com quem, quando e motivo), versão activa. Gatilho: a entidade e o exercício não mudam; fechado é fixo;
+  nada se apaga.
+- `finance_budget_versions`: número, versão de origem e motivo (obrigatório a partir da 2), moeda funcional, controlo
+  BLOCK/WARN, estados DRAFT, SUBMITTED, APPROVED, REJECTED, ACTIVE, SUPERSEDED e CLOSED com quem e quando de cada passo,
+  lista do que ficou abaixo do consumido na activação. CHECK: quem decide ≠ quem submeteu e ≠ quem criou. Índices
+  parciais: uma ACTIVE e uma em curso por orçamento. Gatilho: só as transições do ciclo; fora do rascunho o conteúdo
+  não muda; só um rascunho se apaga.
+- `finance_budget_lines`: conta × centro de custo (opcional) × período, `numeric(20,2)` ≥ 0; única por versão com
+  `NULLS NOT DISTINCT`. Gatilho: só se mexe enquanto a versão é rascunho.
+
+### Regras e API (`/api/v1/finance`)
+
+- `GET budgets`, `GET budgets/options` (exercícios com períodos NORMAL, contas orçamentáveis, centros de custo activos),
+  `POST budgets` (cria com a versão 1 em rascunho), `GET budgets/:id`, `POST budgets/:id/revisions` (motivo),
+  `POST budgets/:id/close` (motivo).
+- `GET budget-versions/:id`, `PUT budget-versions/:id/lines` (substitui as linhas e o controlo de um rascunho),
+  `POST budget-versions/:id/discard`, `GET budget-versions/:id/check` (aviso), `POST budget-versions/:id/submit|approve|
+  reject|activate`.
+- Contratos novos: `budgetableAccounts`, `fiscalYearsForBudget` e `budgetActuals` (Contabilidade);
+  `procurementBudgetConsumption` (Compras: comprometido e realizado em trânsito por centro de custo).
+- Erros: `BUDGET_EXISTS`, `CODE_TAKEN`, `SELF_APPROVAL`, `REVISION_IN_PROGRESS`, `NO_ACTIVE_VERSION`,
+  `BUDGET_BELOW_CONSUMPTION`, `VERSION_IN_PROGRESS`, `BUDGET_CLOSED`, `INVALID_STATE`; validação `ACCOUNT`,
+  `COST_CENTER`, `REQUIRED`, `PERIOD`, `AMOUNT`, `DUPLICATE`, `TOO_MANY`, `EMPTY`.
+
+### Interface
+
+- **Orçamentos** (`/financas/orcamentos`, secção "Orçamento" da Gestão Financeira): lista com a versão activa (gastos,
+  rendimentos, controlo) e a versão em curso; criação com entidade, exercício aberto, código, nome e controlo.
+- **Orçamento** (`/financas/orcamentos/:id`): versões; grelha conta × centro de custo × mês com total por linha,
+  editável no rascunho; guardar, submeter, descartar, aprovar (com a lista do que fica abaixo do consumido), recusar com
+  motivo, activar (se a API responde `BUDGET_BELOW_CONSUMPTION`, mostra a lista e pede uma segunda confirmação
+  explícita), abrir revisão e fechar com motivo; histórico de auditoria.
+
+### Testes e evidências
+
+- Unitários `finance_budgets_domain.spec.ts` (3): cabeçalho; linhas (conta, centro exigido, período, valor exacto,
+  duplicados sem centro, zeros); totais e o que fica abaixo do consumido (anual por centro, por conta sem centro,
+  rendimentos sem teto, centro retirado pela revisão).
+- Funcionais `finance_budgets.spec.ts` (4):
+  - estrutura: 12 períodos, só contas de gastos/rendimentos movimentáveis, `BUDGET_EXISTS`, validações das linhas,
+    unicidade com centro nulo na base, leitor sem alterar;
+  - ciclo: quem prepara não aprova; aprovar, activar; linhas e versão fixas na base; revisão exige motivo; uma só em
+    curso (`REVISION_IN_PROGRESS`); quem criou a revisão não a aprova nem recusa mesmo que outro a submeta
+    (`SELF_APPROVAL`, e CHECK na base); v2 activa e v1 substituída; recusa com motivo; descartar só revisões; uma
+    activa;
+  - activação (D2a): CC1 com compromisso 1 500 + razão 200 = 1 700 > 1 000; CC2 só o trânsito 300 (o facturado já
+    contabilizado não conta pelas Compras); conta 621 sem centro 700 > 500; aviso no `check`; activação recusada com
+    os 3 casos e a versão continua aprovada; com confirmação fica activa com a lista na versão e na auditoria; revisão
+    que retira o CC1 também é acusada;
+  - fecho: recusado com versão em curso; sem permissão 403; sem motivo 422; fechado e fixo na base; revisão depois do
+    fecho `BUDGET_CLOSED`; pessoa com âmbito noutra entidade recebe 404 e listas vazias.
+- `isolation_matrix`: lista, opções, criação, detalhe, revisão, fecho, versão, verificação, linhas e as 5 transições
+  noutra empresa dão 404. `routes_protection` com as 14 rotas.
+- Frontend: `budgets-model.spec.ts` (valores sem float, grelha ida e volta, linhas repetidas/sem conta/inválidas);
+  `navigation.spec.ts` actualizado com a secção nova "Orçamento".
+- Browser `p1111` (6 passos), três vezes seguidas sem erros na consola: preparar pela API (plano, exercício, centro de
+  custo); criar e preparar no ecrã (1 500,00), submeter, sem "Aprovar" para quem preparou; outra pessoa aprova e
+  activa; lançamento contabilizado de 2 000 na oficina; revisão com motivo, aviso "falta 1 000,00" na aprovação,
+  activação com segunda confirmação e a lista gravada; telemóvel sem deslocamento horizontal.
+- Regressão E2E sem falhas: `p1110`, `p0910` (verbas de compras) e `p1102`.
+
+### Pendências
+
+- **11.9b:** relatório orçado / comprometido / realizado / disponível / desvio por conta, centro de custo e mês, com
+  exportação; data do documento nos compromissos das Compras (fim do ano civil, P1-1); vista de reconciliação Compras ×
+  razão com alerta para regras de gastos sem `use_event_cost_center` (P1-2); testes explícitos dos dois fluxos de D1a —
+  (a) factura de serviço contabilizada directamente em gasto com centro de custo e (b) factura de stock contabilizada
+  em inventário seguida de saída do armazém para o centro de custo; teste do realizado com o encerramento do exercício
+  (abertura e apuramento fora).
+- **11.9c:** porta `BudgetGate` em `#shared` registada pelas Finanças; precedência orçamento activo > verba do 9.10 >
+  política da entidade sem orçamento (ALLOW/WARN/BLOCK, por omissão ALLOW); `BUDGET_CLOSED` nas Compras; ecrã de
+  verbas do 9.10 só de leitura; adaptação justificada do teste do 9.10.
+- **Bloco de fecho do Prompt 11 (pedido pelo utilizador, depois de 11.9a → 11.9b → 11.9c):** P1-4 `FinancialPeriod`,
+  `ReconciliationSession` (11.6) e a suite E2E (Playwright) completa antes do Prompt 12. O utilizador chamou-lhe 11.10;
+  no plano acima o 11.10 era a previsão de tesouraria (e seguiam-se 11.11 painel, 11.12 conector e 11.13 QA) — falta
+  decidir a numeração e se esses blocos ficam, mudam de lugar ou saem.

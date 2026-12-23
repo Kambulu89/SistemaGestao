@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Api, ApiError } from '../core/api';
 import { Breadcrumbs } from '../core/breadcrumbs';
+import { ConfirmService } from '../ui/confirm';
 import { Attachments } from '../ui/attachments';
 import { SalesAccounting } from './sales-accounting';
 import { AuditHistory } from '../ui/audit-history';
@@ -24,9 +25,11 @@ import {
   RECEIPT_STATUS,
   type ReceiptOptions,
   receiptTone,
+  REFUND_STATUS,
+  type AdvanceRefund,
 } from './receipt-model';
 
-type Dialog = 'confirm' | 'reject' | 'cancel' | 'advance' | null;
+type Dialog = 'confirm' | 'reject' | 'cancel' | 'advance' | 'refund' | 'refund-cancel' | null;
 
 /**
  * Recebimento: valor, meio e referência, afectações e adiantamento; confirmação financeira (outra pessoa) que afecta
@@ -168,6 +171,16 @@ type Dialog = 'confirm' | 'reject' | 'cancel' | 'advance' | null;
                 Usar adiantamento
               </button>
             }
+            @if (r.can.refundAdvance) {
+              <button
+                type="button"
+                class="btn-secondary"
+                data-testid="rcd-refund"
+                (click)="openRefund()"
+              >
+                Reembolsar adiantamento
+              </button>
+            }
             @if (r.invoice) {
               <a class="link self-center" [routerLink]="['/vendas/facturas', r.invoice.id]"
                 >Ver a factura-recibo</a
@@ -196,8 +209,45 @@ type Dialog = 'confirm' | 'reject' | 'cancel' | 'advance' | null;
           @if (r.status === 'CONFIRMED' && r.purpose === 'RECEIPT') {
             <p class="text-sm" data-testid="rcd-advance-balance">
               Adiantamento: {{ money(r.advanceTotal, r.currency) }} · usado
-              {{ money(r.advanceUsed, r.currency) }} · disponível
+              {{ money(r.advanceUsed, r.currency) }} · reembolsado
+              {{ money(r.advanceRefunded ?? '0', r.currency) }} · disponível
               {{ money(r.advanceRemaining, r.currency) }}
+            </p>
+          }
+          @if (r.refunds?.length) {
+            <h3 class="pt-2 text-sm font-semibold">Reembolsos do adiantamento</h3>
+            <ul class="space-y-1 text-sm" data-testid="rcd-refunds">
+              @for (f of r.refunds; track f.id) {
+                <li class="flex flex-wrap items-center gap-2">
+                  <span
+                    class="badge"
+                    [class]="refundTone(f.status)"
+                    data-testid="rcd-refund-status"
+                    >{{ refundStatus(f.status) }}</span
+                  >
+                  {{ money(f.amount, r.currency) }} · {{ method(f.method)
+                  }}{{ f.reference ? ' · ' + f.reference : '' }} · {{ f.refundDate
+                  }}{{ f.decisionReason ? ' · ' + f.decisionReason : '' }}
+                  @if (f.can.confirm) {
+                    <button type="button" class="btn-secondary text-xs" (click)="confirmRefund(f)">
+                      Confirmar
+                    </button>
+                  }
+                  @if (f.can.cancel) {
+                    <button
+                      type="button"
+                      class="btn-secondary text-xs"
+                      (click)="openRefundCancel(f)"
+                    >
+                      Anular
+                    </button>
+                  }
+                </li>
+              }
+            </ul>
+            <p class="text-xs text-muted">
+              Nas entidades que liquidam nas Finanças, o reembolso é pago em Finanças → Reembolsos a
+              clientes.
             </p>
           }
         </section>
@@ -278,6 +328,55 @@ type Dialog = 'confirm' | 'reject' | 'cancel' | 'advance' | null;
             </app-field>
           </div>
         }
+        @case ('refund') {
+          <div class="space-y-3">
+            <p class="text-sm">
+              Fica por pagar até outra pessoa o confirmar (ou as Finanças o pagarem). Disponível:
+              {{ money(x()?.advanceRemaining ?? '0', x()?.currency) }}.
+            </p>
+            <app-field label="Valor" [required]="true" [error]="act.field('amount')">
+              <input
+                appControl
+                class="input w-40"
+                inputmode="decimal"
+                name="ramt"
+                data-testid="rcd-r-amount"
+                [(ngModel)]="refund.amount"
+              />
+            </app-field>
+            <app-field label="Meio" [required]="true" [error]="act.field('method')">
+              <select
+                appControl
+                class="input w-48"
+                name="rmethod"
+                data-testid="rcd-r-method"
+                [(ngModel)]="refund.method"
+              >
+                @for (m of methods; track m) {
+                  <option [value]="m">{{ method(m) }}</option>
+                }
+              </select>
+            </app-field>
+            <app-field label="Referência" [error]="act.field('reference')">
+              <input
+                appControl
+                class="input"
+                name="rref"
+                data-testid="rcd-r-reference"
+                [(ngModel)]="refund.reference"
+              />
+            </app-field>
+            <app-field label="Data" [required]="true" [error]="act.field('refundDate')">
+              <input
+                appControl
+                type="date"
+                class="input w-48"
+                name="rdate"
+                [(ngModel)]="refund.refundDate"
+              />
+            </app-field>
+          </div>
+        }
         @default {
           <app-field label="Motivo" [required]="true" [error]="act.field('reason')">
             <textarea
@@ -338,6 +437,17 @@ export class ReceiptDetail {
   protected seriesId = '';
   protected reason = '';
   protected adv = { invoiceId: '', amount: '' };
+  protected refund = { amount: '', method: 'TRANSFER', reference: '', refundDate: '' };
+  protected readonly methods = ['TRANSFER', 'CASH', 'CARD', 'CHEQUE', 'OTHER'];
+  protected readonly refundStatus = (s: string) => REFUND_STATUS[s] ?? s;
+  protected readonly refundTone = (s: string) =>
+    s === 'CONFIRMED'
+      ? 'bg-success-soft text-success-text'
+      : s === 'PENDING'
+        ? 'bg-warning-soft text-warning-text'
+        : 'bg-surface-2 text-muted';
+  private readonly confirmService = inject(ConfirmService);
+  private refundTarget: AdvanceRefund | null = null;
 
   constructor() {
     effect(() => {
@@ -354,6 +464,8 @@ export class ReceiptDetail {
           reject: 'Recusar o recebimento',
           cancel: 'Anular o registo',
           advance: 'Usar adiantamento',
+          refund: 'Reembolsar adiantamento',
+          'refund-cancel': 'Anular o reembolso',
         } as Record<string, string>
       )[this.dialog() ?? ''] ?? ''
     );
@@ -394,9 +506,66 @@ export class ReceiptDetail {
     this.open('advance');
   }
 
+  protected openRefund() {
+    const r = this.x()!;
+    this.refund = {
+      amount: r.advanceRemaining,
+      method: 'TRANSFER',
+      reference: '',
+      refundDate: new Date().toISOString().slice(0, 10),
+    };
+    this.open('refund');
+  }
+  protected openRefundCancel(f: AdvanceRefund) {
+    this.refundTarget = f;
+    this.open('refund-cancel');
+  }
+  protected async confirmRefund(f: AdvanceRefund) {
+    const r = this.x()!;
+    const ok = await this.confirmService.ask({
+      title: 'Confirmar o reembolso',
+      message: `Confirma que saíram ${money(f.amount, r.currency)} para o cliente? O adiantamento disponível desce. Não se altera depois.`,
+      confirmLabel: 'Confirmar',
+    });
+    if (!ok) return;
+    const res = await this.act.run(() =>
+      this.api.post(`sales/refunds/${f.id}/confirm`, { expectedVersion: f.version }),
+    );
+    if (res === undefined) {
+      const err = this.act.error();
+      if (err) this.toasts.show(err.message, 'error');
+      return;
+    }
+    await this.load();
+    this.toasts.show('Reembolso confirmado.');
+  }
+
   protected async submit() {
     const r = this.x()!;
     const d = this.dialog()!;
+    if (d === 'refund' || d === 'refund-cancel') {
+      const res = await this.act.run(() =>
+        d === 'refund'
+          ? this.api.post(`sales/receipts/${r.id}/refunds`, {
+              requestKey: `reemb-${crypto.randomUUID()}`,
+              amount: this.refund.amount.trim().replace(',', '.'),
+              method: this.refund.method,
+              refundDate: this.refund.refundDate,
+              ...(this.refund.reference.trim() ? { reference: this.refund.reference.trim() } : {}),
+            })
+          : this.api.post(`sales/refunds/${this.refundTarget!.id}/cancel`, {
+              expectedVersion: this.refundTarget!.version,
+              reason: this.reason,
+            }),
+      );
+      if (!res) return;
+      this.dialog.set(null);
+      await this.load();
+      this.toasts.show(
+        d === 'refund' ? 'Reembolso registado: falta o pagamento.' : 'Reembolso anulado.',
+      );
+      return;
+    }
     const body: Record<string, unknown> = { expectedVersion: r.version };
     let path: string = d;
     if (d === 'confirm') body['seriesId'] = this.seriesId || null;
@@ -417,7 +586,7 @@ export class ReceiptDetail {
         reject: 'Recebimento recusado.',
         cancel: 'Registo anulado.',
         advance: 'Adiantamento aplicado.',
-      }[d],
+      }[d as 'confirm' | 'reject' | 'cancel' | 'advance'],
     );
   }
 

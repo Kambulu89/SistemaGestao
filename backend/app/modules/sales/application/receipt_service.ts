@@ -12,6 +12,7 @@ import {
   invoiceForPayment,
   issueDraft,
   lockDraftInvoice,
+  unapplyInvoicePayment,
 } from '#modules/sales/application/invoice_service'
 import { searchSalesRefs } from '#modules/sales/application/pricing_service'
 import { recordSalesEvent } from '#modules/sales/application/sales_integration_service'
@@ -32,7 +33,13 @@ const fail = (issues: ErrorDetail[]) => {
 const money = (v: unknown) => scaledText(dbScaled(v, 2), 2)
 const cents = (v: unknown) => dbScaled(v, 2)
 const METHODS = ['CASH', 'TRANSFER', 'CARD', 'CHEQUE', 'OTHER'] as const
-export const RECEIPT_STATUSES = ['PENDING', 'CONFIRMED', 'REJECTED', 'CANCELLED'] as const
+export const RECEIPT_STATUSES = [
+  'PENDING',
+  'CONFIRMED',
+  'REJECTED',
+  'CANCELLED',
+  'REVERSED',
+] as const
 
 type Need = 'read' | 'manage' | 'confirm'
 async function scopesOf(scope: TenantScope): Promise<Record<Need, PermissionScope>> {
@@ -126,9 +133,20 @@ async function detail(scope: TenantScope, id: string, g?: ReturnType<typeof righ
       [t, id]
     )
   ).rows as any[]
+  const refunds = (
+    await scope.trx.rawQuery(
+      `select f.*, f.refund_date::text as fdate, cu.full_name as creator, fu.full_name as confirmer from sales_refunds f
+         left join users cu on cu.id = f.created_by left join users fu on fu.id = f.confirmed_by
+        where f.tenant_id = ? and f.receipt_id = ? order by f.created_at`,
+      [t, id]
+    )
+  ).rows as any[]
+  const pendingRefund = refunds
+    .filter((f) => f.status === 'PENDING')
+    .reduce((x, f) => x + cents(f.amount), 0n)
   const a = g ?? rights(await scopesOf(scope), r.legal_entity_id)
   const pending = r.status === 'PENDING'
-  const remaining = cents(r.advance_total) - cents(r.advance_used)
+  const remaining = cents(r.advance_total) - cents(r.advance_used) - cents(r.advance_refunded)
   return {
     id: r.id as string,
     version: Number(r.version),
@@ -160,7 +178,25 @@ async function detail(scope: TenantScope, id: string, g?: ReturnType<typeof righ
     allocatedTotal: money(r.allocated_total),
     advanceTotal: money(r.advance_total),
     advanceUsed: money(r.advance_used),
+    advanceRefunded: money(r.advance_refunded),
+    pendingRefunds: scaledText(pendingRefund, 2),
     advanceRemaining: scaledText(remaining, 2),
+    refunds: refunds.map((f) => ({
+      id: f.id as string,
+      version: Number(f.version),
+      amount: money(f.amount),
+      method: f.method as string,
+      reference: (f.reference as string) ?? null,
+      refundDate: f.fdate as string,
+      status: f.status as string,
+      createdBy: (f.creator as string) ?? null,
+      confirmedBy: (f.confirmer as string) ?? null,
+      decisionReason: (f.decision_reason as string) ?? null,
+      can: {
+        confirm: a.confirm && f.status === 'PENDING' && f.created_by !== scope.context.userId,
+        cancel: a.manage && f.status === 'PENDING',
+      },
+    })),
     registeredBy: (r.creator as string) ?? null,
     confirmedBy: (r.confirmer as string) ?? null,
     confirmedAt: r.confirmed_at ? new Date(r.confirmed_at).toISOString() : null,
@@ -181,7 +217,8 @@ async function detail(scope: TenantScope, id: string, g?: ReturnType<typeof righ
       confirm: a.confirm && pending && r.created_by !== scope.context.userId,
       reject: a.confirm && pending,
       cancel: a.manage && pending,
-      applyAdvance: a.manage && r.status === 'CONFIRMED' && remaining > 0n,
+      applyAdvance: a.manage && r.status === 'CONFIRMED' && remaining - pendingRefund > 0n,
+      refundAdvance: a.manage && r.status === 'CONFIRMED' && remaining - pendingRefund > 0n,
     },
   }
 }
@@ -620,7 +657,10 @@ export class ReceiptService {
         (where.push('r.status = ?'), params.push(f.status))
       if (f.customerId && isUuid(f.customerId))
         (where.push('r.customer_id = ?'), params.push(f.customerId))
-      if (f.advances) where.push(`r.status = 'CONFIRMED' and r.advance_total > r.advance_used`)
+      if (f.advances)
+        where.push(
+          `r.status = 'CONFIRMED' and r.advance_total > r.advance_used + r.advance_refunded`
+        )
       if (f.q) {
         const like = `%${f.q.toLowerCase().replace(/[\\%_]/g, (x) => `\\${x}`)}%`
         where.push(
@@ -655,7 +695,10 @@ export class ReceiptService {
           amount: money(r.amount),
           method: r.method as string,
           reference: (r.reference as string) ?? null,
-          advanceRemaining: scaledText(cents(r.advance_total) - cents(r.advance_used), 2),
+          advanceRemaining: scaledText(
+            cents(r.advance_total) - cents(r.advance_used) - cents(r.advance_refunded),
+            2
+          ),
           status: r.status as string,
         })),
         total,
@@ -767,8 +810,8 @@ export class ReceiptService {
       ).rows as any[]
       const adv = (
         await scope.trx.rawQuery(
-          `select id, number, currency, advance_total, advance_used from sales_receipts where tenant_id = ? and legal_entity_id = ?
-              and customer_id = ? and status = 'CONFIRMED' and advance_total > advance_used order by confirmed_at`,
+          `select id, number, currency, advance_total, advance_used, advance_refunded from sales_receipts where tenant_id = ? and legal_entity_id = ?
+              and customer_id = ? and status = 'CONFIRMED' and advance_total > advance_used + advance_refunded order by confirmed_at`,
           [t, legalEntityId, customerId]
         )
       ).rows as any[]
@@ -797,7 +840,10 @@ export class ReceiptService {
           id: r.id as string,
           number: r.number as string,
           currency: String(r.currency).trim(),
-          remaining: scaledText(cents(r.advance_total) - cents(r.advance_used), 2),
+          remaining: scaledText(
+            cents(r.advance_total) - cents(r.advance_used) - cents(r.advance_refunded),
+            2
+          ),
         })),
       }
     })
@@ -856,7 +902,11 @@ export class ReceiptService {
       const amount = parseScaled(input.amount, 2)
       if (amount === null || amount === 0n)
         fail([{ path: 'amount', code: 'INVALID', message: 'Valor maior que 0, 2 casas.' }])
-      const remaining = cents(r.advance_total) - cents(r.advance_used)
+      const remaining =
+        cents(r.advance_total) -
+        cents(r.advance_used) -
+        cents(r.advance_refunded) -
+        (await pendingAdvanceRefunds(scope, id))
       if (amount! > remaining)
         throw new ApiError(
           409,
@@ -968,4 +1018,217 @@ export async function customerOfPartner(scope: TenantScope, partnerId: string) {
     ])
   ).rows[0] as any
   return (r?.id as string) ?? null
+}
+
+/**
+ * CONTRATO para as Finanças (11.7, D-082): estorna um recibo confirmado na transacção das Finanças. O recibo passa a
+ * anulado (em simulação: a anulação de documentos fiscais depende da especificação AGT), as facturas voltam a ficar em
+ * dívida pelo que lhes foi afectado e grava-se o evento contabilístico `RECEIPT_REVERSAL` com os mesmos montantes.
+ * Recusa a factura-recibo (corrige-se por nota de crédito) e o recibo cujo adiantamento já foi usado.
+ */
+export async function reverseSalesReceipt(scope: TenantScope, receiptId: string, reason: string) {
+  const t = scope.context.tenantId
+  const r = await load(scope, receiptId, true)
+  if (r.status !== 'CONFIRMED')
+    throw ApiError.conflict('INVALID_STATE', `O recibo ${r.number ?? ''} não está confirmado.`)
+  if (r.purpose === 'INVOICE_RECEIPT')
+    throw ApiError.conflict(
+      'INVOICE_RECEIPT_REVERSAL',
+      'Uma factura-recibo não se estorna aqui: corrige-se por nota de crédito.'
+    )
+  if (
+    cents(r.advance_used) > 0n ||
+    cents(r.advance_refunded) > 0n ||
+    (await pendingAdvanceRefunds(scope, receiptId)) > 0n
+  )
+    throw ApiError.conflict(
+      'ADVANCE_USED',
+      `O adiantamento do recibo ${r.number} já foi usado ou reembolsado: desfaça primeiro essa aplicação.`
+    )
+  const allocations = (
+    await scope.trx.rawQuery(
+      `select invoice_id, amount from sales_receipt_allocations where tenant_id = ? and receipt_id = ? order by invoice_id`,
+      [t, receiptId]
+    )
+  ).rows as any[]
+  await scope.trx.rawQuery(`select set_config('app.settlement_reversal', 'on', true)`)
+  for (const a of allocations)
+    await unapplyInvoicePayment(scope, a.invoice_id, money(a.amount), reason)
+  await scope.trx.rawQuery(`select set_config('app.settlement_reversal', 'off', true)`)
+  await scope.trx.rawQuery(
+    `update sales_receipts set status = 'REVERSED', reversal_reason = ?, reversed_by = ?, reversed_at = now(),
+        version = version + 1, updated_at = now(), updated_by = ? where tenant_id = ? and id = ?`,
+    [reason, scope.context.userId, scope.context.userId, t, receiptId] as never[]
+  )
+  await recordSalesEvent(scope, {
+    documentType: 'RECEIPT',
+    documentId: receiptId,
+    legalEntityId: r.legal_entity_id,
+    ref: `${r.number} (estorno)`,
+    occurredOn: today(),
+    customerId: r.customer_id,
+    reversal: true,
+  })
+  await audit(scope, {
+    action: 'sales_receipt.reversed',
+    entityType: 'sales_receipt',
+    entityId: receiptId,
+    metadata: { number: r.number, amount: money(r.amount), reason, invoices: allocations.length },
+  })
+  return { id: receiptId as string, number: r.number as string }
+}
+
+/** Reembolsos de adiantamento pendentes de um recibo (reservam o adiantamento até à decisão). */
+async function pendingAdvanceRefunds(scope: TenantScope, receiptId: string) {
+  return cents(
+    (
+      (
+        await scope.trx.rawQuery(
+          `select coalesce(sum(amount), 0)::text as s from sales_refunds where tenant_id = ? and receipt_id = ? and status = 'PENDING'`,
+          [scope.context.tenantId, receiptId]
+        )
+      ).rows[0] as any
+    ).s
+  )
+}
+const freeAdvance = (r: any) =>
+  cents(r.advance_total) - cents(r.advance_used) - cents(r.advance_refunded)
+
+/**
+ * Regista o reembolso de um adiantamento por usar (11.7b): fica pendente e reserva o adiantamento. Confirma-o outra
+ * pessoa nas Vendas ou, nas entidades que liquidam nas Finanças, as Finanças ao pagá-lo.
+ */
+export async function registerAdvanceRefund(
+  context: TenantContext,
+  receiptId: string,
+  input: Record<string, unknown>
+) {
+  return runInTenant(context, async (scope) => {
+    const { r } = await authorized(scope, receiptId, 'manage', true)
+    const issues: ErrorDetail[] = []
+    const amount = parseScaled(input.amount, 2)
+    if (amount === null || amount === 0n)
+      issues.push({ path: 'amount', code: 'INVALID', message: 'Valor maior que 0, 2 casas.' })
+    if (!(METHODS as readonly unknown[]).includes(input.method))
+      issues.push({ path: 'method', code: 'INVALID', message: 'Meio inválido.' })
+    const date = input.refundDate
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))
+      issues.push({ path: 'refundDate', code: 'INVALID', message: 'Data obrigatória.' })
+    else if (date > today())
+      issues.push({ path: 'refundDate', code: 'FUTURE', message: 'Não pode ser futura.' })
+    const key = typeof input.requestKey === 'string' ? input.requestKey.trim() : ''
+    if (!/^[A-Za-z0-9:._-]{8,80}$/.test(key))
+      issues.push({
+        path: 'requestKey',
+        code: 'INVALID',
+        message: 'Chave do pedido (8 a 80 caracteres).',
+      })
+    const reference =
+      typeof input.reference === 'string' && input.reference.trim() ? input.reference.trim() : null
+    if (reference && reference.length > 80)
+      issues.push({ path: 'reference', code: 'LENGTH', message: 'Até 80 caracteres.' })
+    if (['TRANSFER', 'CARD', 'CHEQUE'].includes(input.method as string) && !reference)
+      issues.push({
+        path: 'reference',
+        code: 'REQUIRED',
+        message: 'Indique a referência do movimento.',
+      })
+    fail(issues)
+    const hash = createHash('sha256')
+      .update(JSON.stringify([scaledText(amount!, 2), input.method, reference, date]))
+      .digest('hex')
+    const prev = (
+      await scope.trx.rawQuery(
+        `select id, request_hash from sales_refunds where tenant_id = ? and receipt_id = ? and request_key = ?`,
+        [context.tenantId, receiptId, key]
+      )
+    ).rows[0] as any
+    if (prev) {
+      if (prev.request_hash !== hash)
+        throw ApiError.conflict(
+          'IDEMPOTENCY_MISMATCH',
+          'Esta chave já foi usada num reembolso diferente.'
+        )
+      return detail(scope, receiptId)
+    }
+    if (r.status !== 'CONFIRMED')
+      throw ApiError.conflict(
+        'INVALID_STATE',
+        'Só se reembolsa o adiantamento de um recebimento confirmado.'
+      )
+    const free = freeAdvance(r) - (await pendingAdvanceRefunds(scope, receiptId))
+    if (amount! > free)
+      throw new ApiError(
+        409,
+        'OVER_REFUND',
+        `Só há ${scaledText(free > 0n ? free : 0n, 2)} de adiantamento por reembolsar.`,
+        [
+          {
+            path: 'amount',
+            code: 'OVER_REFUND',
+            message: `Disponível: ${scaledText(free > 0n ? free : 0n, 2)}.`,
+          },
+        ]
+      )
+    const ins = await scope.trx.rawQuery(
+      `insert into sales_refunds (tenant_id, receipt_id, legal_entity_id, customer_id, currency, amount, method,
+         reference, refund_date, request_key, request_hash, created_by, updated_by)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
+      [
+        context.tenantId,
+        receiptId,
+        r.legal_entity_id,
+        r.customer_id,
+        String(r.currency).trim(),
+        scaledText(amount!, 2),
+        input.method,
+        reference,
+        date,
+        key,
+        hash,
+        context.userId,
+        context.userId,
+      ] as never[]
+    )
+    await audit(scope, {
+      action: 'sales_refund.registered',
+      entityType: 'sales_receipt',
+      entityId: receiptId,
+      metadata: {
+        refundId: (ins.rows[0] as any).id,
+        amount: scaledText(amount!, 2),
+        method: input.method,
+      },
+    })
+    return detail(scope, receiptId)
+  })
+}
+
+/**
+ * Confirma o reembolso de um adiantamento (o reembolso pendente `f` já bloqueado): o adiantamento reembolsado sobe e
+ * grava-se o evento contabilístico do reembolso. Quem chama verifica as permissões e a segregação.
+ */
+export async function confirmAdvanceRefundIn(scope: TenantScope, f: any) {
+  const r = await load(scope, f.receipt_id, true)
+  if (r.status !== 'CONFIRMED')
+    throw ApiError.conflict(
+      'INVALID_STATE',
+      'O recebimento do adiantamento já não está confirmado.'
+    )
+  const free = freeAdvance(r)
+  if (cents(f.amount) > free)
+    throw ApiError.conflict(
+      'OVER_REFUND',
+      `O adiantamento só tem ${scaledText(free, 2)} por reembolsar.`
+    )
+  await setReceipt(scope, r.id, {
+    advance_refunded: scaledText(cents(r.advance_refunded) + cents(f.amount), 2),
+  })
+  return { ref: `${r.number} adiantamento`, receiptId: r.id as string }
+}
+
+/** Direitos sobre o recibo de um reembolso de adiantamento (para decidir nas Vendas). */
+export async function advanceRefundRights(scope: TenantScope, receiptId: string) {
+  const r = await load(scope, receiptId)
+  return { r, g: rights(await scopesOf(scope), r.legal_entity_id) }
 }

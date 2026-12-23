@@ -601,5 +601,38 @@ pagamento individual), cada um num savepoint, com as linhas recusadas pela orige
 (`docs/formats/extracto-sg-1.md`, leitura pura em `finance/domain/statements.ts`); `finance_bank_statements` com o
 ficheiro original (texto e SHA-256) e `CHECK` de saldos que fecham, únicos por ficheiro e número por conta; linhas com
 referência única por conta; importação inteira ou nada, contínua com o último extracto da conta (sob bloqueio da conta),
-fixa por gatilhos; só o último se anula; não mexe nos saldos da tesouraria; permissões `finance.statements.read|import`.
+fixa por gatilhos; só o último se anula; não mexe nos saldos da tesouraria; permissões `finance.statements.read|import`. Conciliação
+bancária (11.6): `finance_reconciliations` (grupo de linhas e movimentos confirmados da mesma conta; `CHECK` de somas
+iguais e nunca N:M; activa é fixa e só se desfaz com motivo) com `finance_reconciliation_items` (índices únicos
+parciais: uma linha e um movimento numa só conciliação activa) e `finance_reconciliation_rules` por conta (janela de
+datas e tolerância; sem regra, o estrito); a automática (pura, `finance/domain/reconciliation.ts`) só liga 1:1 quando
+a escolha é única nos dois sentidos e guarda os critérios; a manual 1:N tem de fechar e pode executar recebimentos
+pendentes (`executePaymentIn`, outra pessoa com `finance.payments.confirm`); tudo sob o bloqueio da conta; o extracto
+com linhas conciliadas não se anula (serviço e gatilho); não mexe em saldos nem lança; permissões
+`finance.reconciliation.read|manage`. Estornos (11.7a, D-082): `finance_payment_reversals` (pedido com motivo → executado ou
+recusado por outra pessoa, anulado por quem pediu; um activo por pagamento); a execução desfaz nas origens pelos
+contratos `reverseSalesReceipt` (recibo `REVERSED`, facturas em dívida), `reverseProcurementPayment` e
+`reversePayrollPayment` (linhas negativas ligadas à original), contra-movimento do `SETTLEMENT` e pagamento `REVERSED`,
+tudo ou nada; o recebido e o pago só descem dentro do estorno (`app.settlement_reversal` na transacção); permissão
+`finance.payments.reverse`. Reembolsos (11.7b, D-083): `sales_refunds` do crédito de uma nota ou do adiantamento
+de um recibo (`advance_refunded`, reservado pelos pendentes); as Finanças pagam-nos (`finance.payments.confirm`, outra
+pessoa) pelo contrato `settleSalesRefund`, com um pagamento de saída ligado ao reembolso (`sales_refund_id`, único) e o
+`SETTLEMENT` na conta; nas entidades que liquidam nas Finanças as Vendas recusam a confirmação directa. Adiantamentos a
+fornecedores (11.7c, D-084): pagamento de saída sem títulos com `supplier_id` (fornecedor homologado), executado por
+outra pessoa, que cria `finance_supplier_advances` (câmbio do dia; aplicado só sobe e ≤ valor) e o evento
+`SUPPLIER_ADVANCE`; a aplicação a uma factura do mesmo fornecedor, entidade e moeda paga a obrigação nas Compras pelo
+contrato `settleProcurementPayableByAdvance` (pagamento sem banco com `advance_ref`, evento `ADVANCE_APPLIED`) e fica em
+`finance_supplier_advance_applications` (só de acréscimo); o estorno do pagamento só sem aplicações. Crédito e
+cobrança (11.8, D-085): `finance_collection_policy_versions` por entidade (rascunho → submetida → aprovada por outra
+pessoa; fixas na base; uma aprovada por data) com juro, base, tolerância, desconto e níveis; juros, desconto e nível
+calculados na hora (`finance/domain/collections.ts`) sobre o calendário das prestações (`receivableSchedules`), nunca
+cobrados; `finance_collection_actions` uma por título e nível (gerada de forma idempotente), feita ou cancelada com
+resultado; permissões `finance.collections.read|manage|approve`. Orçamentos (11.9a, D-086):
+`finance_budgets` um por entidade e exercício contabilístico; `finance_budget_versions` (rascunho → submetida →
+aprovada por quem não submeteu nem criou → activa → substituída ou fechada; uma activa e uma em curso por orçamento,
+garantido por índices parciais; fixas na base); `finance_budget_lines` conta de gastos/rendimentos × centro de custo
+(opcional, `NULLS NOT DISTINCT`) × período NORMAL. A activação recalcula o consumo sob o bloqueio do orçamento
+(compromissos e realizado em trânsito pelo contrato `procurementBudgetConsumption`, realizado contabilizado pelo
+contrato `budgetActuals`, que exclui abertura e apuramento) e exige confirmação explícita se fica abaixo dele;
+permissões `finance.budgets.read|manage|approve`.
 

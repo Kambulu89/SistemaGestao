@@ -925,6 +925,47 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
       'Executar pagamentos e recebimentos registados por outra pessoa: liquida os títulos nas origens e move a conta.',
   },
   {
+    code: 'finance.payments.reverse',
+    module: 'finance',
+    description:
+      'Executar ou recusar estornos de pagamentos e recebimentos executados pedidos por outra pessoa: desfaz a liquidação nas origens e devolve o movimento da conta.',
+  },
+  {
+    code: 'finance.collections.read',
+    module: 'finance',
+    description:
+      'Consultar as políticas de cobrança, a carteira em cobrança (atraso, juros e desconto calculados) e as acções de cobrança (por entidade legal).',
+  },
+  {
+    code: 'finance.collections.manage',
+    module: 'finance',
+    description:
+      'Preparar e submeter versões da política de cobrança, gerar as acções pelos níveis atingidos e registá-las (feitas ou canceladas).',
+  },
+  {
+    code: 'finance.collections.approve',
+    module: 'finance',
+    description: 'Aprovar ou recusar versões da política de cobrança submetidas por outra pessoa.',
+  },
+  {
+    code: 'finance.budgets.read',
+    module: 'finance',
+    description:
+      'Consultar os orçamentos, as suas versões e linhas (conta, centro de custo e mês) por entidade legal.',
+  },
+  {
+    code: 'finance.budgets.manage',
+    module: 'finance',
+    description:
+      'Criar orçamentos, preparar e submeter versões (linhas e controlo) e abrir revisões com motivo.',
+  },
+  {
+    code: 'finance.budgets.approve',
+    module: 'finance',
+    description:
+      'Aprovar ou recusar versões do orçamento preparadas por outra pessoa, activá-las (com confirmação quando ficam abaixo do consumido) e fechar o orçamento.',
+  },
+  {
     code: 'finance.batches.read',
     module: 'finance',
     description: 'Consultar lotes de pagamento e as suas instruções (por entidade legal).',
@@ -958,6 +999,18 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
     module: 'finance',
     description:
       'Importar extractos bancários no formato documentado (conferidos e contínuos) e anular o último de uma conta com motivo.',
+  },
+  {
+    code: 'finance.reconciliation.read',
+    module: 'finance',
+    description:
+      'Consultar a conciliação bancária: linhas e movimentos por conciliar, propostas, conciliações e resumo (por entidade legal).',
+  },
+  {
+    code: 'finance.reconciliation.manage',
+    module: 'finance',
+    description:
+      'Conciliar extractos com movimentos (automática por critérios explicáveis ou manual 1:N sem diferença), desfazer com motivo e definir as regras da conta.',
   },
 ]
 

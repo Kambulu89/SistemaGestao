@@ -1324,3 +1324,264 @@ export async function settleProcurementPayable(
   const r = await payPayableIn(scope, payableId, input, { createdBy: registeredBy, direct: false })
   return { id: r.paymentId }
 }
+
+/**
+ * CONTRATO para as Finanças (11.7, D-082): estorna um pagamento de uma obrigação de compra. Acrescenta uma linha de
+ * pagamento negativa ligada à original (uma por pagamento), o pago desce e o estado é recalculado; grava o evento
+ * contabilístico `PAYMENT_REVERSAL` com os mesmos montantes do pagamento.
+ */
+export async function reverseProcurementPayment(
+  scope: TenantScope,
+  paymentId: string,
+  reason: string
+) {
+  const t = scope.context.tenantId
+  const pay = (
+    await scope.trx.rawQuery(
+      `select *, paid_on::text as pd from procurement_payments where tenant_id = ? and id = ?`,
+      [t, paymentId]
+    )
+  ).rows[0] as any
+  if (!pay || pay.reversal_of_id) throw ApiError.notFound()
+  const p = (
+    await scope.trx.rawQuery(
+      `select * from procurement_payables where tenant_id = ? and id = ? for update`,
+      [t, pay.payable_id]
+    )
+  ).rows[0] as any
+  const done = (
+    await scope.trx.rawQuery(
+      `select 1 from procurement_payments where tenant_id = ? and reversal_of_id = ?`,
+      [t, paymentId]
+    )
+  ).rows[0]
+  if (done) throw ApiError.conflict('ALREADY_REVERSED', 'Este pagamento já foi estornado.')
+  const amount = c2(pay.amount)
+  const ins = await scope.trx.rawQuery(
+    `insert into procurement_payments (tenant_id, payable_id, bank_account_id, paid_on, amount, exchange_rate,
+        amount_functional, reference, notes, reversal_of_id, created_by, updated_by)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
+    [
+      t,
+      p.id,
+      pay.bank_account_id,
+      today(),
+      money(-amount),
+      pay.exchange_rate,
+      money(-c2(pay.amount_functional)),
+      pay.reference,
+      `Estorno: ${reason}`.slice(0, 500),
+      paymentId,
+      scope.context.userId,
+      scope.context.userId,
+    ] as never[]
+  )
+  const reversalId = (ins.rows[0] as { id: string }).id
+  const paid = c2(p.paid_amount) - amount
+  const status = payableStatus({ amount: c2(p.amount), credited: c2(p.credited_amount), paid })
+  await scope.trx.rawQuery(`select set_config('app.settlement_reversal', 'on', true)`)
+  await scope.trx.rawQuery(
+    `update procurement_payables set paid_amount = ?, status = ?, updated_by = ?, updated_at = now(),
+        version = version + 1 where tenant_id = ? and id = ?`,
+    [money(paid), status, scope.context.userId, t, p.id] as never[]
+  )
+  await scope.trx.rawQuery(`select set_config('app.settlement_reversal', 'off', true)`)
+  const sup = (
+    await scope.trx.rawQuery(
+      `select bp.code, i.number from purchase_invoices i join suppliers s on s.tenant_id = i.tenant_id and s.id = i.supplier_id
+         join business_partners bp on bp.tenant_id = s.tenant_id and bp.id = s.partner_id
+        where i.tenant_id = ? and i.id = ?`,
+      [t, p.invoice_id]
+    )
+  ).rows[0] as any
+  const a = paymentAmounts(amount, r10(p.exchange_rate), r10(pay.exchange_rate))
+  const ev = await insertAccountingEvent(scope, {
+    le: p.legal_entity_id,
+    documentType: 'PAYMENT',
+    documentId: reversalId,
+    event: 'PAYMENT_REVERSAL',
+    ref: `${sup.number} ${pay.reference} (estorno)`,
+    occurredOn: today(),
+    total: a.total,
+    amounts: a.amounts,
+    costCenterId: p.cost_center_id,
+    thirdPartyRef: sup.code,
+    key: `payment-reversal:${paymentId}`,
+  })
+  if (ev) await send(scope, ev)
+  await audit(scope, {
+    action: 'procurement_payable.payment_reversed',
+    entityType: 'procurement_payable',
+    entityId: p.id,
+    changes: {
+      paidAmount: { from: money(c2(p.paid_amount)), to: money(paid) },
+      status: { from: p.status, to: status },
+    },
+    metadata: { paymentId, reversalId, reason },
+  })
+  return { id: reversalId }
+}
+
+/** CONTRATO para as Finanças (11.7c): o fornecedor de um adiantamento (homologado é verificado por quem chama). */
+export async function supplierForAdvance(scope: TenantScope, supplierId: string) {
+  if (!isUuid(supplierId)) return null
+  const r = (
+    await scope.trx.rawQuery(
+      `select s.id, s.status, s.partner_id, bp.code, bp.name from suppliers s
+         join business_partners bp on bp.tenant_id = s.tenant_id and bp.id = s.partner_id
+        where s.tenant_id = ? and s.id = ?`,
+      [scope.context.tenantId, supplierId]
+    )
+  ).rows[0] as any
+  if (!r) return null
+  return {
+    id: r.id as string,
+    status: r.status as string,
+    partnerId: r.partner_id as string,
+    label: `${r.code} — ${r.name}`,
+  }
+}
+
+/**
+ * CONTRATO para as Finanças (11.7c, D-084): paga uma obrigação de compra com um adiantamento já pago ao fornecedor.
+ * Nunca acima do saldo; regista um pagamento sem conta bancária, com a referência do adiantamento, ao câmbio do
+ * adiantamento; grava o evento contabilístico `ADVANCE_APPLIED` (a obrigação sai ao câmbio da factura, o adiantamento
+ * ao do dia em que foi pago; a diferença é ganho ou perda cambial).
+ */
+export async function settleProcurementPayableByAdvance(
+  scope: TenantScope,
+  payableId: string,
+  input: { amount: string; advanceRef: string; advanceRate: string; reference: string },
+  registeredBy: string
+) {
+  const t = scope.context.tenantId
+  const p = (
+    await scope.trx.rawQuery(
+      `select * from procurement_payables where tenant_id = ? and id = ? for update`,
+      [t, payableId]
+    )
+  ).rows[0] as any
+  if (!p) throw ApiError.notFound()
+  const amount = c2(input.amount)
+  const balance = c2(p.amount) - c2(p.credited_amount) - c2(p.paid_amount)
+  if (amount <= 0n || amount > balance)
+    throw ApiError.conflict(
+      'OVER_BALANCE',
+      `O saldo em dívida é ${money(balance < 0n ? 0n : balance)}.`
+    )
+  const rate = r10(input.advanceRate)
+  const ins = await scope.trx.rawQuery(
+    `insert into procurement_payments (tenant_id, payable_id, bank_account_id, paid_on, amount, exchange_rate,
+        amount_functional, reference, notes, advance_ref, created_by, updated_by)
+     values (?, ?, null, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
+    [
+      t,
+      p.id,
+      today(),
+      money(amount),
+      scaledText(rate, 10),
+      money(toFunctional(amount, rate)),
+      input.reference.slice(0, 60),
+      'Pago com adiantamento ao fornecedor',
+      input.advanceRef,
+      registeredBy,
+      scope.context.userId,
+    ] as never[]
+  )
+  const paymentId = (ins.rows[0] as { id: string }).id
+  const paid = c2(p.paid_amount) + amount
+  const status = payableStatus({ amount: c2(p.amount), credited: c2(p.credited_amount), paid })
+  await scope.trx.rawQuery(
+    `update procurement_payables set paid_amount = ?, status = ?, updated_by = ?, updated_at = now(),
+        version = version + 1 where tenant_id = ? and id = ?`,
+    [money(paid), status, scope.context.userId, t, p.id] as never[]
+  )
+  const sup = (
+    await scope.trx.rawQuery(
+      `select bp.code, i.number from purchase_invoices i join suppliers s on s.tenant_id = i.tenant_id and s.id = i.supplier_id
+         join business_partners bp on bp.tenant_id = s.tenant_id and bp.id = s.partner_id
+        where i.tenant_id = ? and i.id = ?`,
+      [t, p.invoice_id]
+    )
+  ).rows[0] as any
+  const a = paymentAmounts(amount, r10(p.exchange_rate), rate)
+  const ev = await insertAccountingEvent(scope, {
+    le: p.legal_entity_id,
+    documentType: 'PAYMENT',
+    documentId: paymentId,
+    event: 'ADVANCE_APPLIED',
+    ref: `${sup.number} ${input.reference} (adiantamento)`,
+    occurredOn: today(),
+    total: a.total,
+    amounts: {
+      payable: a.amounts.payable,
+      advance: a.amounts.bank,
+      fxLoss: a.amounts.fxLoss,
+      fxGain: a.amounts.fxGain,
+    },
+    costCenterId: p.cost_center_id,
+    thirdPartyRef: sup.code,
+    key: `advance-applied:${paymentId}`,
+  })
+  if (ev) await send(scope, ev)
+  await audit(scope, {
+    action: 'procurement_payable.paid_by_advance',
+    entityType: 'procurement_payable',
+    entityId: p.id,
+    changes: {
+      paidAmount: { from: money(c2(p.paid_amount)), to: money(paid) },
+      status: { from: p.status, to: status },
+    },
+    metadata: { paymentId, advanceRef: input.advanceRef },
+  })
+  return { id: paymentId, supplierId: p.supplier_id as string }
+}
+
+/** CONTRATO para as Finanças (11.7c): fornecedores homologados (para escolher a quem se adianta). */
+export async function approvedSuppliers(scope: TenantScope) {
+  return (
+    (
+      await scope.trx.rawQuery(
+        `select s.id, bp.code, bp.name from suppliers s
+           join business_partners bp on bp.tenant_id = s.tenant_id and bp.id = s.partner_id
+          where s.tenant_id = ? and s.status = 'APPROVED' order by bp.code`,
+        [scope.context.tenantId]
+      )
+    ).rows as any[]
+  ).map((r) => ({ id: r.id as string, label: `${r.code} — ${r.name}` }))
+}
+
+/**
+ * CONTRATO para as Finanças (11.9, orçamento): consumo das Compras por centro de custo de uma entidade e ano —
+ * o comprometido em aberto (requisições aprovadas por encomendar + ordens emitidas por facturar) e o realizado "em
+ * trânsito" (facturas e notas de crédito validadas cujo evento contabilístico ainda não está POSTED: pendente,
+ * falhado ou em rascunho). Quando o evento passa a POSTED, o valor sai daqui e passa a contar pelo razão, na mesma
+ * transacção do motor, sem janela nem dupla contagem. Cêntimos na moeda funcional (texto).
+ */
+export async function procurementBudgetConsumption(
+  scope: TenantScope,
+  legalEntityId: string,
+  year: number
+) {
+  const rows = (
+    await scope.trx.rawQuery(
+      `select c.cost_center_id,
+              coalesce(sum(c.amount) filter (where c.kind = 'COMMITMENT'), 0)::text as committed,
+              coalesce(sum(c.amount) filter (where c.kind = 'ACTUAL' and coalesce(e.status, 'PENDING') <> 'POSTED'), 0)::text
+                as transit
+         from procurement_commitments c
+         left join procurement_accounting_events e
+           on e.tenant_id = c.tenant_id and e.document_id = c.source_id
+          and e.document_type = (case c.source_type when 'INVOICE' then 'INVOICE' when 'CREDIT_NOTE' then 'CREDIT_NOTE' end)
+        where c.tenant_id = ? and c.legal_entity_id = ? and c.fiscal_year = ?
+        group by c.cost_center_id`,
+      [scope.context.tenantId, legalEntityId, year]
+    )
+  ).rows as any[]
+  return new Map(
+    rows.map((r) => [
+      r.cost_center_id as string,
+      { committed: r.committed as string, inTransit: r.transit as string },
+    ])
+  )
+}

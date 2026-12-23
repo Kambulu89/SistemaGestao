@@ -74,9 +74,9 @@ export async function customerReceivables(
   const p2: unknown[] = [t, customerId]
   const advances = (
     await scope.trx.rawQuery(
-      `select r.id, r.number, r.legal_entity_id, r.currency, r.advance_total - r.advance_used as remaining
+      `select r.id, r.number, r.legal_entity_id, r.currency, r.advance_total - r.advance_used - r.advance_refunded as remaining
          from sales_receipts r where r.tenant_id = ? and r.customer_id = ? and r.status = 'CONFIRMED'
-          and r.advance_total > r.advance_used ${leFilter('r.legal_entity_id', les, p2)} order by r.confirmed_at`,
+          and r.advance_total > r.advance_used + r.advance_refunded ${leFilter('r.legal_entity_id', les, p2)} order by r.confirmed_at`,
       p2 as never[]
     )
   ).rows as any[]

@@ -38,6 +38,7 @@ export {
   BudgetService,
   PayableService,
   procurementPayables,
+  procurementBudgetConsumption,
   procurementTitleSources,
   syncCommitments,
 } from '#modules/procurement/application/finance_service'
@@ -45,4 +46,10 @@ export {
   EvaluationService,
   latestEvaluation,
 } from '#modules/procurement/application/evaluation_service'
-export { settleProcurementPayable } from '#modules/procurement/application/finance_service'
+export {
+  reverseProcurementPayment,
+  settleProcurementPayable,
+  approvedSuppliers,
+  settleProcurementPayableByAdvance,
+  supplierForAdvance,
+} from '#modules/procurement/application/finance_service'

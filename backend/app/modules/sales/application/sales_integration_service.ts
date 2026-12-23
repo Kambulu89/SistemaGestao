@@ -177,15 +177,20 @@ async function amountsOf(scope: TenantScope, x: any) {
     case 'REFUND': {
       const f = (
         await scope.trx.rawQuery(
-          `select f.*, f.refund_date::text as fd, n.exchange_rate from sales_refunds f join sales_notes n on n.tenant_id = f.tenant_id and n.id = f.note_id
+          `select f.*, f.refund_date::text as fd, n.exchange_rate, r.received_date::text as rd from sales_refunds f
+             left join sales_notes n on n.tenant_id = f.tenant_id and n.id = f.note_id
+             left join sales_receipts r on r.tenant_id = f.tenant_id and r.id = f.receipt_id
             where f.tenant_id = ? and f.id = ?`,
           [t, x.document_id]
         )
       ).rows[0] as any
+      // Crédito de nota ao câmbio da nota; adiantamento ao câmbio do dia em que foi recebido (11.7b).
       return refundAmounts(
         cents(f.amount),
         f.method,
-        rate10(f.exchange_rate),
+        f.note_id
+          ? rate10(f.exchange_rate)
+          : await dayRate(scope, f.legal_entity_id, f.currency, f.rd),
         await dayRate(scope, f.legal_entity_id, f.currency, f.fd)
       )
     }
@@ -261,6 +266,8 @@ export async function recordSalesEvent(
     ref: string
     occurredOn: string
     customerId: string
+    /** Estorno do documento (11.7): o mesmo documento e montantes com o evento `<tipo>_REVERSAL`. */
+    reversal?: boolean
   }
 ) {
   const t = scope.context.tenantId
@@ -271,7 +278,8 @@ export async function recordSalesEvent(
       [t, e.customerId]
     )
   ).rows[0] as any
-  const key = `${e.documentType.toLowerCase()}:${e.documentId}`
+  const key = `${e.documentType.toLowerCase()}${e.reversal ? '-reversal' : ''}:${e.documentId}`
+  const eventName = e.reversal ? `${e.documentType}_REVERSAL` : e.documentType
   const ins = await scope.trx.rawQuery(
     `insert into sales_accounting_events (tenant_id, legal_entity_id, document_type, document_id, event, source_ref, occurred_on,
         third_party_ref, idempotency_key, created_by, updated_by)
@@ -282,7 +290,7 @@ export async function recordSalesEvent(
       e.legalEntityId,
       e.documentType,
       e.documentId,
-      e.documentType,
+      eventName,
       e.ref.slice(0, 120),
       day(e.occurredOn),
       (cus?.code as string)?.slice(0, 80) ?? null,

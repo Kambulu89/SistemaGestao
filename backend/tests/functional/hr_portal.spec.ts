@@ -241,7 +241,9 @@ test.group('RH | portais e relatórios (7.12)', (group) => {
           endDate: end,
         })
       )
-    const sickAna = await req(o.ana, o.sick, day(0), day(2))
+    // Pedidos de um só dia: um pedido não atravessa o ano (CROSS_YEAR), e intervalos a partir de hoje atravessariam
+    // nos últimos dias de Dezembro.
+    const sickAna = await req(o.ana, o.sick, day(0), day(0))
     ok(
       await o.BOSS.post(`${H}/leave/requests/${sickAna.id}/decision`, {
         decision: 'APPROVE',
@@ -249,7 +251,7 @@ test.group('RH | portais e relatórios (7.12)', (group) => {
       }),
       200
     )
-    await req(o.ana, o.other, day(10), day(11)) // pendente da Ana (chefia directa: o chefe decide)
+    await req(o.ana, o.other, day(10), day(10)) // pendente da Ana (chefia directa: o chefe decide)
     await req(o.bruno, o.other, day(12), day(12)) // pendente do Bruno (chefia da Ana)
 
     const team = ok(await o.BOSS.get(`${H}/team`), 200)

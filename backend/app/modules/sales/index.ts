@@ -44,7 +44,13 @@ export {
   ReceiptService,
   type ReceiptView,
 } from '#modules/sales/application/receipt_service'
-export { noteAccess, NoteService, type NoteView } from '#modules/sales/application/note_service'
+export {
+  noteAccess,
+  NoteService,
+  type NoteView,
+  pendingSalesRefunds,
+  settleSalesRefund,
+} from '#modules/sales/application/note_service'
 export {
   enqueueFiscalDocument,
   FiscalIntegrationService,
@@ -70,4 +76,8 @@ export {
   SalesIntegrationService,
   salesSettlements,
 } from '#modules/sales/application/sales_integration_service'
-export { customerOfPartner, settleSalesReceipt } from '#modules/sales/application/receipt_service'
+export {
+  customerOfPartner,
+  reverseSalesReceipt,
+  settleSalesReceipt,
+} from '#modules/sales/application/receipt_service'

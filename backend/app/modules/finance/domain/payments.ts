@@ -6,7 +6,7 @@ import { cents, type Direction, money, requestKey } from '#modules/finance/domai
  */
 
 export const PAYMENT_METHODS = ['CASH', 'TRANSFER', 'CARD', 'CHEQUE', 'OTHER'] as const
-export const PAYMENT_STATUSES = ['PENDING', 'CONFIRMED', 'CANCELLED'] as const
+export const PAYMENT_STATUSES = ['PENDING', 'CONFIRMED', 'CANCELLED', 'REVERSED'] as const
 export const MAX_ALLOCATIONS = 100
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/

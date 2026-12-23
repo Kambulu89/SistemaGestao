@@ -14,6 +14,13 @@ const READ = [
 const PAYMENTS = ['finance.payments.read', 'finance.payments.manage', 'finance.payments.confirm'];
 const TITLES = ['finance.titles.read', 'finance.titles.manage'];
 const STATEMENTS = ['finance.statements.read', 'finance.statements.import'];
+const RECONCILIATION = ['finance.reconciliation.read', 'finance.reconciliation.manage'];
+const BUDGETS = ['finance.budgets.read', 'finance.budgets.manage', 'finance.budgets.approve'];
+const COLLECTIONS = [
+  'finance.collections.read',
+  'finance.collections.manage',
+  'finance.collections.approve',
+];
 const BATCHES = [
   'finance.batches.read',
   'finance.batches.manage',
@@ -177,6 +184,77 @@ export const FINANCE_ROUTES: Routes = [
         path: ':id',
         title: 'Extracto bancário',
         loadComponent: () => import('./statement-detail').then((m) => m.FinanceStatementDetail),
+      },
+    ],
+  },
+  {
+    path: 'adiantamentos-fornecedores',
+    title: 'Adiantamentos a fornecedores',
+    canActivate: [accessGuard],
+    data: { anyOf: PAYMENTS, anyScope: true },
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./supplier-advances').then((m) => m.FinanceSupplierAdvances),
+      },
+      {
+        path: ':id',
+        title: 'Adiantamento a fornecedor',
+        loadComponent: () =>
+          import('./supplier-advance-detail').then((m) => m.FinanceSupplierAdvanceDetail),
+      },
+    ],
+  },
+  {
+    path: 'orcamentos',
+    title: 'Orçamentos',
+    canActivate: [accessGuard],
+    data: { anyOf: BUDGETS, anyScope: true },
+    children: [
+      { path: '', loadComponent: () => import('./budgets').then((m) => m.FinanceBudgets) },
+      {
+        path: ':id',
+        title: 'Orçamento',
+        loadComponent: () => import('./budget-detail').then((m) => m.FinanceBudgetDetail),
+      },
+    ],
+  },
+  {
+    path: 'cobranca',
+    title: 'Cobrança',
+    canActivate: [accessGuard],
+    data: { anyOf: COLLECTIONS, anyScope: true },
+    loadComponent: () => import('./collections').then((m) => m.FinanceCollections),
+  },
+  {
+    path: 'politicas-cobranca',
+    title: 'Políticas de cobrança',
+    canActivate: [accessGuard],
+    data: { anyOf: COLLECTIONS, anyScope: true },
+    loadComponent: () => import('./collection-policies').then((m) => m.FinanceCollectionPolicies),
+  },
+  {
+    path: 'reembolsos',
+    title: 'Reembolsos a clientes',
+    canActivate: [accessGuard],
+    data: { anyOf: PAYMENTS, anyScope: true },
+    loadComponent: () => import('./refunds').then((m) => m.FinanceRefunds),
+  },
+  {
+    path: 'conciliacao',
+    title: 'Conciliação bancária',
+    canActivate: [accessGuard],
+    data: { anyOf: RECONCILIATION, anyScope: true },
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./reconciliation').then((m) => m.FinanceReconciliation),
+      },
+      {
+        path: ':id',
+        title: 'Conciliação da conta',
+        loadComponent: () =>
+          import('./reconciliation-workspace').then((m) => m.FinanceReconciliationWorkspace),
       },
     ],
   },

@@ -678,6 +678,7 @@ export type ScannedRoutes = {
     'sales_receipts.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'sales_receipts.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'sales_receipts.apply_advance': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_receipts.refund_advance': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'sales_integration.index': { paramsTuple?: []; params?: {} }
     'sales_integration.retry_failed': { paramsTuple?: []; params?: {} }
     'sales_integration.retry': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -789,6 +790,45 @@ export type ScannedRoutes = {
     'payments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.confirm': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payment_reversals.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payment_reversals.index': { paramsTuple?: []; params?: {} }
+    'payment_reversals.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payment_reversals.execute': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payment_reversals.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payment_reversals.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_refunds.index': { paramsTuple?: []; params?: {} }
+    'finance_refunds.execute': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'supplier_advances.index': { paramsTuple?: []; params?: {} }
+    'supplier_advances.store': { paramsTuple?: []; params?: {} }
+    'supplier_advances.options': { paramsTuple?: []; params?: {} }
+    'supplier_advances.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'supplier_advances.apply': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.versions': { paramsTuple?: []; params?: {} }
+    'finance_collections.store_version': { paramsTuple?: []; params?: {} }
+    'finance_collections.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.update_version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.submit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.approve': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.portfolio': { paramsTuple?: []; params?: {} }
+    'finance_collections.generate': { paramsTuple?: []; params?: {} }
+    'finance_collections.actions': { paramsTuple?: []; params?: {} }
+    'finance_collections.done': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.cancel_action': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.index': { paramsTuple?: []; params?: {} }
+    'finance_budgets.options': { paramsTuple?: []; params?: {} }
+    'finance_budgets.store': { paramsTuple?: []; params?: {} }
+    'finance_budgets.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.revise': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.close': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.save_lines': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.discard': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.check': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.submit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.approve': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.activate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.index': { paramsTuple?: []; params?: {} }
     'batches.store': { paramsTuple?: []; params?: {} }
     'batches.options': { paramsTuple?: []; params?: {} }
@@ -809,6 +849,14 @@ export type ScannedRoutes = {
     'bank_statements.lines': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'bank_statements.file': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'bank_statements.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.accounts': { paramsTuple?: []; params?: {} }
+    'reconciliation.workspace': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.rules': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.auto': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.index': { paramsTuple?: []; params?: {} }
+    'reconciliation.store': { paramsTuple?: []; params?: {} }
+    'reconciliation.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.undo': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.settings': { paramsTuple?: []; params?: {} }
     'payments.update_settings': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
     'attachments.index': { paramsTuple?: []; params?: {} }
@@ -1134,6 +1182,21 @@ export type ScannedRoutes = {
     'payments.options': { paramsTuple?: []; params?: {} }
     'payments.open_titles': { paramsTuple?: []; params?: {} }
     'payments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payment_reversals.index': { paramsTuple?: []; params?: {} }
+    'payment_reversals.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_refunds.index': { paramsTuple?: []; params?: {} }
+    'supplier_advances.index': { paramsTuple?: []; params?: {} }
+    'supplier_advances.options': { paramsTuple?: []; params?: {} }
+    'supplier_advances.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.versions': { paramsTuple?: []; params?: {} }
+    'finance_collections.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.portfolio': { paramsTuple?: []; params?: {} }
+    'finance_collections.actions': { paramsTuple?: []; params?: {} }
+    'finance_budgets.index': { paramsTuple?: []; params?: {} }
+    'finance_budgets.options': { paramsTuple?: []; params?: {} }
+    'finance_budgets.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.check': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.index': { paramsTuple?: []; params?: {} }
     'batches.options': { paramsTuple?: []; params?: {} }
     'batches.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1143,6 +1206,10 @@ export type ScannedRoutes = {
     'bank_statements.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'bank_statements.lines': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'bank_statements.file': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.accounts': { paramsTuple?: []; params?: {} }
+    'reconciliation.workspace': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.index': { paramsTuple?: []; params?: {} }
+    'reconciliation.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.settings': { paramsTuple?: []; params?: {} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1455,6 +1522,21 @@ export type ScannedRoutes = {
     'payments.options': { paramsTuple?: []; params?: {} }
     'payments.open_titles': { paramsTuple?: []; params?: {} }
     'payments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payment_reversals.index': { paramsTuple?: []; params?: {} }
+    'payment_reversals.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_refunds.index': { paramsTuple?: []; params?: {} }
+    'supplier_advances.index': { paramsTuple?: []; params?: {} }
+    'supplier_advances.options': { paramsTuple?: []; params?: {} }
+    'supplier_advances.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.versions': { paramsTuple?: []; params?: {} }
+    'finance_collections.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.portfolio': { paramsTuple?: []; params?: {} }
+    'finance_collections.actions': { paramsTuple?: []; params?: {} }
+    'finance_budgets.index': { paramsTuple?: []; params?: {} }
+    'finance_budgets.options': { paramsTuple?: []; params?: {} }
+    'finance_budgets.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.check': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.index': { paramsTuple?: []; params?: {} }
     'batches.options': { paramsTuple?: []; params?: {} }
     'batches.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1464,6 +1546,10 @@ export type ScannedRoutes = {
     'bank_statements.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'bank_statements.lines': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'bank_statements.file': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.accounts': { paramsTuple?: []; params?: {} }
+    'reconciliation.workspace': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.index': { paramsTuple?: []; params?: {} }
+    'reconciliation.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.settings': { paramsTuple?: []; params?: {} }
     'attachments.index': { paramsTuple?: []; params?: {} }
     'attachments.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1786,6 +1872,7 @@ export type ScannedRoutes = {
     'sales_receipts.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'sales_receipts.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'sales_receipts.apply_advance': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'sales_receipts.refund_advance': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'sales_integration.retry_failed': { paramsTuple?: []; params?: {} }
     'sales_integration.retry': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'recurring.generate_all': { paramsTuple?: []; params?: {} }
@@ -1844,6 +1931,28 @@ export type ScannedRoutes = {
     'payments.store': { paramsTuple?: []; params?: {} }
     'payments.confirm': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payment_reversals.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payment_reversals.execute': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payment_reversals.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'payment_reversals.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_refunds.execute': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'supplier_advances.store': { paramsTuple?: []; params?: {} }
+    'supplier_advances.apply': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.store_version': { paramsTuple?: []; params?: {} }
+    'finance_collections.submit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.approve': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.generate': { paramsTuple?: []; params?: {} }
+    'finance_collections.done': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.cancel_action': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.store': { paramsTuple?: []; params?: {} }
+    'finance_budgets.revise': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.close': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.discard': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.submit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.approve': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.reject': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.activate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.store': { paramsTuple?: []; params?: {} }
     'batches.add_instructions': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.remove_instruction': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'titleId': ParamValue} }
@@ -1855,6 +1964,9 @@ export type ScannedRoutes = {
     'bank_statements.store': { paramsTuple?: []; params?: {} }
     'bank_statements.preview': { paramsTuple?: []; params?: {} }
     'bank_statements.cancel': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.auto': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.store': { paramsTuple?: []; params?: {} }
+    'reconciliation.undo': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'attachments.store': { paramsTuple?: []; params?: {} }
     'platform.create_plan': { paramsTuple?: []; params?: {} }
     'platform.publish_plan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1956,6 +2068,7 @@ export type ScannedRoutes = {
     'quotes.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'treasury.update_category': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'treasury.update_account': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_collections.update_version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'platform.update_plan': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'platform.update_tenant': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
@@ -1987,6 +2100,8 @@ export type ScannedRoutes = {
     'pricing.set_limit': { paramsTuple?: []; params?: {} }
     'fiscal.set_rounding': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
     'fiscal_integration.update_settings': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
+    'finance_budgets.save_lines': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reconciliation.rules': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'payments.update_settings': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
     'platform.set_override': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'feature': ParamValue} }
   }

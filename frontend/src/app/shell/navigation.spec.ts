@@ -91,6 +91,7 @@ describe('navegação por domínios', () => {
     expect(sectionsOf(finance).map((s) => s.title)).toEqual([
       'Tesouraria',
       'Contas a receber e a pagar',
+      'Orçamento',
       'Contabilidade',
       'Relatórios financeiros',
       'Activos e regularizações',

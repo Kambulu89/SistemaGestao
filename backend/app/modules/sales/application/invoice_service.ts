@@ -1192,6 +1192,33 @@ export async function applyInvoicePayment(scope: TenantScope, invoiceId: string,
   return { number: i.number as string, open: scaledText(open - dbScaled(amount, 2), 2) }
 }
 
+/**
+ * Desfaz um recebimento afectado à factura (estorno de um recibo, 11.7): o recebido desce e a cobrança é recalculada.
+ * Só dentro da operação de estorno (a base recusa descer o recebido fora dela).
+ */
+export async function unapplyInvoicePayment(
+  scope: TenantScope,
+  invoiceId: string,
+  amount: string,
+  reason: string
+) {
+  const i = await load(scope, invoiceId, true)
+  const paid = cents(i.paid_total) - dbScaled(amount, 2)
+  if (paid < 0n)
+    throw ApiError.conflict('INVALID_STATE', `A factura ${i.number} não tem esse recebimento.`)
+  await setInvoice(scope, invoiceId, {
+    paid_total: scaledText(paid, 2),
+    collection_status: collectionOf(
+      cents(i.payable_total),
+      cents(i.debited_total),
+      cents(i.credited_total),
+      paid
+    ),
+  })
+  await event(scope, invoiceId, 'PAYMENT_REVERSED', reason, { amount, paid: scaledText(paid, 2) })
+  return { number: i.number as string }
+}
+
 /** Valores de uma factura para afectação: emitida, cliente, entidade, moeda e o que falta receber. */
 export async function invoiceForPayment(scope: TenantScope, invoiceId: string) {
   if (!isUuid(invoiceId)) return null

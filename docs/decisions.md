@@ -1964,3 +1964,255 @@ do registado continua `500 INTEGRITY_ERROR`, agora também registado.
 
 **Pendente (infraestrutura).** Escolher 2 (com volume) ou 1 (com o serviço e as credenciais) antes de haver mais de uma
 instância; com 4, documentar a restrição como oficial.
+
+## D-081 Conciliação bancária: automática só por critérios explicáveis, manual 1:N sem diferença (aceite)
+
+**Contexto.** O plano do Prompt 11 (11.6) pede conciliação "automática só por critérios explicáveis (montante,
+referência, data), 1:N, ambiguidades para revisão, tolerâncias; confirma os recebimentos pendentes". Os extractos
+(D-077) são únicos, contínuos e fecham com o saldo do banco; os movimentos confirmados da tesouraria (D-073, incluindo
+os das liquidações, D-075) são fixos. Não há regra de negócio dada para tratar diferenças de montante.
+
+**Decisão.**
+
+- **Conciliação = grupo fixo.** Linhas do extracto e movimentos confirmados da mesma conta cujas somas com sinal são
+  iguais (`CHECK` na base). Uma linha e um movimento só estão numa conciliação activa (índices únicos parciais). Activa
+  é fixa; desfaz-se com motivo e as linhas e os movimentos voltam a estar por conciliar. Nada se apaga.
+- **Automática, 1:1, explicável.** Liga uma linha a um movimento só quando:
+  - o sentido é o mesmo, o montante é igual e a data está dentro da janela da conta;
+  - a escolha é única nos dois sentidos: um só candidato (ou um só com a referência, quando há vários), e nenhuma outra
+    linha disputa esse movimento.
+  Os critérios ficam gravados (montante, diferença de dias, janela, referência) e aparecem a quem revê. Tudo o resto com
+  candidatos é ambíguo e fica para revisão; nada se escolhe pela ordem.
+- **Referência.** Conta quando a referência do movimento (3 ou mais letras e algarismos) aparece na referência do banco
+  ou na descrição da linha, ignorando maiúsculas, espaços e pontuação.
+- **Regras por conta.** Janela de datas (0–31 dias) e tolerância de montante. Sem regra gravada vale o mais estrito
+  (data e montante exactos); nenhum valor é pré-carregado.
+- **A tolerância nunca concilia com diferença.** Só mostra candidatos próximos. A diferença tem de ser explicada antes
+  de conciliar: registar o movimento que falta (por exemplo, a comissão, com a sua categoria e a confirmação de outra
+  pessoa) e juntá-lo à conciliação, que então fecha. Conciliar com diferença (e lançar a diferença automaticamente)
+  exigiria uma regra de negócio que não foi dada.
+- **Manual 1:N.** Uma linha com vários movimentos ou vários movimentos com uma linha; nunca vários a vários. Também um
+  só lado a somar zero (o movimento e o seu estorno; um débito e o crédito que o anula no banco).
+- **Recebimentos pendentes.** Conciliar uma linha com um recebimento pendente das Finanças executa-o
+  (`executePaymentIn`, a mesma execução do 11.3): exige `finance.payments.confirm` e que não tenha sido registado por
+  quem concilia. As somas conferem antes de executar; se algo falhar, nada fica feito. Desfazer a conciliação não
+  desfaz a execução (corrige-se pelos estornos, 11.7). Os pagamentos pendentes e os movimentos manuais pendentes não
+  se confirmam ao conciliar: confirmam-se primeiro no seu circuito.
+- **Concorrência.** Tudo sob o bloqueio da conta financeira (conciliar, automática, desfazer, anular extracto); os
+  índices únicos são a segunda barreira. Com recebimentos, bloqueia-se primeiro o pagamento e depois a conta, a mesma
+  ordem da execução individual.
+- **Extracto conciliado.** Não se anula enquanto tiver linhas conciliadas (`STATEMENT_RECONCILED` no serviço e
+  `LINE_RECONCILED` no gatilho das linhas).
+- **Resumo.** No período coberto pelos extractos: saldos do banco e da tesouraria, o que está por conciliar de cada
+  lado e a diferença por explicar (zero quando tudo o que foi conciliado se compensa).
+- **Sem efeito contabilístico.** A conciliação não mexe em saldos nem lança; só liga a prova do banco aos movimentos que
+  já contam.
+- **Permissões** `finance.reconciliation.read|manage`, no âmbito da entidade da conta.
+
+**Consequências.**
+
+- A automática é conservadora: com movimentos repetidos (o mesmo montante no mesmo dia, sem referência), tudo fica para
+  revisão manual.
+- Comissões e diferenças de câmbio do banco exigem registar o movimento antes de conciliar.
+- Pendente de decisão de negócio: conciliar com diferença dentro da tolerância (e com que conta e categoria se lança a
+  diferença).
+
+## D-082 Estorno de pagamentos executados: pedido e execução por pessoas diferentes, desfeito em todas as origens (aceite)
+
+**Contexto.** Um pagamento ou recebimento executado pelas Finanças (D-075) era final: as origens também não
+desfaziam liquidações (recibos de vendas confirmados, pagamentos de compras e de salários são só de acréscimo). A
+auditoria deixou o estorno como regra por definir. O utilizador decidiu (11.7): estornar em todas as origens, incluindo
+os recibos, com pedido e execução por pessoas diferentes.
+
+**Decisão.**
+
+- **Pedido ≠ execução.**
+  - Quem tem `finance.payments.manage` pede o estorno de um pagamento executado, com motivo; o pedido não mexe em nada.
+  - Outra pessoa com a nova permissão `finance.payments.reverse` executa-o ou recusa-o (com motivo).
+  - Quem pediu pode anular o próprio pedido pendente; nunca o executa nem o recusa (`SELF_REVERSAL`, também na base).
+  - Um pedido activo (pendente ou executado) por pagamento (índice único parcial). Decidido é fixo.
+- **Execução, tudo ou nada.** Na mesma transacção:
+  - **Vendas:** o recibo passa a `REVERSED` (anulado em simulação, com motivo e quem anulou); as facturas voltam a
+    ficar em dívida pelo afectado; evento `RECEIPT_REVERSAL` com os mesmos montantes do recibo. A factura-recibo não se
+    estorna (corrige-se por nota de crédito); o recibo cujo adiantamento já foi usado também não (`ADVANCE_USED`,
+    verificado logo no pedido).
+  - **Compras:** linha de pagamento negativa ligada à original (uma por pagamento); a obrigação volta a ficar por pagar;
+    evento `PAYMENT_REVERSAL`.
+  - **Salários:** linha de pagamento negativa ligada à original; a contabilização do lote lança-a como
+    `<tipo>_PAID_REVERSAL`.
+  - **Conta:** contra-movimento (`REVERSAL`) do movimento `SETTLEMENT`, confirmado, sem evento próprio (as origens
+    lançam). Estornar um recebimento exige saldo (`INSUFFICIENT_FUNDS`) e, em caixa, a sessão aberta.
+  - O pagamento passa a `REVERSED` e a carteira é sincronizada (os títulos voltam a ficar em aberto).
+- **A base protege.** O recebido de uma factura e o pago de uma obrigação de compra só descem dentro da operação de
+  estorno (`app.settlement_reversal`, local à transacção); fora dela a base continua a recusar. As linhas de estorno
+  têm sinal negativo e uma só por pagamento; o pagamento e o recibo só passam de confirmado a estornado.
+- **Ordem de bloqueio** pagamento → pedido → conta, a mesma da execução de pagamentos.
+- **Os eventos de estorno** precisam de regras de contabilização na empresa (nada é pré-configurado); sem regra ficam
+  `FAILED`, repetíveis, sem bloquear o estorno.
+
+**Consequências.**
+
+- A anulação de um recibo fiscal é feita em simulação: a comunicação real depende da especificação AGT, ainda não
+  verificada.
+- Estornar um recebimento que já foi conciliado deixa o contra-movimento por conciliar (com a linha do banco da
+  devolução).
+- Um estorno não se estorna: corrige-se registando um novo pagamento.
+
+## D-083 Reembolsos ao cliente: registados nas Vendas, pagos pelas Finanças por outra pessoa (aceite)
+
+**Contexto.** O reembolso do crédito de uma nota existia nas Vendas (10.8): registo pendente e confirmação por outra
+pessoa, sem mexer em nenhuma conta. Não havia reembolso de adiantamentos por usar. O utilizador decidiu (11.7) que, nas
+entidades que liquidam nas Finanças, o reembolso é pago pelas Finanças por outra pessoa e move a conta, com as Vendas
+a registá-lo pelo seu contrato (como os recebimentos no 11.3).
+
+**Decisão.**
+
+- **Duas origens.** O reembolso é do crédito de uma nota (como antes) ou do adiantamento por usar de um recibo (novo).
+  `sales_refunds` liga-se a exactamente uma das duas.
+- **Adiantamento reservado.** Um reembolso pendente reserva o adiantamento: não se aplica a outra factura nem se
+  reembolsa duas vezes. O reembolsado só sobe e, com o usado, nunca passa o adiantamento (base).
+- **Registo nas Vendas** (`sales.receipts.manage`), com chave idempotente, valor, meio, data e referência.
+- **Pagamento nas Finanças** (`finance.payments.confirm`, nunca quem registou):
+  - escolhe uma conta da entidade e da moeda do reembolso: caixa para numerário, banco para os outros meios
+    (`ACCOUNT_KIND`), com saldo (`INSUFFICIENT_FUNDS`) e, em caixa, a sessão aberta;
+  - na mesma transacção: o reembolso fica confirmado nas Vendas pelo contrato `settleSalesRefund` (com o evento
+    contabilístico `REFUND` de lá), um pagamento das Finanças de saída ligado ao reembolso (um por reembolso) e o
+    movimento `SETTLEMENT` na conta.
+- **Nas entidades que liquidam nas Finanças**, as Vendas recusam a confirmação directa (`SETTLEMENT_IN_FINANCE`); nas
+  outras, a confirmação nas Vendas continua como no 10.8, e as Finanças também a podem pagar.
+- **Contabilidade.** O reembolso de adiantamento usa o câmbio do dia em que o adiantamento foi recebido; o de nota, o
+  da nota (como antes).
+- **Estornos.** O pagamento de um reembolso não se estorna pelo 11.7a (`REFUND_PAYMENT`). Um recebimento cujo
+  adiantamento foi usado, reembolsado ou tem um reembolso pendente também não (`ADVANCE_USED`).
+
+**Consequências.**
+
+- O dinheiro devolvido ao cliente passa a aparecer na conta e na conciliação.
+- Um reembolso pago por engano corrige-se registando um novo recebimento do cliente.
+
+## D-084 Adiantamentos a fornecedores: pagos sem factura por outra pessoa e aplicados às facturas (aceite)
+
+**Contexto.** Os adiantamentos de clientes existiam nas Vendas (10.7). Não havia forma de pagar um fornecedor antes da
+factura. O utilizador decidiu (11.7) incluí-los: um pagamento sem factura cria um adiantamento a pagar do fornecedor,
+com saldo protegido, aplicado depois a facturas desse fornecedor, na mesma entidade e moeda.
+
+**Decisão.**
+
+- **Pagamento.** É um pagamento das Finanças de saída, sem títulos, com o fornecedor (`finance_payments.supplier_id`).
+  - Regista-o quem tem `finance.payments.manage`, com referência obrigatória; numa caixa, o meio é numerário.
+  - Executa-o outra pessoa pela execução normal de pagamentos (11.3).
+  - Só a fornecedores **homologados** (`SUPPLIER_NOT_APPROVED`): a mesma condição de ordens e cotações (9.1). É a regra
+    mais estrita disponível; outra regra exige decisão.
+- **Execução.** Na mesma transacção: a conta move-se (`SETTLEMENT`), nasce o adiantamento
+  (`finance_supplier_advances`, com o câmbio do dia) e grava-se o evento das Finanças `SUPPLIER_ADVANCE`, com as chaves
+  dos movimentos.
+- **Saldo protegido.** O aplicado só sobe e nunca passa o valor (base). A aplicação bloqueia o adiantamento: duas
+  aplicações ao mesmo tempo não passam o saldo.
+- **Aplicação** (`finance.payments.manage`, uma pessoa, como nos adiantamentos de clientes): a uma factura do mesmo
+  fornecedor, entidade e moeda, até ao saldo e ao em aberto.
+  - Nas Compras, a obrigação fica paga pelo contrato `settleProcurementPayableByAdvance`: um pagamento sem conta
+    bancária, com a referência do adiantamento.
+  - Evento `ADVANCE_APPLIED`: a obrigação ao câmbio da factura, o adiantamento ao do dia em que foi pago, e a
+    diferença como ganho ou perda cambial.
+  - Aplicar não mexe em nenhuma conta.
+- **Estorno** (11.7a): o pagamento do adiantamento só se estorna sem nada aplicado (`ADVANCE_USED`). O saldo é anulado
+  e grava-se `SUPPLIER_ADVANCE_REVERSAL`.
+
+**Consequências.**
+
+- Os eventos novos (`SUPPLIER_ADVANCE`, `SUPPLIER_ADVANCE_REVERSAL`, `ADVANCE_APPLIED`) precisam de regras de
+  contabilização na empresa; sem elas ficam `FAILED` e repetíveis.
+- Uma aplicação não se desfaz por agora: corrige-se com o fornecedor (nota de crédito ou novo pagamento).
+- A devolução de um adiantamento pelo fornecedor (dinheiro que volta) fica por fazer.
+
+## D-085 Crédito e cobrança: políticas versionadas aprovadas por outra pessoa; juros e descontos só calculados (aceite)
+
+**Contexto.** As cobranças das Vendas (10.10) já tinham a lista de devedores, promessas e contactos, e o limite de
+crédito existia no cliente (10.1). O Prompt 11 pede "prazos, juros e descontos configurados e versionados"
+(`DunningPolicy`, `CollectionAction`). Decisões do utilizador para o 11.8:
+
+- juros de mora só calculados e mostrados (cobrar exige uma nota de débito emitida à mão nas Vendas);
+- desconto de pronto pagamento só mostrado (concede-se à mão, por nota de crédito);
+- uma fila de acções por níveis, sem envios automáticos e sem bloqueio automático de encomendas;
+- versões da política aprovadas por outra pessoa.
+
+**Decisão.**
+
+- **Política por entidade legal, em versões datadas** (em vigor a partir de `valid_from`):
+  - juro de mora anual (%, 4 casas), base de 360 ou 365 dias e dias de tolerância;
+  - desconto de pronto pagamento (% e dias contados da emissão, sempre os dois ou nenhum);
+  - até 10 níveis de cobrança com dias de atraso crescentes, acção (lembrete, telefonema, carta, visita, revisão do
+    crédito, via judicial) e instruções;
+  - fonte obrigatória (contrato, condições gerais). Nenhum valor é pré-carregado.
+- **Aprovação.** Rascunho alterável → submetida (fixa) → aprovada ou recusada (com motivo) por outra pessoa com
+  `finance.collections.approve` (`SELF_APPROVAL`). Uma aprovada por entidade e data (`VERSION_EXISTS`); aprovada e
+  recusada são fixas na base.
+- **Cálculo pela versão aprovada em vigor à data:**
+  - juro simples por prestação em aberto: valor × taxa × (dias de atraso − tolerância) ÷ base, ao cêntimo;
+  - desconto enquanto a data estiver dentro dos dias da emissão;
+  - nível atingido pelos dias de atraso do título.
+  Nada é cobrado nem concedido: o em aberto do título não muda.
+- **Acções.** "Gerar" cria uma acção por título e nível atingido (índice único; idempotente e sob bloqueio por
+  entidade) e cancela as abertas de títulos já liquidados. Quem gere regista cada uma como feita (com o resultado) ou
+  cancelada (com motivo); fechada é fixa.
+- **Permissões** `finance.collections.read|manage|approve`, no âmbito da entidade.
+
+**Consequências.**
+
+- Juros cobrados e descontos concedidos continuam a ser documentos das Vendas, emitidos à mão.
+- As acções das Finanças e os contactos de cobrança das Vendas (10.10) são registos separados.
+- O cálculo usa a versão em vigor na data pedida para todo o atraso (sem repartir o atraso entre versões).
+
+
+## D-086 Orçamento por entidade e exercício, versões aprovadas por outra pessoa e activação contra o consumido (aceite)
+
+**Contexto.** O Prompt 11 pede `Budget`, `BudgetVersion`, `BudgetLine`, `BudgetCommitment` e `BudgetActual` com o
+ciclo draft → submitted → approved → active → closed, reservas e consumo sem dupla contagem e revisões que preservam o
+histórico. Já existia a verba de compras por centro de custo e ano civil (9.10, D-056). A auditoria do 11.9 (só
+leitura) confirmou que a Contabilidade tem linhas com conta e centro de custo opcional, exercícios com períodos
+OPENING/NORMAL/CLOSING, e o apuramento de resultados no período CLOSING (origem `YEAR_CLOSE`). Decisões do
+utilizador: 1a (entidade × exercício × conta × centro de custo opcional × mês), 2a (realizado só do razão), 3a (a
+verba de compras passa a contrato das Finanças), 4a (activação separada da aprovação, uma só activa), D1a (bens de
+stock: compromisso até à factura, consumo quando saem para o centro de custo), D2a (versão abaixo do consumido activa-se
+só com confirmação explícita, verificada na activação), D3a (controlo anual por centro de custo), D4a (sem orçamento
+activo: política da entidade, por omissão ALLOW), D5a (a verba antiga vale até haver orçamento activo). O 11.9 foi
+dividido em 11.9a (modelo e ciclo), 11.9b (comprometido, realizado e relatórios) e 11.9c (controlo das Compras).
+
+**Decisão (11.9a).**
+
+- **Modelo.** Um orçamento por entidade e exercício contabilístico (`fiscal_years` da Contabilidade), com código único
+  na entidade. Versões numeradas: a 1 sem motivo, as revisões com motivo e a versão de origem. A moeda funcional da
+  entidade e o controlo BLOCK/WARN ficam na versão (mudar o controlo é uma revisão aprovada). Linhas: conta × centro de
+  custo opcional × período NORMAL do exercício, valor ≥ 0 com 2 casas (`numeric(20,2)`), únicas por versão também com
+  o centro de custo nulo (`UNIQUE … NULLS NOT DISTINCT`, PostgreSQL 16).
+- **Contas permitidas.** Só contas movimentáveis e activas, de natureza `EXPENSE` ou `REVENUE`, do plano activo da
+  entidade; centro de custo activo da entidade, obrigatório quando a conta o exige.
+- **Ciclo.** Rascunho (linhas e controlo alteráveis) → submetida → aprovada ou recusada com motivo → activa →
+  substituída (pela seguinte) ou fechada (com o orçamento). Quem aprova ou recusa não pode ser quem submeteu nem quem
+  criou a versão (`SELF_APPROVAL`; CHECK na base). Uma só versão activa e uma só em curso por orçamento (índices
+  únicos parciais); a revisão copia as linhas da activa. Fora do rascunho a versão e as linhas são fixas por gatilho;
+  só um rascunho de revisão se descarta.
+- **Activação (D2a).** Sob o bloqueio do orçamento (`pg_advisory_xact_lock` por entidade e exercício, a mesma chave que
+  o controlo das Compras usará no 11.9c) e com a linha do orçamento bloqueada, o consumo é calculado nessa hora:
+  - por centro de custo: comprometido em aberto das Compras + realizado das Compras cujo evento contabilístico ainda
+    não está POSTED (em trânsito) + realizado de gastos contabilizado com esse centro;
+  - por conta de gastos sem centro de custo: realizado contabilizado dessa conta sem centro.
+  Se a versão fica abaixo do consumido em algum centro de custo ou conta (incluindo os que tinham dotação na versão
+  activa e a revisão retirou), a activação é recusada com `BUDGET_BELOW_CONSUMPTION` e a lista. Com
+  `acknowledgeOverrun: true` activa, grava a lista na versão (`activation_overruns`) e na auditoria. A aprovação mostra
+  o mesmo cálculo só como aviso. A activa anterior passa a substituída na mesma transacção.
+- **Realizado do razão.** Contrato `budgetActuals` da Contabilidade: linhas de lançamentos POSTED em períodos NORMAL do
+  exercício, fora da origem `YEAR_CLOSE` (abertura e apuramento não contam), no sentido natural da conta.
+- **Ano das Compras.** As Compras guardam o ano civil do documento; até ao 11.9b o consumo usa o ano do início do
+  exercício (correcto em exercícios civis). O 11.9b passa a gravar a data do documento nos compromissos.
+- **Fecho.** Manual, com motivo, por quem tem `finance.budgets.approve`, só sem versão em curso; o orçamento e a versão
+  activa ficam fechados e fixos.
+- **Permissões** `finance.budgets.read|manage|approve`, no âmbito da entidade; entidade de outra empresa ou fora do
+  âmbito dá 404.
+
+**Consequências.**
+
+- O 11.9a ainda não liga o orçamento ao controlo das Compras: a verba do 9.10 continua a decidir até ao 11.9c.
+- Os rendimentos não têm teto: entram nos totais e (no 11.9b) no realizado, mas não na verificação da activação.
+- Se a regra de contabilização de um gasto não passar o centro de custo (`use_event_cost_center`), o realizado aparece
+  na conta sem centro; a vista de reconciliação do 11.9b vai alertar para essas regras.
