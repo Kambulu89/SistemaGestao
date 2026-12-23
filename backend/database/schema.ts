@@ -2278,6 +2278,123 @@ export class FinanceBankStatementSchema extends BaseModel {
   declare version: number
 }
 
+export class FinanceBudgetLineSchema extends BaseModel {
+  static $columns = ['accountId', 'amount', 'costCenterId', 'createdAt', 'createdBy', 'id', 'periodId', 'tenantId', 'updatedAt', 'updatedBy', 'version', 'versionId'] as const
+  $columns = FinanceBudgetLineSchema.$columns
+  @column()
+  declare accountId: string
+  @column()
+  declare amount: string
+  @column()
+  declare costCenterId: string | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare periodId: string
+  @column()
+  declare tenantId: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+  @column()
+  declare versionId: string
+}
+
+export class FinanceBudgetVersionSchema extends BaseModel {
+  static $columns = ['activatedAt', 'activatedBy', 'activationOverruns', 'basedOnVersionId', 'budgetId', 'control', 'createdAt', 'createdBy', 'currency', 'decidedAt', 'decidedBy', 'decisionReason', 'endedAt', 'id', 'number', 'reason', 'status', 'submittedAt', 'submittedBy', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = FinanceBudgetVersionSchema.$columns
+  @column.dateTime()
+  declare activatedAt: DateTime | null
+  @column()
+  declare activatedBy: string | null
+  @column()
+  declare activationOverruns: any | null
+  @column()
+  declare basedOnVersionId: string | null
+  @column()
+  declare budgetId: string
+  @column()
+  declare control: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column()
+  declare currency: string
+  @column.dateTime()
+  declare decidedAt: DateTime | null
+  @column()
+  declare decidedBy: string | null
+  @column()
+  declare decisionReason: string | null
+  @column.dateTime()
+  declare endedAt: DateTime | null
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare number: number
+  @column()
+  declare reason: string | null
+  @column()
+  declare status: string
+  @column.dateTime()
+  declare submittedAt: DateTime | null
+  @column()
+  declare submittedBy: string | null
+  @column()
+  declare tenantId: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
+export class FinanceBudgetSchema extends BaseModel {
+  static $columns = ['activeVersionId', 'closeReason', 'closedAt', 'closedBy', 'code', 'createdAt', 'createdBy', 'fiscalYearId', 'id', 'legalEntityId', 'name', 'status', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = FinanceBudgetSchema.$columns
+  @column()
+  declare activeVersionId: string | null
+  @column()
+  declare closeReason: string | null
+  @column.dateTime()
+  declare closedAt: DateTime | null
+  @column()
+  declare closedBy: string | null
+  @column()
+  declare code: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column()
+  declare fiscalYearId: string
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare legalEntityId: string
+  @column()
+  declare name: string
+  @column()
+  declare status: string
+  @column()
+  declare tenantId: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
 export class FinanceCollectionActionSchema extends BaseModel {
   static $columns = ['action', 'closedAt', 'closedBy', 'createdAt', 'createdBy', 'daysThreshold', 'dueOn', 'id', 'instructions', 'legalEntityId', 'levelNo', 'policyVersionId', 'result', 'status', 'tenantId', 'titleId', 'updatedAt', 'updatedBy', 'version'] as const
   $columns = FinanceCollectionActionSchema.$columns

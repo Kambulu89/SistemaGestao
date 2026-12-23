@@ -948,6 +948,24 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
     description: 'Aprovar ou recusar versões da política de cobrança submetidas por outra pessoa.',
   },
   {
+    code: 'finance.budgets.read',
+    module: 'finance',
+    description:
+      'Consultar os orçamentos, as suas versões e linhas (conta, centro de custo e mês) por entidade legal.',
+  },
+  {
+    code: 'finance.budgets.manage',
+    module: 'finance',
+    description:
+      'Criar orçamentos, preparar e submeter versões (linhas e controlo) e abrir revisões com motivo.',
+  },
+  {
+    code: 'finance.budgets.approve',
+    module: 'finance',
+    description:
+      'Aprovar ou recusar versões do orçamento preparadas por outra pessoa, activá-las (com confirmação quando ficam abaixo do consumido) e fechar o orçamento.',
+  },
+  {
     code: 'finance.batches.read',
     module: 'finance',
     description: 'Consultar lotes de pagamento e as suas instruções (por entidade legal).',

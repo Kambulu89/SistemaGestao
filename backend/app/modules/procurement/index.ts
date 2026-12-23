@@ -38,6 +38,7 @@ export {
   BudgetService,
   PayableService,
   procurementPayables,
+  procurementBudgetConsumption,
   procurementTitleSources,
   syncCommitments,
 } from '#modules/procurement/application/finance_service'

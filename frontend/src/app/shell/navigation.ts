@@ -197,6 +197,15 @@ export const NAVIGATION: NavGroup[] = [
         section: 'Contas a receber e a pagar',
       },
       {
+        label: 'Orçamentos',
+        path: '/financas/orcamentos',
+        icon: 'chart',
+        anyOf: ['finance.budgets.read', 'finance.budgets.manage', 'finance.budgets.approve'],
+        feature: 'finance',
+        anyScope: true,
+        section: 'Orçamento',
+      },
+      {
         label: 'Lançamentos',
         path: '/contabilidade/lancamentos',
         icon: 'file',

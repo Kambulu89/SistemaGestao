@@ -2163,3 +2163,56 @@ crédito existia no cliente (10.1). O Prompt 11 pede "prazos, juros e descontos 
 - As acções das Finanças e os contactos de cobrança das Vendas (10.10) são registos separados.
 - O cálculo usa a versão em vigor na data pedida para todo o atraso (sem repartir o atraso entre versões).
 
+
+## D-086 Orçamento por entidade e exercício, versões aprovadas por outra pessoa e activação contra o consumido (aceite)
+
+**Contexto.** O Prompt 11 pede `Budget`, `BudgetVersion`, `BudgetLine`, `BudgetCommitment` e `BudgetActual` com o
+ciclo draft → submitted → approved → active → closed, reservas e consumo sem dupla contagem e revisões que preservam o
+histórico. Já existia a verba de compras por centro de custo e ano civil (9.10, D-056). A auditoria do 11.9 (só
+leitura) confirmou que a Contabilidade tem linhas com conta e centro de custo opcional, exercícios com períodos
+OPENING/NORMAL/CLOSING, e o apuramento de resultados no período CLOSING (origem `YEAR_CLOSE`). Decisões do
+utilizador: 1a (entidade × exercício × conta × centro de custo opcional × mês), 2a (realizado só do razão), 3a (a
+verba de compras passa a contrato das Finanças), 4a (activação separada da aprovação, uma só activa), D1a (bens de
+stock: compromisso até à factura, consumo quando saem para o centro de custo), D2a (versão abaixo do consumido activa-se
+só com confirmação explícita, verificada na activação), D3a (controlo anual por centro de custo), D4a (sem orçamento
+activo: política da entidade, por omissão ALLOW), D5a (a verba antiga vale até haver orçamento activo). O 11.9 foi
+dividido em 11.9a (modelo e ciclo), 11.9b (comprometido, realizado e relatórios) e 11.9c (controlo das Compras).
+
+**Decisão (11.9a).**
+
+- **Modelo.** Um orçamento por entidade e exercício contabilístico (`fiscal_years` da Contabilidade), com código único
+  na entidade. Versões numeradas: a 1 sem motivo, as revisões com motivo e a versão de origem. A moeda funcional da
+  entidade e o controlo BLOCK/WARN ficam na versão (mudar o controlo é uma revisão aprovada). Linhas: conta × centro de
+  custo opcional × período NORMAL do exercício, valor ≥ 0 com 2 casas (`numeric(20,2)`), únicas por versão também com
+  o centro de custo nulo (`UNIQUE … NULLS NOT DISTINCT`, PostgreSQL 16).
+- **Contas permitidas.** Só contas movimentáveis e activas, de natureza `EXPENSE` ou `REVENUE`, do plano activo da
+  entidade; centro de custo activo da entidade, obrigatório quando a conta o exige.
+- **Ciclo.** Rascunho (linhas e controlo alteráveis) → submetida → aprovada ou recusada com motivo → activa →
+  substituída (pela seguinte) ou fechada (com o orçamento). Quem aprova ou recusa não pode ser quem submeteu nem quem
+  criou a versão (`SELF_APPROVAL`; CHECK na base). Uma só versão activa e uma só em curso por orçamento (índices
+  únicos parciais); a revisão copia as linhas da activa. Fora do rascunho a versão e as linhas são fixas por gatilho;
+  só um rascunho de revisão se descarta.
+- **Activação (D2a).** Sob o bloqueio do orçamento (`pg_advisory_xact_lock` por entidade e exercício, a mesma chave que
+  o controlo das Compras usará no 11.9c) e com a linha do orçamento bloqueada, o consumo é calculado nessa hora:
+  - por centro de custo: comprometido em aberto das Compras + realizado das Compras cujo evento contabilístico ainda
+    não está POSTED (em trânsito) + realizado de gastos contabilizado com esse centro;
+  - por conta de gastos sem centro de custo: realizado contabilizado dessa conta sem centro.
+  Se a versão fica abaixo do consumido em algum centro de custo ou conta (incluindo os que tinham dotação na versão
+  activa e a revisão retirou), a activação é recusada com `BUDGET_BELOW_CONSUMPTION` e a lista. Com
+  `acknowledgeOverrun: true` activa, grava a lista na versão (`activation_overruns`) e na auditoria. A aprovação mostra
+  o mesmo cálculo só como aviso. A activa anterior passa a substituída na mesma transacção.
+- **Realizado do razão.** Contrato `budgetActuals` da Contabilidade: linhas de lançamentos POSTED em períodos NORMAL do
+  exercício, fora da origem `YEAR_CLOSE` (abertura e apuramento não contam), no sentido natural da conta.
+- **Ano das Compras.** As Compras guardam o ano civil do documento; até ao 11.9b o consumo usa o ano do início do
+  exercício (correcto em exercícios civis). O 11.9b passa a gravar a data do documento nos compromissos.
+- **Fecho.** Manual, com motivo, por quem tem `finance.budgets.approve`, só sem versão em curso; o orçamento e a versão
+  activa ficam fechados e fixos.
+- **Permissões** `finance.budgets.read|manage|approve`, no âmbito da entidade; entidade de outra empresa ou fora do
+  âmbito dá 404.
+
+**Consequências.**
+
+- O 11.9a ainda não liga o orçamento ao controlo das Compras: a verba do 9.10 continua a decidir até ao 11.9c.
+- Os rendimentos não têm teto: entram nos totais e (no 11.9b) no realizado, mas não na verificação da activação.
+- Se a regra de contabilização de um gasto não passar o centro de custo (`use_event_cost_center`), o realizado aparece
+  na conta sem centro; a vista de reconciliação do 11.9b vai alertar para essas regras.

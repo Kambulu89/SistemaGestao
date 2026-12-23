@@ -627,5 +627,12 @@ cobrança (11.8, D-085): `finance_collection_policy_versions` por entidade (rasc
 pessoa; fixas na base; uma aprovada por data) com juro, base, tolerância, desconto e níveis; juros, desconto e nível
 calculados na hora (`finance/domain/collections.ts`) sobre o calendário das prestações (`receivableSchedules`), nunca
 cobrados; `finance_collection_actions` uma por título e nível (gerada de forma idempotente), feita ou cancelada com
-resultado; permissões `finance.collections.read|manage|approve`.
+resultado; permissões `finance.collections.read|manage|approve`. Orçamentos (11.9a, D-086):
+`finance_budgets` um por entidade e exercício contabilístico; `finance_budget_versions` (rascunho → submetida →
+aprovada por quem não submeteu nem criou → activa → substituída ou fechada; uma activa e uma em curso por orçamento,
+garantido por índices parciais; fixas na base); `finance_budget_lines` conta de gastos/rendimentos × centro de custo
+(opcional, `NULLS NOT DISTINCT`) × período NORMAL. A activação recalcula o consumo sob o bloqueio do orçamento
+(compromissos e realizado em trânsito pelo contrato `procurementBudgetConsumption`, realizado contabilizado pelo
+contrato `budgetActuals`, que exclui abertura e apuramento) e exige confirmação explícita se fica abaixo dele;
+permissões `finance.budgets.read|manage|approve`.
 

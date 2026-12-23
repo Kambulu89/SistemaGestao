@@ -1,7 +1,7 @@
 # Relatório — Prompt 11 (finanças, tesouraria, bancos, crédito e orçamentos)
 
-Estado: **Prompt 11 em curso** — 11.1 a 11.8 feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 a D-077
-e D-081 a D-085.
+Estado: **Prompt 11 em curso** — 11.1 a 11.8 e 11.9a feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 a
+D-077 e D-081 a D-086.
 
 O Prompt 11 não traz sub-blocos: pede o inventário AS-IS, o TO-BE com as dependências, uma proposta de sub-blocos e o
 primeiro bloco viável de ponta a ponta. Esta é essa proposta.
@@ -1001,3 +1001,94 @@ Permissões: `finance.collections.read`, `finance.collections.manage`, `finance.
 - Os juros cobrados e os descontos concedidos continuam a ser notas emitidas à mão nas Vendas.
 - O atraso não se reparte entre versões da política: usa-se a versão em vigor na data pedida.
 - Ligar as acções das Finanças aos contactos de cobrança das Vendas (10.10), se for preciso um só histórico.
+
+## 11.9 Orçamentos
+
+Decisão D-086. Antes de codificar fez-se uma auditoria de validação só de leitura (514 testes do backend e 244 do
+frontend a passar, lint, formatação, tipos e builds sem erros; sem P0). Pendências da auditoria: P1-1 ano civil nas
+Compras, P1-2 centro de custo que depende de `use_event_cost_center`, P1-3 bens de stock em inventário, P1-4 sem
+`FinancialPeriod`; P2 `ReconciliationSession`, câmbio editável, `ApprovalPolicy` fixa. Decisões do utilizador: 1a 2a
+3a 4a e D1a a D5a. Sub-blocos: **11.9a** modelo e ciclo, **11.9b** comprometido, realizado e relatórios, **11.9c**
+controlo das Compras.
+
+## 11.9a Orçamentos: modelo, ciclo e activação contra o consumido
+
+### Modelo e migração (`0076_create_finance_budgets`)
+
+- `finance_budgets`: um por entidade e exercício (`finance_budgets_year_unique`), código único na entidade, aberto ou
+  fechado (com quem, quando e motivo), versão activa. Gatilho: a entidade e o exercício não mudam; fechado é fixo;
+  nada se apaga.
+- `finance_budget_versions`: número, versão de origem e motivo (obrigatório a partir da 2), moeda funcional, controlo
+  BLOCK/WARN, estados DRAFT, SUBMITTED, APPROVED, REJECTED, ACTIVE, SUPERSEDED e CLOSED com quem e quando de cada passo,
+  lista do que ficou abaixo do consumido na activação. CHECK: quem decide ≠ quem submeteu e ≠ quem criou. Índices
+  parciais: uma ACTIVE e uma em curso por orçamento. Gatilho: só as transições do ciclo; fora do rascunho o conteúdo
+  não muda; só um rascunho se apaga.
+- `finance_budget_lines`: conta × centro de custo (opcional) × período, `numeric(20,2)` ≥ 0; única por versão com
+  `NULLS NOT DISTINCT`. Gatilho: só se mexe enquanto a versão é rascunho.
+
+### Regras e API (`/api/v1/finance`)
+
+- `GET budgets`, `GET budgets/options` (exercícios com períodos NORMAL, contas orçamentáveis, centros de custo activos),
+  `POST budgets` (cria com a versão 1 em rascunho), `GET budgets/:id`, `POST budgets/:id/revisions` (motivo),
+  `POST budgets/:id/close` (motivo).
+- `GET budget-versions/:id`, `PUT budget-versions/:id/lines` (substitui as linhas e o controlo de um rascunho),
+  `POST budget-versions/:id/discard`, `GET budget-versions/:id/check` (aviso), `POST budget-versions/:id/submit|approve|
+  reject|activate`.
+- Contratos novos: `budgetableAccounts`, `fiscalYearsForBudget` e `budgetActuals` (Contabilidade);
+  `procurementBudgetConsumption` (Compras: comprometido e realizado em trânsito por centro de custo).
+- Erros: `BUDGET_EXISTS`, `CODE_TAKEN`, `SELF_APPROVAL`, `REVISION_IN_PROGRESS`, `NO_ACTIVE_VERSION`,
+  `BUDGET_BELOW_CONSUMPTION`, `VERSION_IN_PROGRESS`, `BUDGET_CLOSED`, `INVALID_STATE`; validação `ACCOUNT`,
+  `COST_CENTER`, `REQUIRED`, `PERIOD`, `AMOUNT`, `DUPLICATE`, `TOO_MANY`, `EMPTY`.
+
+### Interface
+
+- **Orçamentos** (`/financas/orcamentos`, secção "Orçamento" da Gestão Financeira): lista com a versão activa (gastos,
+  rendimentos, controlo) e a versão em curso; criação com entidade, exercício aberto, código, nome e controlo.
+- **Orçamento** (`/financas/orcamentos/:id`): versões; grelha conta × centro de custo × mês com total por linha,
+  editável no rascunho; guardar, submeter, descartar, aprovar (com a lista do que fica abaixo do consumido), recusar com
+  motivo, activar (se a API responde `BUDGET_BELOW_CONSUMPTION`, mostra a lista e pede uma segunda confirmação
+  explícita), abrir revisão e fechar com motivo; histórico de auditoria.
+
+### Testes e evidências
+
+- Unitários `finance_budgets_domain.spec.ts` (3): cabeçalho; linhas (conta, centro exigido, período, valor exacto,
+  duplicados sem centro, zeros); totais e o que fica abaixo do consumido (anual por centro, por conta sem centro,
+  rendimentos sem teto, centro retirado pela revisão).
+- Funcionais `finance_budgets.spec.ts` (4):
+  - estrutura: 12 períodos, só contas de gastos/rendimentos movimentáveis, `BUDGET_EXISTS`, validações das linhas,
+    unicidade com centro nulo na base, leitor sem alterar;
+  - ciclo: quem prepara não aprova; aprovar, activar; linhas e versão fixas na base; revisão exige motivo; uma só em
+    curso (`REVISION_IN_PROGRESS`); quem criou a revisão não a aprova nem recusa mesmo que outro a submeta
+    (`SELF_APPROVAL`, e CHECK na base); v2 activa e v1 substituída; recusa com motivo; descartar só revisões; uma
+    activa;
+  - activação (D2a): CC1 com compromisso 1 500 + razão 200 = 1 700 > 1 000; CC2 só o trânsito 300 (o facturado já
+    contabilizado não conta pelas Compras); conta 621 sem centro 700 > 500; aviso no `check`; activação recusada com
+    os 3 casos e a versão continua aprovada; com confirmação fica activa com a lista na versão e na auditoria; revisão
+    que retira o CC1 também é acusada;
+  - fecho: recusado com versão em curso; sem permissão 403; sem motivo 422; fechado e fixo na base; revisão depois do
+    fecho `BUDGET_CLOSED`; pessoa com âmbito noutra entidade recebe 404 e listas vazias.
+- `isolation_matrix`: lista, opções, criação, detalhe, revisão, fecho, versão, verificação, linhas e as 5 transições
+  noutra empresa dão 404. `routes_protection` com as 14 rotas.
+- Frontend: `budgets-model.spec.ts` (valores sem float, grelha ida e volta, linhas repetidas/sem conta/inválidas);
+  `navigation.spec.ts` actualizado com a secção nova "Orçamento".
+- Browser `p1111` (6 passos), três vezes seguidas sem erros na consola: preparar pela API (plano, exercício, centro de
+  custo); criar e preparar no ecrã (1 500,00), submeter, sem "Aprovar" para quem preparou; outra pessoa aprova e
+  activa; lançamento contabilizado de 2 000 na oficina; revisão com motivo, aviso "falta 1 000,00" na aprovação,
+  activação com segunda confirmação e a lista gravada; telemóvel sem deslocamento horizontal.
+- Regressão E2E sem falhas: `p1110`, `p0910` (verbas de compras) e `p1102`.
+
+### Pendências
+
+- **11.9b:** relatório orçado / comprometido / realizado / disponível / desvio por conta, centro de custo e mês, com
+  exportação; data do documento nos compromissos das Compras (fim do ano civil, P1-1); vista de reconciliação Compras ×
+  razão com alerta para regras de gastos sem `use_event_cost_center` (P1-2); testes explícitos dos dois fluxos de D1a —
+  (a) factura de serviço contabilizada directamente em gasto com centro de custo e (b) factura de stock contabilizada
+  em inventário seguida de saída do armazém para o centro de custo; teste do realizado com o encerramento do exercício
+  (abertura e apuramento fora).
+- **11.9c:** porta `BudgetGate` em `#shared` registada pelas Finanças; precedência orçamento activo > verba do 9.10 >
+  política da entidade sem orçamento (ALLOW/WARN/BLOCK, por omissão ALLOW); `BUDGET_CLOSED` nas Compras; ecrã de
+  verbas do 9.10 só de leitura; adaptação justificada do teste do 9.10.
+- **Bloco de fecho do Prompt 11 (pedido pelo utilizador, depois de 11.9a → 11.9b → 11.9c):** P1-4 `FinancialPeriod`,
+  `ReconciliationSession` (11.6) e a suite E2E (Playwright) completa antes do Prompt 12. O utilizador chamou-lhe 11.10;
+  no plano acima o 11.10 era a previsão de tesouraria (e seguiam-se 11.11 painel, 11.12 conector e 11.13 QA) — falta
+  decidir a numeração e se esses blocos ficam, mudam de lugar ou saem.

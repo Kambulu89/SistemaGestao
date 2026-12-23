@@ -15,6 +15,7 @@ const PAYMENTS = ['finance.payments.read', 'finance.payments.manage', 'finance.p
 const TITLES = ['finance.titles.read', 'finance.titles.manage'];
 const STATEMENTS = ['finance.statements.read', 'finance.statements.import'];
 const RECONCILIATION = ['finance.reconciliation.read', 'finance.reconciliation.manage'];
+const BUDGETS = ['finance.budgets.read', 'finance.budgets.manage', 'finance.budgets.approve'];
 const COLLECTIONS = [
   'finance.collections.read',
   'finance.collections.manage',
@@ -201,6 +202,20 @@ export const FINANCE_ROUTES: Routes = [
         title: 'Adiantamento a fornecedor',
         loadComponent: () =>
           import('./supplier-advance-detail').then((m) => m.FinanceSupplierAdvanceDetail),
+      },
+    ],
+  },
+  {
+    path: 'orcamentos',
+    title: 'Orçamentos',
+    canActivate: [accessGuard],
+    data: { anyOf: BUDGETS, anyScope: true },
+    children: [
+      { path: '', loadComponent: () => import('./budgets').then((m) => m.FinanceBudgets) },
+      {
+        path: ':id',
+        title: 'Orçamento',
+        loadComponent: () => import('./budget-detail').then((m) => m.FinanceBudgetDetail),
       },
     ],
   },

@@ -1090,6 +1090,34 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de finance.collections.read/manage/approve por entidade legal, verificado no serviço',
   'POST /api/v1/finance/collection-actions/:id/cancel':
     'âmbito RBAC de finance.collections.read/manage/approve por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/budgets':
+    'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/budgets/options':
+    'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/budgets':
+    'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/budgets/:id':
+    'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/budgets/:id/revisions':
+    'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/budgets/:id/close':
+    'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/budget-versions/:id':
+    'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
+  'PUT /api/v1/finance/budget-versions/:id/lines':
+    'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/budget-versions/:id/discard':
+    'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/budget-versions/:id/check':
+    'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/budget-versions/:id/submit':
+    'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/budget-versions/:id/approve':
+    'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/budget-versions/:id/reject':
+    'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/budget-versions/:id/activate':
+    'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
   'GET /api/v1/finance/batches':
     'âmbito RBAC de finance.batches.read/manage/approve/execute por entidade legal, verificado no serviço',
   'POST /api/v1/finance/batches':

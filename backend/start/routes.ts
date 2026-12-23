@@ -85,6 +85,7 @@ const FinanceRefundsController = () => import('#modules/finance/http/refunds_con
 const SupplierAdvancesController = () =>
   import('#modules/finance/http/supplier_advances_controller')
 const FinanceCollectionsController = () => import('#modules/finance/http/collections_controller')
+const FinanceBudgetsController = () => import('#modules/finance/http/budgets_controller')
 const FiscalIntegrationController = () =>
   import('#modules/sales/http/fiscal_integration_controller')
 const IntegrationsController = () => import('#modules/inventory/http/integrations_controller')
@@ -1462,6 +1463,20 @@ router
                   FinanceCollectionsController,
                   'cancelAction',
                 ])
+                router.get('budgets', [FinanceBudgetsController, 'index'])
+                router.get('budgets/options', [FinanceBudgetsController, 'options'])
+                router.post('budgets', [FinanceBudgetsController, 'store'])
+                router.get('budgets/:id', [FinanceBudgetsController, 'show'])
+                router.post('budgets/:id/revisions', [FinanceBudgetsController, 'revise'])
+                router.post('budgets/:id/close', [FinanceBudgetsController, 'close'])
+                router.get('budget-versions/:id', [FinanceBudgetsController, 'version'])
+                router.put('budget-versions/:id/lines', [FinanceBudgetsController, 'saveLines'])
+                router.post('budget-versions/:id/discard', [FinanceBudgetsController, 'discard'])
+                router.get('budget-versions/:id/check', [FinanceBudgetsController, 'check'])
+                router.post('budget-versions/:id/submit', [FinanceBudgetsController, 'submit'])
+                router.post('budget-versions/:id/approve', [FinanceBudgetsController, 'approve'])
+                router.post('budget-versions/:id/reject', [FinanceBudgetsController, 'reject'])
+                router.post('budget-versions/:id/activate', [FinanceBudgetsController, 'activate'])
                 router.get('batches', [BatchesController, 'index'])
                 router.post('batches', [BatchesController, 'store'])
                 router.get('batches/options', [BatchesController, 'options'])

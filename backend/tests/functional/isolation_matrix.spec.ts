@@ -1140,6 +1140,21 @@ async function populate(client: any) {
       [tenant.id, le.id, financeTitle.id, collectionPolicy.id]
     )
   ).rows[0] as { id: string }
+  // Orçamento da empresa A com a versão 1 em rascunho (11.9a), inserido directamente.
+  const budget = (
+    await owner.rawQuery(
+      `insert into finance_budgets (tenant_id, legal_entity_id, fiscal_year_id, code, name)
+       values (?, ?, ?, 'ORC-A', 'Orçamento A') returning id`,
+      [tenant.id, le.id, fy.id]
+    )
+  ).rows[0] as { id: string }
+  const budgetVersion = (
+    await owner.rawQuery(
+      `insert into finance_budget_versions (tenant_id, budget_id, number, currency, control)
+       values (?, ?, 1, 'AOA', 'BLOCK') returning id`,
+      [tenant.id, budget.id]
+    )
+  ).rows[0] as { id: string }
   // Pedido de estorno pendente da empresa A (11.7a), inserido directamente.
   const paymentReversal = (
     await owner.rawQuery(
@@ -1209,6 +1224,8 @@ async function populate(client: any) {
   )
   const audit = (await as(client, s).get('/api/v1/audit-events?limit=1')).body().data[0]
   return {
+    budget,
+    budgetVersion,
     collectionPolicy,
     collectionAction,
     supplierAdvance,
@@ -2436,6 +2453,51 @@ test.group('isolamento | matriz entre empresas', (group) => {
           reference: 'X',
         }),
       ],
+      ['GET orçamentos de A', B.get(`/api/v1/finance/budgets?legalEntityId=${a.le.id}`)],
+      [
+        'opções de orçamento de A',
+        B.get(`/api/v1/finance/budgets/options?legalEntityId=${a.le.id}`),
+      ],
+      [
+        'criar orçamento em A',
+        B.post('/api/v1/finance/budgets', {
+          legalEntityId: a.le.id,
+          fiscalYearId: a.fy.id,
+          code: 'X',
+          name: 'Intruso',
+        }),
+      ],
+      ['GET orçamento alheio', B.get(`/api/v1/finance/budgets/${a.budget.id}`)],
+      [
+        'revisão de orçamento alheio',
+        B.post(`/api/v1/finance/budgets/${a.budget.id}/revisions`, { ...v, reason: 'xxxxxx' }),
+      ],
+      [
+        'fechar orçamento alheio',
+        B.post(`/api/v1/finance/budgets/${a.budget.id}/close`, { ...v, reason: 'xxxxxx' }),
+      ],
+      [
+        'GET versão de orçamento alheia',
+        B.get(`/api/v1/finance/budget-versions/${a.budgetVersion.id}`),
+      ],
+      [
+        'verificar versão de orçamento alheia',
+        B.get(`/api/v1/finance/budget-versions/${a.budgetVersion.id}/check`),
+      ],
+      [
+        'linhas de versão de orçamento alheia',
+        B.put(`/api/v1/finance/budget-versions/${a.budgetVersion.id}/lines`, { ...v, lines: [] }),
+      ],
+      ...(['submit', 'approve', 'reject', 'activate', 'discard'] as const).map(
+        (x) =>
+          [
+            `versão de orçamento ${x}`,
+            B.post(`/api/v1/finance/budget-versions/${a.budgetVersion.id}/${x}`, {
+              ...v,
+              reason: 'xxxxxx',
+            }),
+          ] as [string, any]
+      ),
       [
         'GET política de cobrança alheia',
         B.get(`/api/v1/finance/collection-policies/${a.collectionPolicy.id}`),

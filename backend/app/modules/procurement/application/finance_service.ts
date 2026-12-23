@@ -1550,3 +1550,38 @@ export async function approvedSuppliers(scope: TenantScope) {
     ).rows as any[]
   ).map((r) => ({ id: r.id as string, label: `${r.code} — ${r.name}` }))
 }
+
+/**
+ * CONTRATO para as Finanças (11.9, orçamento): consumo das Compras por centro de custo de uma entidade e ano —
+ * o comprometido em aberto (requisições aprovadas por encomendar + ordens emitidas por facturar) e o realizado "em
+ * trânsito" (facturas e notas de crédito validadas cujo evento contabilístico ainda não está POSTED: pendente,
+ * falhado ou em rascunho). Quando o evento passa a POSTED, o valor sai daqui e passa a contar pelo razão, na mesma
+ * transacção do motor, sem janela nem dupla contagem. Cêntimos na moeda funcional (texto).
+ */
+export async function procurementBudgetConsumption(
+  scope: TenantScope,
+  legalEntityId: string,
+  year: number
+) {
+  const rows = (
+    await scope.trx.rawQuery(
+      `select c.cost_center_id,
+              coalesce(sum(c.amount) filter (where c.kind = 'COMMITMENT'), 0)::text as committed,
+              coalesce(sum(c.amount) filter (where c.kind = 'ACTUAL' and coalesce(e.status, 'PENDING') <> 'POSTED'), 0)::text
+                as transit
+         from procurement_commitments c
+         left join procurement_accounting_events e
+           on e.tenant_id = c.tenant_id and e.document_id = c.source_id
+          and e.document_type = (case c.source_type when 'INVOICE' then 'INVOICE' when 'CREDIT_NOTE' then 'CREDIT_NOTE' end)
+        where c.tenant_id = ? and c.legal_entity_id = ? and c.fiscal_year = ?
+        group by c.cost_center_id`,
+      [scope.context.tenantId, legalEntityId, year]
+    )
+  ).rows as any[]
+  return new Map(
+    rows.map((r) => [
+      r.cost_center_id as string,
+      { committed: r.committed as string, inTransit: r.transit as string },
+    ])
+  )
+}
