@@ -74,3 +74,10 @@ describe('execução do orçamento (modelo)', () => {
     expect(m.isNegative('0.00')).toBe(false);
   });
 });
+
+describe('controlo das Compras (modelo)', () => {
+  it('rótulos da política sem orçamento', async () => {
+    const m = await import('./budgets-model');
+    expect(Object.keys(m.MISSING_POLICY)).toEqual(['ALLOW', 'WARN', 'BLOCK']);
+  });
+});

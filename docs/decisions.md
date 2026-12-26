@@ -2264,3 +2264,47 @@ desvio, a reconciliação Compras ↔ razão (P1-2, P1-3/D1a), a exportação CS
 - Se uma regra de gastos não levar o centro de custo, o contabilizado aparece em "Gastos sem centro de custo" e a
   reconciliação acusa o documento e a regra.
 - A diferença de preço de bens em stock só conta como gasto se a regra a lançar numa conta de gastos.
+
+## D-088 Controlo das Compras pelo orçamento das Finanças, por uma porta partilhada (aceite)
+
+**Contexto.** Decisões do utilizador para o 11.9: 3a (a verba de compras passa a ser consultada nas Finanças por um
+contrato, sem ciclos), D3a (controlo anual por centro de custo), D4a (sem orçamento: política da entidade, por omissão
+ALLOW), D5a (a verba antiga do 9.10 vale até haver orçamento das Finanças para o exercício) e, para o 11.9c, que um
+orçamento fechado recuse qualquer aumento de compromisso (mesmo com WARN) e deixe sempre as libertações.
+
+**Decisão.**
+
+- **Porta `#shared/budget_gate`.** As Compras continuam donas do livro de compromissos e das verbas antigas e não
+  importam as Finanças (regra no teste `architecture`). As Finanças registam a implementação no arranque
+  (`start/module_hooks.ts`), como o guardião das liquidações do 11.3.
+- **Quando se controla.** Só nos aumentos por decisão: aprovação da requisição e emissão (ou reemissão) da ordem, já
+  com o movimento gravado no livro. Facturar, notas de crédito, devoluções, cancelar e fechar libertam e não passam
+  pelo controlo.
+- **Aumento líquido.** Para o orçamento das Finanças e para a política sem orçamento conta o aumento líquido do centro
+  de custo na transacção: a ordem que encomenda o que a requisição aprovada já comprometia grava −x na requisição e +x
+  na ordem, e não é compromisso novo.
+- **Precedência:**
+  1. orçamento das Finanças do exercício da entidade que contém a data do documento, sob o mesmo bloqueio da activação:
+     - fechado → `BUDGET_CLOSED` para qualquer aumento líquido (também com WARN);
+     - aberto com versão activa → disponível anual do centro de custo (orçado de gastos com esse centro em todas as
+       contas e meses − consumo: comprometido + trânsito + realizado, D3a). Com BLOCK, negativo → `BUDGET_EXCEEDED`;
+       com WARN passa e regista `procurement_commitment.budget_warning`. Um centro de custo sem linhas no orçamento
+       tem orçado zero;
+  2. sem orçamento activo nem fechado (incluindo só versões por activar): a verba antiga do 9.10 do centro de custo e
+     ano, exactamente como antes (D5a);
+  3. sem nenhum dos dois: a política da entidade (`finance_budget_settings`): ALLOW (omissão), WARN (passa e regista
+     `procurement_commitment.no_budget_warning`) ou BLOCK (`NO_BUDGET`).
+- **Concorrência.** O bloqueio por centro de custo e ano das Compras e o bloqueio do orçamento (entidade e exercício)
+  serializam os compromissos e a activação; o controlo lê o consumo depois de obter o bloqueio, por isso duas
+  aprovações em paralelo no limite não passam as duas.
+- **Verbas antigas.** Só de leitura: criar e alterar respondem 409 `BUDGET_MOVED_TO_FINANCE` (404 primeiro se o registo
+  ou o centro de custo não forem visíveis), os dados ficam intactos e o ecrã liga ao orçamento das Finanças.
+- **Política sem orçamento.** `GET/PUT /finance/budget-settings`: ler com as permissões de leitura do orçamento,
+  alterar com `finance.budgets.approve`, no âmbito da entidade, com versão e auditoria
+  (`finance_budget_settings.updated`).
+
+**Consequências.**
+
+- Os testes do 9.10 que criavam verbas pela API passaram a inseri-las como dados históricos (o fluxo de compromisso,
+  BLOCK/WARN e realizado é o mesmo, agora como recurso D5a); o E2E `p0910` usa um orçamento das Finanças.
+- Um orçamento activo sem linhas para um centro de custo recusa, com BLOCK, os compromissos desse centro.

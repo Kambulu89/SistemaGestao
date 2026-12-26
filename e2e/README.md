@@ -17,6 +17,7 @@ Scripts Playwright que percorrem os fluxos reais no browser contra uma instânci
 | `p1110.mjs`                  | Escrito com o bloco 11.8 (crédito e cobrança).                                             |
 | `p1111.mjs`                  | Escrito com o bloco 11.9a (orçamentos: modelo e ciclo).                                    |
 | `p1112.mjs`                  | Escrito com o bloco 11.9b (execução e reconciliação do orçamento).                         |
+| `p1113.mjs`                  | Escrito com o bloco 11.9c (controlo das Compras pelo orçamento).                           |
 | `lib.mjs`                    | Original, alterado na auditoria: configuração só por variáveis de ambiente e só local.    |
 | `fixtures/bomba-partida.png` | Original (imagem de evidência de 8×8 usada pelo `p0909`).                                  |
 
@@ -25,6 +26,12 @@ Alterações aos originais, ambas na verificação geral de 2026-12 e justificad
 
 - `p0910`: pesquisa a obrigação em vez de contar com a primeira página da lista (dependia do volume de dados);
 - `p1009`: processa a fila de novo enquanto o ecrã disser que ainda há documentos por processar.
+
+Alteração no bloco 11.9c (D-088, justificada em `docs/reports/prompt-11.md`):
+
+- `p0910`: a verba deixou de se criar no ecrã das Compras (agora só de leitura); o script usa uma entidade própria com
+  um orçamento activo das Finanças, verifica a recusa "Passa o orçamento" e lê os valores na execução do orçamento
+  (a factura de bens em stock não é gasto: D1a).
 
 Os scripts dos **Prompts 03 a 9.1 perderam-se** com reinícios do contentor em sessões anteriores e **não foram
 recriados aqui**. Esses fluxos estão cobertos pelos testes funcionais do backend e unitários do frontend, mas não por

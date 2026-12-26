@@ -634,7 +634,7 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
     code: 'procurement.budgets.manage',
     module: 'procurement',
     description:
-      'Definir e alterar a verba de compras por centro de custo e ano (bloquear ou só avisar o excesso).',
+      'Verba de compras do 9.10 por centro de custo e ano: desde o 11.9c só de leitura (o orçamento passou para as Finanças); as existentes valem para os exercícios sem orçamento das Finanças.',
   },
   {
     code: 'procurement.payables.read',

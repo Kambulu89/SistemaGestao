@@ -1463,6 +1463,8 @@ router
                   FinanceCollectionsController,
                   'cancelAction',
                 ])
+                router.get('budget-settings', [FinanceBudgetsController, 'settings'])
+                router.put('budget-settings', [FinanceBudgetsController, 'updateSettings'])
                 router.get('budgets', [FinanceBudgetsController, 'index'])
                 router.get('budgets/options', [FinanceBudgetsController, 'options'])
                 router.post('budgets', [FinanceBudgetsController, 'store'])

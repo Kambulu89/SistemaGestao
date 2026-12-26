@@ -2,14 +2,16 @@
 | Ligações entre módulos registadas no arranque (para não criar importações circulares):
 | - efeito da conclusão de aprovações de contas bancárias (configurações) e de vagas e propostas (RH);
 | - filtro de notificações pelas configurações da empresa;
-| - quem regista liquidações (origens ou Finanças, por entidade).
+| - quem regista liquidações (origens ou Finanças, por entidade);
+| - o orçamento das Finanças no controlo dos compromissos das Compras.
 */
 import { registerSubjectHandler } from '#modules/approvals/index'
 import { registerNotificationFilter } from '#modules/notifications/index'
 import { onBankAccountDecided, tenantSettings } from '#modules/settings/index'
 import { onCompensationDecided, onOfferDecided, onRequisitionDecided } from '#modules/hr/index'
-import { settlementInFinance } from '#modules/finance/index'
+import { financeBudgetGate, settlementInFinance } from '#modules/finance/index'
 import { registerSettlementGuard } from '#shared/settlement_guard'
+import { registerBudgetGate } from '#shared/budget_gate'
 import type { TenantScope } from '#modules/tenancy/index'
 
 registerSubjectHandler('bank_account', onBankAccountDecided)
@@ -21,6 +23,9 @@ registerSubjectHandler('compensation_proposal', onCompensationDecided)
 registerSettlementGuard((scope, legalEntityId) =>
   settlementInFinance(scope as TenantScope, legalEntityId)
 )
+
+// Orçamento das Finanças no controlo das Compras (11.9c): as Compras consultam a porta, sem importar as Finanças.
+registerBudgetGate(financeBudgetGate)
 
 registerNotificationFilter(async (scope, type) => {
   const settings = await tenantSettings(scope)

@@ -329,3 +329,17 @@ export function flagTone(f: string): string {
 
 /** Valor negativo (texto decimal da API): para destacar o disponível abaixo de zero. */
 export const isNegative = (v: string | null | undefined) => !!v && v.startsWith('-');
+
+/* ------------------------------------------------------------------ controlo das Compras (11.9c) */
+
+export interface BudgetSettings {
+  legalEntity: { id: string; code: string };
+  missingBudgetPolicy: 'ALLOW' | 'WARN' | 'BLOCK';
+  version: number;
+  canManage: boolean;
+}
+export const MISSING_POLICY: Record<string, string> = {
+  ALLOW: 'Deixar passar (como até aqui)',
+  WARN: 'Deixar passar e registar o aviso',
+  BLOCK: 'Recusar o compromisso',
+};

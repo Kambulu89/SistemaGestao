@@ -3,11 +3,16 @@ import vine from '@vinejs/vine'
 import { ApiError } from '#shared/http/api_error'
 import { created, ok, sendFile } from '#shared/http/respond'
 import { isUuid } from '#shared/db/sql'
-import { FinanceBudgetExecutionService, FinanceBudgetService } from '#modules/finance/index'
+import {
+  FinanceBudgetExecutionService,
+  FinanceBudgetService,
+  FinanceBudgetSettingsService,
+} from '#modules/finance/index'
 
 /** Orçamentos (11.9a): âmbito RBAC de `finance.budgets.*` por entidade legal, verificado no serviço. */
 const budgets = new FinanceBudgetService()
 const execution = new FinanceBudgetExecutionService()
+const settings = new FinanceBudgetSettingsService()
 
 const listQuery = vine.create(
   vine.object({
@@ -16,6 +21,7 @@ const listQuery = vine.create(
   })
 )
 const reportQuery = vine.create(vine.object({ versionId: vine.string().uuid().optional() }))
+const settingsQuery = vine.create(vine.object({ legalEntityId: vine.string().uuid() }))
 const anyBody = vine.create(vine.object({}).allowUnknownProperties())
 const versioned = vine.create(
   vine.object({ expectedVersion: vine.number().withoutDecimals().min(1) }).allowUnknownProperties()
@@ -90,5 +96,13 @@ export default class BudgetsController {
   async exportReport(ctx: HttpContext) {
     const q = await ctx.request.validateUsing(reportQuery, { data: ctx.request.qs() })
     return sendFile(ctx, await execution.export(ctx.tenantContext!, param(ctx), q))
+  }
+  async settings(ctx: HttpContext) {
+    const q = await ctx.request.validateUsing(settingsQuery, { data: ctx.request.qs() })
+    return ok(ctx, await settings.show(ctx.tenantContext!, q.legalEntityId))
+  }
+  async updateSettings(ctx: HttpContext) {
+    const b = await ctx.request.validateUsing(anyBody, { data: ctx.request.body() })
+    return ok(ctx, await settings.update(ctx.tenantContext!, b))
   }
 }

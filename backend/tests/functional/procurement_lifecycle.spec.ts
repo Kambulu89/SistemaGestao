@@ -189,12 +189,11 @@ test.group('Compras | QA do ciclo completo (9.12)', (group) => {
         minAmount: '0',
       })
     )
-    ok(
-      await api.post(`${P}/budgets`, {
-        costCenterId: cc.id,
-        fiscalYear: new Date().getFullYear(),
-        amount: '50000',
-      })
+    // Verba de compras do 9.10 como dado histórico (desde o 11.9c só se lê; vale sem orçamento das Finanças, D5a).
+    await owner().rawQuery(
+      `insert into procurement_budgets (tenant_id, legal_entity_id, cost_center_id, fiscal_year, amount, control)
+       values (?, ?, ?, ?, 50000, 'BLOCK')`,
+      [tenant.id, le.id, cc.id, new Date().getFullYear()]
     )
     const budget = async () => ok(await api.get(`${P}/budgets`), 200)[0]
 
@@ -477,7 +476,7 @@ test.group('Compras | QA do ciclo completo (9.12)', (group) => {
       assert.include([403, 404], (await spoof.get(url)).status(), url)
   })
 
-  test('corridas: notas de crédito e verbas duplicadas em simultâneo dão 409, nunca 500', async ({
+  test('corridas: notas de crédito e orçamentos duplicados em simultâneo dão 409, nunca 500', async ({
     client,
     assert,
   }) => {
@@ -559,9 +558,19 @@ test.group('Compras | QA do ciclo completo (9.12)', (group) => {
       })
     )
     inv = ok(await api.post(`${F}/${inv.id}/validate`, { expectedVersion: inv.version }), 200)
-    const cc = ok(
-      await api.post(`${ORG}/cost-centers`, { code: 'CC1', name: 'Oficina', legalEntityId: le.id })
-    )
+    // Orçamentos das Finanças (11.9c, substituem as verbas do 9.10): um por entidade e exercício.
+    const years: any[] = []
+    for (let y = 2021; y <= 2025; y++)
+      years.push(
+        ok(
+          await api.post('/api/v1/accounting/fiscal-years', {
+            legalEntityId: le.id,
+            code: String(y),
+            startDate: `${y}-01-01`,
+            endDate: `${y}-12-31`,
+          })
+        )
+      )
     for (let round = 1; round <= 5; round++) {
       const note = () =>
         api.post(`${P}/credit-notes`, {
@@ -574,16 +583,21 @@ test.group('Compras | QA do ciclo completo (9.12)', (group) => {
       const notes = await Promise.all([note(), note()])
       assert.deepEqual(statuses(notes), [201, 409], `notas, ronda ${round}`)
       assert.equal(code(notes.find((x) => x.status() === 409)!), 'DUPLICATE_CREDIT_NOTE')
-      const budget = () =>
-        api.post(`${P}/budgets`, { costCenterId: cc.id, fiscalYear: 2020 + round, amount: '1000' })
-      const budgets = await Promise.all([budget(), budget()])
-      assert.deepEqual(statuses(budgets), [201, 409], `verbas, ronda ${round}`)
+      const budget = (c: string) =>
+        api.post('/api/v1/finance/budgets', {
+          legalEntityId: le.id,
+          fiscalYearId: years[round - 1].id,
+          code: `ORC${round}${c}`,
+          name: 'Orçamento',
+        })
+      const budgets = await Promise.all([budget('A'), budget('B')])
+      assert.deepEqual(statuses(budgets), [201, 409], `orçamentos, ronda ${round}`)
       assert.equal(code(budgets.find((x) => x.status() === 409)!), 'BUDGET_EXISTS')
     }
     // Uma só de cada na base.
     const n = (
       await owner().rawQuery(
-        `select (select count(*)::int from purchase_credit_notes) as notes, (select count(*)::int from procurement_budgets) as budgets`
+        `select (select count(*)::int from purchase_credit_notes) as notes, (select count(*)::int from finance_budgets) as budgets`
       )
     ).rows[0] as any
     assert.deepEqual([n.notes, n.budgets], [5, 5])

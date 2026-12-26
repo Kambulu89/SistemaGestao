@@ -2,6 +2,7 @@ import { failureReason } from '#shared/failure_reason'
 import { ApiError, type ErrorDetail } from '#shared/http/api_error'
 import { isUuid } from '#shared/db/sql'
 import { assertDirectSettlement } from '#shared/settlement_guard'
+import { budgetGate } from '#shared/budget_gate'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
 import { audit } from '#modules/audit/index'
 import { permissionScope, type PermissionScope } from '#modules/rbac/index'
@@ -20,7 +21,6 @@ import {
   type AccountingLine,
   budgetState,
   documentAmounts,
-  normalizeBudget,
   normalizePayment,
   orderCommitment,
   orderValueFor,
@@ -171,6 +171,13 @@ async function ccTotals(scope: TenantScope, cc: string, year: number) {
   return { committed: c2(r.c), requisitions: c2(r.cr), actual: c2(r.a) }
 }
 
+/**
+ * Comprometido gravado na transacção corrente, por centro de custo (soma com sinal). Uma ordem que encomenda o que a
+ * requisição aprovada já comprometia grava −x na requisição e +x na ordem: o aumento líquido é zero, não é compromisso
+ * novo (11.9c). Fica preso ao objecto da transacção e desaparece com ela.
+ */
+const committedInTransaction = new WeakMap<object, Map<string, bigint>>()
+
 async function insertMovement(
   scope: TenantScope,
   m: {
@@ -185,6 +192,11 @@ async function insertMovement(
     amount: bigint
   }
 ) {
+  if (m.kind === 'COMMITMENT') {
+    let net = committedInTransaction.get(scope.trx)
+    if (!net) committedInTransaction.set(scope.trx, (net = new Map()))
+    net.set(m.cc, (net.get(m.cc) ?? 0n) + m.amount)
+  }
   await scope.trx.rawQuery(
     `insert into procurement_commitments (tenant_id, legal_entity_id, cost_center_id, fiscal_year, document_date, kind,
         source_type, source_id, source_ref, amount, created_by, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -215,7 +227,7 @@ export async function syncCommitments(
   opts: { check?: boolean } = {}
 ) {
   const t = scope.context.tenantId
-  const delta = new Map<string, { le: string; cc: string; year: number; d: bigint }>()
+  const delta = new Map<string, { le: string; cc: string; year: number; date: string; d: bigint }>()
   const work: [string, string][] = [
     ...[...new Set(docs.requisitionIds ?? [])].map((id) => ['REQUISITION', id] as [string, string]),
     ...[...new Set(docs.orderIds ?? [])].map((id) => ['ORDER', id] as [string, string]),
@@ -268,40 +280,108 @@ export async function syncCommitments(
         ref: target.ref,
         amount: d,
       })
-      const acc = delta.get(k) ?? { le, cc, year: Number(year), d: 0n }
+      const acc = delta.get(k) ?? { le, cc, year: Number(year), date: target.date, d: 0n }
       acc.d += d
       delta.set(k, acc)
     }
   }
   if (!opts.check) return
-  for (const x of delta.values()) {
-    if (x.d <= 0n) continue
-    const b = (
-      await scope.trx.rawQuery(
-        `select amount, control from procurement_budgets where tenant_id = ? and cost_center_id = ? and fiscal_year = ?`,
-        [t, x.cc, x.year]
+  for (const x of delta.values()) if (x.d > 0n) await checkIncrease(scope, x)
+}
+
+/**
+ * Controlo de um aumento de compromisso (aprovação da requisição, emissão da ordem), já gravado no livro (11.9c,
+ * D-088). Precedência:
+ * 1. orçamento das Finanças do exercício (pela porta `BudgetGate`): fechado → `BUDGET_CLOSED` (mesmo com WARN);
+ *    activo → disponível anual do centro de custo, `BUDGET_EXCEEDED` se ficar negativo com BLOCK;
+ * 2. sem ele, a verba antiga do 9.10 do centro de custo e ano, como antes (D5a);
+ * 3. sem nenhuma, a política da entidade (ALLOW por omissão; BLOCK → `NO_BUDGET`; WARN deixa passar).
+ * As libertações (cancelar, fechar, facturar, devolver) nunca passam por aqui.
+ */
+async function checkIncrease(
+  scope: TenantScope,
+  x: { le: string; cc: string; year: number; date: string; d: bigint }
+) {
+  const cc = async () => (await costCenterFacts(scope, [x.cc])).get(x.cc)?.code ?? ''
+  // Aumento líquido do centro de custo nesta transacção (converter uma requisição aprovada em ordem não é aumento).
+  const net = committedInTransaction.get(scope.trx)?.get(x.cc) ?? x.d
+  const g = budgetGate()
+  const r = g
+    ? await g.evaluate(scope, { legalEntityId: x.le, costCenterId: x.cc, date: x.date })
+    : null
+  if (r?.mode === 'CLOSED' && net > 0n)
+    throw new ApiError(
+      409,
+      'BUDGET_CLOSED',
+      `O orçamento ${r.budgetCode} das Finanças está fechado: não aceita novos compromissos do centro de custo ${await cc()}.`,
+      [{ path: 'costCenterId', code: 'BUDGET_CLOSED', message: x.cc }]
+    )
+  // Fechado e sem aumento líquido (conversão ou libertação): nada a controlar, nem a verba antiga.
+  if (r?.mode === 'CLOSED') return
+  if (r?.mode === 'ACTIVE') {
+    if (net <= 0n) return
+    if (r.control === 'BLOCK' && r.available < 0n)
+      throw new ApiError(
+        409,
+        'BUDGET_EXCEEDED',
+        `Passa o orçamento ${r.budgetCode} do centro de custo ${await cc()} em ${money(-r.available)}.`,
+        [
+          { path: 'budget', code: 'BUDGET_EXCEEDED', message: money(-r.available) },
+          { path: 'costCenterId', code: 'COST_CENTER', message: x.cc },
+        ]
       )
-    ).rows[0] as any
-    if (!b || b.control !== 'BLOCK') continue
+    // Com WARN passa, mas o excesso fica registado.
+    if (r.available < 0n)
+      await audit(scope, {
+        action: 'procurement_commitment.budget_warning',
+        entityType: 'cost_center',
+        entityId: x.cc,
+        metadata: { budgetId: r.budgetId, overBy: money(-r.available), increase: money(x.d) },
+      })
+    return
+  }
+  const t = scope.context.tenantId
+  const b = (
+    await scope.trx.rawQuery(
+      `select amount, control from procurement_budgets where tenant_id = ? and cost_center_id = ? and fiscal_year = ?`,
+      [t, x.cc, x.year]
+    )
+  ).rows[0] as any
+  if (b) {
+    if (b.control !== 'BLOCK') return
     const totals = await ccTotals(scope, x.cc, x.year)
-    const s = budgetState({
+    const st = budgetState({
       amount: c2(b.amount),
       committed: totals.committed,
       actual: totals.actual,
     })
-    if (s.over) {
-      const cc = (await costCenterFacts(scope, [x.cc])).get(x.cc)
+    if (st.over)
       throw new ApiError(
         409,
         'BUDGET_EXCEEDED',
-        `Passa a verba de compras de ${x.year} do centro de custo ${cc?.code ?? ''} em ${money(-s.available)}.`,
+        `Passa a verba de compras de ${x.year} do centro de custo ${await cc()} em ${money(-st.available)}.`,
         [
-          { path: 'budget', code: 'BUDGET_EXCEEDED', message: money(-s.available) },
+          { path: 'budget', code: 'BUDGET_EXCEEDED', message: money(-st.available) },
           { path: 'costCenterId', code: 'COST_CENTER', message: x.cc },
         ]
       )
-    }
+    return
   }
+  if (net <= 0n) return
+  if (r?.mode === 'NONE' && r.missingPolicy === 'WARN')
+    await audit(scope, {
+      action: 'procurement_commitment.no_budget_warning',
+      entityType: 'cost_center',
+      entityId: x.cc,
+      metadata: { legalEntityId: x.le, date: x.date, increase: money(x.d) },
+    })
+  if (r?.mode === 'NONE' && r.missingPolicy === 'BLOCK')
+    throw new ApiError(
+      409,
+      'NO_BUDGET',
+      `O centro de custo ${await cc()} não tem orçamento activo nem verba para ${x.date.slice(0, 4)}, e a entidade não deixa comprometer sem orçamento.`,
+      [{ path: 'costCenterId', code: 'NO_BUDGET', message: x.cc }]
+    )
 }
 
 /** Realizado (facturas e notas de crédito validadas) no centro de custo da ordem. */
@@ -1039,6 +1119,12 @@ const BUDGET_SELECT = `select b.*, le.code as le_code, cc.code as cc_code, cc.na
   join legal_entities le on le.tenant_id = b.tenant_id and le.id = b.legal_entity_id
   join cost_centers cc on cc.tenant_id = b.tenant_id and cc.id = b.cost_center_id`
 
+const moved = () =>
+  ApiError.conflict(
+    'BUDGET_MOVED_TO_FINANCE',
+    'As verbas passaram para o orçamento das Finanças: crie ou reveja o orçamento em Finanças › Orçamentos.'
+  )
+
 export class BudgetService {
   list(context: TenantContext, f: { fiscalYear?: number; legalEntityId?: string }) {
     return runInTenant(context, async (scope) => {
@@ -1135,126 +1221,38 @@ export class BudgetService {
     })
   }
 
+  /**
+   * Verbas antigas do 9.10: desde o 11.9c (D-088) o orçamento é das Finanças. Criar ou alterar uma verba é recusado
+   * (409); as que existem ficam intactas, continuam a ler-se e valem como recurso para os exercícios sem orçamento
+   * das Finanças activo nem fechado (D5a).
+   */
   create(context: TenantContext, input: Record<string, unknown>) {
     return runInTenant(context, async (scope) => {
-      const s = await budgetScopes(scope)
-      const issues: ErrorDetail[] = []
-      const ccId = isUuid(input.costCenterId) ? (input.costCenterId as string) : null
-      const cc = ccId ? (await costCenterFacts(scope, [ccId])).get(ccId) : undefined
-      // Inexistente (ou de outra empresa): 404, como os restantes registos.
-      if (ccId && !cc) throw ApiError.notFound()
-      if (!cc) issues.push({ path: 'costCenterId', code: 'REQUIRED', message: 'Centro de custo.' })
-      const { budget, issues: more } = normalizeBudget(input)
-      issues.push(...more)
-      fail(issues)
-      if (!covers(s.manage, cc!.legalEntityId))
-        throw ApiError.forbidden('OUT_OF_SCOPE', 'Não gere o orçamento desta entidade.')
-      const exists = (
-        await scope.trx.rawQuery(
-          `select 1 from procurement_budgets where tenant_id = ? and cost_center_id = ? and fiscal_year = ?`,
-          [context.tenantId, ccId, budget.fiscalYear] as never[]
-        )
-      ).rows.length
-      if (exists)
-        throw ApiError.conflict(
-          'BUDGET_EXISTS',
-          'Já há verba para este centro de custo neste ano: altere-a.'
-        )
-      let ins: { rows: unknown[] }
-      try {
-        ins = await scope.trx.rawQuery(
-          `insert into procurement_budgets (tenant_id, legal_entity_id, cost_center_id, fiscal_year, amount, control, notes,
-              created_by, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
-          [
-            context.tenantId,
-            cc!.legalEntityId,
-            ccId,
-            budget.fiscalYear,
-            money(budget.amount),
-            budget.control,
-            budget.notes,
-            context.userId,
-            context.userId,
-          ] as never[]
-        )
-      } catch (e: any) {
-        // Duas verbas para o mesmo centro de custo e ano ao mesmo tempo: o índice único decide (409, nunca 500).
-        if (
-          e?.code === '23505' &&
-          String(e?.constraint ?? e?.message).includes('procurement_budgets_unique')
-        )
-          throw ApiError.conflict(
-            'BUDGET_EXISTS',
-            'Já há verba para este centro de custo neste ano: altere-a.'
+      // Centro de custo de outra empresa ou inexistente: 404, como as restantes leituras (não revela o que existe).
+      const cc = isUuid(input.costCenterId)
+        ? (await costCenterFacts(scope, [input.costCenterId as string])).get(
+            input.costCenterId as string
           )
-        throw e
-      }
-      const id = (ins.rows[0] as { id: string }).id
-      await audit(scope, {
-        action: 'procurement_budget.created',
-        entityType: 'procurement_budget',
-        entityId: id,
-        changes: {
-          amount: { from: null, to: money(budget.amount) },
-          control: { from: null, to: budget.control },
-        },
-      })
-      const row = (
-        await scope.trx.rawQuery(`${BUDGET_SELECT} where b.tenant_id = ? and b.id = ?`, [
-          context.tenantId,
-          id,
-        ])
-      ).rows[0]
-      return { ...(await budgetView(scope, row)), canManage: true }
+        : undefined
+      if (!cc) throw ApiError.notFound()
+      throw moved()
     })
   }
 
-  update(context: TenantContext, id: string, input: Record<string, unknown>) {
+  update(context: TenantContext, id: string, _input: Record<string, unknown>) {
     return runInTenant(context, async (scope) => {
-      if (!isUuid(id)) throw ApiError.notFound()
-      const b = (
-        await scope.trx.rawQuery(
-          `${BUDGET_SELECT} where b.tenant_id = ? and b.id = ? for update of b`,
-          [context.tenantId, id]
-        )
-      ).rows[0] as any
       const s = await budgetScopes(scope)
+      const b = isUuid(id)
+        ? ((
+            await scope.trx.rawQuery(
+              `select legal_entity_id from procurement_budgets where tenant_id = ? and id = ?`,
+              [scope.context.tenantId, id]
+            )
+          ).rows[0] as any)
+        : undefined
       if (!b || !(covers(s.read, b.legal_entity_id) || covers(s.manage, b.legal_entity_id)))
         throw ApiError.notFound()
-      if (!covers(s.manage, b.legal_entity_id))
-        throw ApiError.forbidden('OUT_OF_SCOPE', 'Não gere o orçamento desta entidade.')
-      if (Number(b.version) !== Number(input.expectedVersion))
-        throw ApiError.versionConflict(Number(b.version))
-      const { budget, issues } = normalizeBudget({ ...input, fiscalYear: b.fiscal_year })
-      fail(issues)
-      await scope.trx.rawQuery(
-        `update procurement_budgets set amount = ?, control = ?, notes = ?, updated_by = ?, updated_at = now(),
-            version = version + 1 where tenant_id = ? and id = ?`,
-        [
-          money(budget.amount),
-          budget.control,
-          budget.notes,
-          context.userId,
-          context.tenantId,
-          id,
-        ] as never[]
-      )
-      await audit(scope, {
-        action: 'procurement_budget.updated',
-        entityType: 'procurement_budget',
-        entityId: id,
-        changes: {
-          amount: { from: money(c2(b.amount)), to: money(budget.amount) },
-          control: { from: b.control, to: budget.control },
-        },
-      })
-      const row = (
-        await scope.trx.rawQuery(`${BUDGET_SELECT} where b.tenant_id = ? and b.id = ?`, [
-          context.tenantId,
-          id,
-        ])
-      ).rows[0]
-      return { ...(await budgetView(scope, row)), canManage: true }
+      throw moved()
     })
   }
 }

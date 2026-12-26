@@ -638,5 +638,9 @@ permissões `finance.budgets.read|manage|approve`. Execução (11.9b, D-087): o 
 data do documento (as linhas antigas contam em 1 de Janeiro do seu ano) e o orçamento lê-o pelas datas do exercício;
 o realizado em trânsito de cada factura/nota é a parte de gastos dos montantes do seu evento contabilístico enquanto o
 lançamento não estiver contabilizado (ou se foi estornado); o relatório, a reconciliação (regras de gastos sem centro de
-custo, documentos, stock) e a exportação CSV são só de leitura pelos contratos da Contabilidade e das Compras.
+custo, documentos, stock) e a exportação CSV são só de leitura pelos contratos da Contabilidade e das Compras. Controlo
+das Compras (11.9c, D-088): as Compras consultam a porta `#shared/budget_gate` (registada pelas Finanças em
+`start/module_hooks.ts`, sem importar as Finanças) nos aumentos por decisão; precedência orçamento das Finanças
+(fechado → recusa; activo → disponível anual do centro de custo) > verba antiga do 9.10 (só de leitura) > política da
+entidade (`finance_budget_settings`), pelo aumento líquido do centro de custo na transacção.
 

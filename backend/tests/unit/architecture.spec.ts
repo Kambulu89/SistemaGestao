@@ -27,6 +27,19 @@ test.group('arquitectura | fronteiras dos módulos', () => {
     assert.deepEqual(violations, [])
   })
 
+  test('as Compras não importam as Finanças (o orçamento chega pela porta #shared/budget_gate)', ({
+    assert,
+  }) => {
+    const offenders = files(join(modulesDir, 'procurement')).filter((f) =>
+      readFileSync(f, 'utf8').includes("'#modules/finance/")
+    )
+    assert.deepEqual(offenders, [])
+    const usesGate = files(join(modulesDir, 'procurement')).some((f) =>
+      readFileSync(f, 'utf8').includes("from '#shared/budget_gate'")
+    )
+    assert.isTrue(usesGate)
+  })
+
   test('o código partilhado (app/shared) não depende de módulos', ({ assert }) => {
     const offenders = files(join(root, 'app', 'shared')).filter((f) =>
       readFileSync(f, 'utf8').includes("'#modules/")
