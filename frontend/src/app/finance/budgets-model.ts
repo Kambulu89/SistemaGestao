@@ -210,3 +210,122 @@ export function fromGrid(rows: GridRow[], periods: BudgetPeriod[]) {
 export function rowTotal(r: GridRow): string {
   return fromCents(r.amounts.reduce((s, a) => s + (toCents(a) ?? 0n), 0n));
 }
+
+/* ------------------------------------------------------------------ execução e reconciliação (11.9b) */
+
+export interface ExecutionReport {
+  budget: {
+    id: string;
+    code: string;
+    name: string;
+    status: string;
+    legalEntity: { id: string; code: string };
+    fiscalYear: { id: string; code: string; startDate: string; endDate: string };
+  };
+  version: { id: string; number: number; status: string; currency: string; control: string };
+  periods: { id: string; number: number; name: string }[];
+  accounts: {
+    account: { id: string; code: string; name: string; nature: string };
+    costCenter: { id: string; code: string; name: string } | null;
+    nature: 'EXPENSE' | 'REVENUE';
+    budget: string[];
+    actual: string[];
+    totals: { budget: string; actual: string; variance: string };
+  }[];
+  costCenters: {
+    costCenter: { id: string; code: string; name: string };
+    budget: string[];
+    committed: string[];
+    inTransit: string[];
+    actual: string[];
+    totals: {
+      budget: string;
+      committed: string;
+      inTransit: string;
+      actual: string;
+      available: string;
+      variance: string;
+    };
+  }[];
+  withoutCostCenter: {
+    account: { id: string; code: string; name: string };
+    totals: { budget: string; actual: string; available: string };
+  }[];
+  totals: {
+    expenseBudget: string;
+    expenseActual: string;
+    committed: string;
+    inTransit: string;
+    expenseAvailable: string;
+    revenueBudget: string;
+    revenueActual: string;
+    revenueVariance: string;
+  };
+}
+
+export interface ReconciliationDocument {
+  type: 'INVOICE' | 'CREDIT_NOTE';
+  id: string;
+  ref: string | null;
+  date: string;
+  costCenter: { id: string; code: string; name: string };
+  actual: string;
+  expensePart: string;
+  stockPart: string;
+  accountingStatus: string;
+  ledger: { withCostCenter: string; withoutCostCenter: string; otherCostCenter: string };
+  flags: string[];
+}
+
+export interface BudgetReconciliation {
+  budget: { id: string; code: string; legalEntity: { id: string; code: string } };
+  rulesWithoutCostCenter: {
+    ruleId: string;
+    code: string;
+    name: string;
+    source: string;
+    event: string;
+    lines: { lineNo: number; accountCode: string; accountName: string; amountKey: string }[];
+  }[];
+  documents: ReconciliationDocument[];
+  stock: {
+    costCenter: { id: string; code: string; name: string };
+    purchased: string;
+    issuedToCostCenter: string;
+  }[];
+  summary: {
+    documents: number;
+    inTransit: number;
+    postedWithoutCostCenter: number;
+    expenseDiffers: number;
+  };
+}
+
+export const DOC_TYPE: Record<string, string> = {
+  INVOICE: 'Factura',
+  CREDIT_NOTE: 'Nota de crédito',
+};
+export const ACCOUNTING_STATUS: Record<string, string> = {
+  NONE: 'Sem evento',
+  PENDING: 'Pendente',
+  FAILED: 'Falhado',
+  DRAFTED: 'Em rascunho',
+  POSTED: 'Contabilizado',
+  REVERSED: 'Estornado',
+};
+export const FLAG_LABEL: Record<string, string> = {
+  IN_TRANSIT: 'Em trânsito (ainda não está no razão)',
+  REVERSED: 'Lançamento estornado',
+  POSTED_WITHOUT_COST_CENTER: 'Contabilizado sem este centro de custo',
+  EXPENSE_DIFFERS: 'Gasto no razão diferente do documento',
+  STOCK: 'Bens em stock: contam quando saem do armazém',
+};
+export function flagTone(f: string): string {
+  if (f === 'POSTED_WITHOUT_COST_CENTER' || f === 'EXPENSE_DIFFERS')
+    return 'bg-danger-soft text-danger-text';
+  if (f === 'IN_TRANSIT' || f === 'REVERSED') return 'bg-warning-soft text-warning-text';
+  return 'bg-surface-2 text-muted';
+}
+
+/** Valor negativo (texto decimal da API): para destacar o disponível abaixo de zero. */
+export const isNegative = (v: string | null | undefined) => !!v && v.startsWith('-');

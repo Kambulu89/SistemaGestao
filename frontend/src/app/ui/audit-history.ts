@@ -292,6 +292,7 @@ export class AuditHistory {
       'finance_supplier_advance.applied': 'Adiantamento aplicado a factura',
       'finance_budget.created': 'Orçamento criado',
       'finance_budget.closed': 'Orçamento fechado',
+      'finance_budget.report_exported': 'Execução do orçamento exportada',
       'finance_budget_version.lines_saved': 'Linhas do orçamento guardadas',
       'finance_budget_version.revision_opened': 'Revisão do orçamento aberta',
       'finance_budget_version.discarded': 'Rascunho do orçamento descartado',

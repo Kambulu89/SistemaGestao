@@ -1,7 +1,7 @@
 # Relatório — Prompt 11 (finanças, tesouraria, bancos, crédito e orçamentos)
 
-Estado: **Prompt 11 em curso** — 11.1 a 11.8 e 11.9a feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073 a
-D-077 e D-081 a D-086.
+Estado: **Prompt 11 em curso** — 11.1 a 11.8, 11.9a e 11.9b feitos, no branch `claude/pensive-clarke-5gm075`. Decisões
+D-073 a D-077 e D-081 a D-087.
 
 O Prompt 11 não traz sub-blocos: pede o inventário AS-IS, o TO-BE com as dependências, uma proposta de sub-blocos e o
 primeiro bloco viável de ponta a ponta. Esta é essa proposta.
@@ -1092,3 +1092,76 @@ controlo das Compras.
   `ReconciliationSession` (11.6) e a suite E2E (Playwright) completa antes do Prompt 12. O utilizador chamou-lhe 11.10;
   no plano acima o 11.10 era a previsão de tesouraria (e seguiam-se 11.11 painel, 11.12 conector e 11.13 QA) — falta
   decidir a numeração e se esses blocos ficam, mudam de lugar ou saem.
+
+## 11.9b Orçamentos: comprometido, realizado, trânsito, relatórios e reconciliação
+
+Decisão D-087. Branch recomeçado do `main` (`66de280`). O controlo das Compras (9.10) não foi alterado: fica para o
+11.9c.
+
+### Modelo e migração (`0077_add_procurement_commitments_document_date`)
+
+- `procurement_commitments.document_date` (data), preenchida em todas as linhas novas; `CHECK … NOT VALID` obriga as
+  novas sem validar as antigas; índice por entidade e data. O livro continua só de acréscimo; as linhas antigas contam
+  em 1 de Janeiro do seu ano.
+
+### Contratos (só leitura, sem ciclos)
+
+- Contabilidade: `budgetActuals` com a origem; `expenseRulesWithoutCostCenter`; `entryExpenseSplit`.
+- Compras: `procurementBudgetCommitments` (comprometido por centro de custo e data), `procurementBudgetDocuments`
+  (facturas e notas com a parte de gastos e de stock tiradas dos montantes do evento, estado contabilístico e
+  trânsito), `procurementBudgetConsumption` (por datas).
+- As Finanças só lêem por estes contratos (`budget_execution_inputs.ts`); as regras de agregação são puras
+  (`finance/domain/budget_execution.ts`) e a activação do 11.9a passou a usá-las.
+
+### Regras e API (`/api/v1/finance/budgets/:id`)
+
+- `GET report?versionId`, `GET reconciliation`, `GET report/export?versionId` (CSV auditado).
+- Trânsito enquanto o lançamento não está no razão (sem evento, PENDING, FAILED, DRAFTED ou estornado); o que decide
+  é o lançamento POSTED, não o estado do evento — apanhado antes dos testes: um rascunho contabilizado na
+  Contabilidade ficava com o evento DRAFTED e contaria duas vezes.
+
+### Interface
+
+- **Execução do orçamento** (`/financas/orcamentos/:id/execucao`, a partir do detalhe): versão, exportar CSV;
+  separador Execução (resumo, centros de custo com o disponível, grelha conta × centro × mês com realizado / orçado,
+  gastos sem centro); separador Reconciliação (regras de gastos sem centro de custo, documentos com alertas, bens em
+  stock por centro); estados a carregar / vazio / erro.
+
+### Testes e evidências
+
+- Unitários `finance_budget_execution_domain.spec.ts` (2): período pela data; agregação por conta, centro e sem
+  centro, trânsito negativo de nota de crédito, documento já no razão não conta duas vezes, rendimentos; consumo da
+  activação.
+- Funcionais `finance_budget_execution.spec.ts` (4), com os fluxos reais das Compras, do Inventário e da Contabilidade:
+  - **serviço:** requisição (comprometido 2 000) → ordem (2 000, sem duplicar) → recepção → factura sem regra
+    (FAILED, trânsito 2 000) → regra sem lançamento automático (DRAFTED, trânsito) → rascunho contabilizado por outra
+    pessoa (trânsito 0, realizado 2 000, disponível sempre 13 000) → nota de crédito de 500 (realizado 1 500) →
+    estorno do lançamento da factura (REVERSED, volta ao trânsito, disponível igual); compromissos novos com data;
+  - **bem em stock (D1a):** requisição e ordem (comprometido 4 000) → recepção (stock, não gasto) → factura (salda as
+    recepções: comprometido 0, nem trânsito nem gasto) → requisição interna aprovada por outra pessoa e saída de 3
+    para o centro de custo (realizado 3 000 em consumos); reconciliação: comprado 4 000, saído 3 000;
+  - **moeda estrangeira** (USD a 912,3456: 10,55 → 9 625,25 comprometido e depois realizado); lançamentos nos
+    períodos de abertura e de encerramento (origem YEAR_CLOSE) ignorados; linha antiga sem data em Janeiro; linha nova
+    sem data recusada; alerta P1-2;
+  - **exportação CSV:** cabeçalho, nome malicioso `=HYPERLINK(...)` neutralizado, negativo `-250,00` como número,
+    auditoria; outra entidade 404 no relatório, na reconciliação e na exportação; sem permissão recusado; versão de
+    outro orçamento 404 e inválida 422.
+- `finance_budgets.spec.ts` (11.9a) ajustado ao trânsito novo: o documento "já contabilizado" passa a estar ligado a
+  um lançamento contabilizado a sério (antes era só o estado do evento).
+- `isolation_matrix` com relatório, exportação e reconciliação de outra empresa (404); `routes_protection` com as 3
+  rotas.
+- Frontend: `budgets-model.spec.ts` (rótulos e tons dos alertas, negativos).
+- Browser `p1112` (5 passos), três vezes seguidas sem erros na consola: preparar pela API; execução no ecrã
+  (realizado 1 200, disponível 3 800); exportar CSV (BOM, cabeçalho, valores); reconciliação com o alerta da regra;
+  telemóvel sem deslocamento horizontal. Regressão E2E sem falhas: `p1111`, `p0910`, `p1110`.
+
+### Pendências
+
+- **11.9c:** porta `BudgetGate`, precedência orçamento activo > verba do 9.10 > política da entidade, `BUDGET_CLOSED`
+  nas Compras, ecrã de verbas do 9.10 só de leitura.
+- **Bloco de fecho do Prompt 11:** `FinancialPeriod` (P1-4), `ReconciliationSession` (11.6) e a suite E2E completa;
+  falta decidir a numeração face ao plano (11.10 previsão, 11.11 painel, 11.12 conector, 11.13 QA).
+- **Limite conhecido (decisão de negócio):** depois de estornar o lançamento de uma factura, a factura volta ao trânsito;
+  se o mesmo gasto for lançado de novo à mão (sem ligação à factura), conta duas vezes até a factura ser tratada. A
+  reconciliação mostra a factura como "Lançamento estornado / em trânsito". Falta decidir como se volta a contabilizar
+  uma factura estornada (novo evento ligado à factura, ou nota de crédito nas Compras).
