@@ -217,6 +217,11 @@ export const FINANCE_ROUTES: Routes = [
         title: 'Orçamento',
         loadComponent: () => import('./budget-detail').then((m) => m.FinanceBudgetDetail),
       },
+      {
+        path: ':id/execucao',
+        title: 'Execução do orçamento',
+        loadComponent: () => import('./budget-execution').then((m) => m.FinanceBudgetExecution),
+      },
     ],
   },
   {

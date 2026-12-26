@@ -1102,6 +1102,12 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
   'POST /api/v1/finance/budgets/:id/close':
     'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/budgets/:id/report':
+    'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/budgets/:id/report/export':
+    'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/budgets/:id/reconciliation':
+    'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
   'GET /api/v1/finance/budget-versions/:id':
     'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
   'PUT /api/v1/finance/budget-versions/:id/lines':

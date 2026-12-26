@@ -16,6 +16,7 @@ Scripts Playwright que percorrem os fluxos reais no browser contra uma instânci
 | `p1109.mjs`                  | Escrito com o bloco 11.7c (adiantamentos a fornecedores).                                  |
 | `p1110.mjs`                  | Escrito com o bloco 11.8 (crédito e cobrança).                                             |
 | `p1111.mjs`                  | Escrito com o bloco 11.9a (orçamentos: modelo e ciclo).                                    |
+| `p1112.mjs`                  | Escrito com o bloco 11.9b (execução e reconciliação do orçamento).                         |
 | `lib.mjs`                    | Original, alterado na auditoria: configuração só por variáveis de ambiente e só local.    |
 | `fixtures/bomba-partida.png` | Original (imagem de evidência de 8×8 usada pelo `p0909`).                                  |
 

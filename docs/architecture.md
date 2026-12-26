@@ -634,5 +634,9 @@ garantido por índices parciais; fixas na base); `finance_budget_lines` conta de
 (opcional, `NULLS NOT DISTINCT`) × período NORMAL. A activação recalcula o consumo sob o bloqueio do orçamento
 (compromissos e realizado em trânsito pelo contrato `procurementBudgetConsumption`, realizado contabilizado pelo
 contrato `budgetActuals`, que exclui abertura e apuramento) e exige confirmação explícita se fica abaixo dele;
-permissões `finance.budgets.read|manage|approve`.
+permissões `finance.budgets.read|manage|approve`. Execução (11.9b, D-087): o livro de compromissos das Compras grava a
+data do documento (as linhas antigas contam em 1 de Janeiro do seu ano) e o orçamento lê-o pelas datas do exercício;
+o realizado em trânsito de cada factura/nota é a parte de gastos dos montantes do seu evento contabilístico enquanto o
+lançamento não estiver contabilizado (ou se foi estornado); o relatório, a reconciliação (regras de gastos sem centro de
+custo, documentos, stock) e a exportação CSV são só de leitura pelos contratos da Contabilidade e das Compras.
 

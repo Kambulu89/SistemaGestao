@@ -168,27 +168,56 @@ async function postEntry(o: Ctx, lines: any[]) {
   return ok(await R.post(`${A}/entries/${app.id}/post`, { expectedVersion: app.version }), 200)
 }
 
+/**
+ * Linha do livro de compromissos das Compras (inserida directamente). `postedEntryId` liga o documento a um lançamento
+ * contabilizado a sério (evento do motor → lançamento POSTED): só assim deixa de estar em trânsito (11.9b).
+ */
 async function commitment(
   o: Ctx,
   cc: string,
   kind: 'COMMITMENT' | 'ACTUAL',
   amount: string,
-  posted = false
+  postedEntryId: string | null = null
 ) {
   const sourceId = randomUUID()
   const sourceType = kind === 'COMMITMENT' ? 'ORDER' : 'INVOICE'
   await owner().rawQuery(
-    `insert into procurement_commitments (tenant_id, legal_entity_id, cost_center_id, fiscal_year, kind, source_type,
-        source_id, amount) values (?, ?, ?, 2026, ?, ?, ?, ?)`,
+    `insert into procurement_commitments (tenant_id, legal_entity_id, cost_center_id, fiscal_year, document_date, kind,
+        source_type, source_id, amount) values (?, ?, ?, 2026, '2026-03-10', ?, ?, ?, ?)`,
     [o.s.tenantId, o.le.id, cc, kind, sourceType, sourceId, amount]
   )
-  if (posted)
+  if (kind === 'ACTUAL') {
+    const pe = postedEntryId
+      ? (
+          await owner().rawQuery(
+            `insert into posting_events (tenant_id, legal_entity_id, source, event, source_ref, idempotency_key,
+                occurred_on, status, entry_id, payload)
+             values (?, ?, 'PROCUREMENT', 'INVOICE', 'FT teste', ?, '2026-03-10', 'POSTED', ?, '{}'::jsonb) returning id`,
+            [o.s.tenantId, o.le.id, `pe-${sourceId}`, postedEntryId]
+          )
+        ).rows[0].id
+      : null
     await owner().rawQuery(
       `insert into procurement_accounting_events (tenant_id, legal_entity_id, document_type, document_id, event,
-          source_ref, occurred_on, total, amounts, idempotency_key, status)
-       values (?, ?, 'INVOICE', ?, 'INVOICE', 'FT teste', '2026-03-10', ?, '{}'::jsonb, ?, 'POSTED')`,
-      [o.s.tenantId, o.le.id, sourceId, amount, `invoice:${sourceId}`]
+          source_ref, occurred_on, total, amounts, idempotency_key, status, posting_event_id)
+       values (?, ?, 'INVOICE', ?, 'INVOICE', 'FT teste', '2026-03-10', ?, ?::jsonb, ?, ?, ?)`,
+      [
+        o.s.tenantId,
+        o.le.id,
+        sourceId,
+        amount,
+        JSON.stringify({
+          services: amount,
+          priceVarianceUp: '0',
+          priceVarianceDown: '0',
+          goodsReceived: '0',
+        }),
+        `invoice:${sourceId}`,
+        pe ? 'POSTED' : 'FAILED',
+        pe,
+      ]
     )
+  }
 }
 
 test.group('finanças | orçamentos (11.9a)', (group) => {
@@ -438,12 +467,13 @@ test.group('finanças | orçamentos (11.9a)', (group) => {
     // conta só pelo razão, aqui fora do CC2) ; conta 621 sem centro = razão 700 (> 500).
     await commitment(o, o.cc1.id, 'COMMITMENT', '1500')
     await commitment(o, o.cc2.id, 'ACTUAL', '300')
-    await commitment(o, o.cc2.id, 'ACTUAL', '400', true)
-    await postEntry(o, [
+    const entry = await postEntry(o, [
       { accountId: o.supplies.id, debit: '700' },
       { accountId: o.supplies.id, debit: '200', costCenterId: o.cc1.id },
       { accountId: o.cash.id, credit: '900' },
     ])
+    // Factura de 400 já contabilizada (ligada a esse lançamento): conta só pelo razão, não pelas Compras.
+    await commitment(o, o.cc2.id, 'ACTUAL', '400', entry.id)
 
     const cur = ok(await o.prep.get(`${B}/${b.id}`), 200)
     const v2 = ok(

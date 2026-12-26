@@ -6,8 +6,11 @@ export { accountBalancesAt, accountsOfLegalEntity } from '#modules/accounting/ap
 export {
   budgetableAccounts,
   budgetActuals,
+  entryExpenseSplit,
+  expenseRulesWithoutCostCenter,
   fiscalYearsForBudget,
   type BudgetableAccount,
   type BudgetActual,
+  type ExpenseRuleWithoutCostCenter,
   type FiscalYearForBudget,
 } from '#modules/accounting/application/budget_reads'

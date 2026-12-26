@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Api, ApiError } from '../core/api';
 import { Breadcrumbs } from '../core/breadcrumbs';
 import { AuditHistory } from '../ui/audit-history';
@@ -41,6 +41,7 @@ type ReasonMode = 'revise' | 'reject' | 'close';
   selector: 'app-finance-budget-detail',
   imports: [
     FormsModule,
+    RouterLink,
     EntityFormPage,
     DataTable,
     CellDef,
@@ -75,6 +76,12 @@ type ReasonMode = 'revise' | 'reject' | 'close';
               >
             }
             <span class="flex-1"></span>
+            <a
+              class="btn-secondary"
+              data-testid="bd-execution"
+              [routerLink]="['/financas/orcamentos', x.id, 'execucao']"
+              >Execução e reconciliação</a
+            >
             @if (x.can.revise) {
               <button
                 type="button"

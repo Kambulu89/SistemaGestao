@@ -821,6 +821,9 @@ export type ScannedRoutes = {
     'finance_budgets.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_budgets.revise': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_budgets.close': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.report': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.export_report': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.reconciliation': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_budgets.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_budgets.save_lines': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_budgets.discard': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -1195,6 +1198,9 @@ export type ScannedRoutes = {
     'finance_budgets.index': { paramsTuple?: []; params?: {} }
     'finance_budgets.options': { paramsTuple?: []; params?: {} }
     'finance_budgets.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.report': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.export_report': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.reconciliation': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_budgets.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_budgets.check': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.index': { paramsTuple?: []; params?: {} }
@@ -1535,6 +1541,9 @@ export type ScannedRoutes = {
     'finance_budgets.index': { paramsTuple?: []; params?: {} }
     'finance_budgets.options': { paramsTuple?: []; params?: {} }
     'finance_budgets.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.report': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.export_report': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_budgets.reconciliation': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_budgets.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_budgets.check': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'batches.index': { paramsTuple?: []; params?: {} }

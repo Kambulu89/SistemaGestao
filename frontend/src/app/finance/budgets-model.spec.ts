@@ -63,3 +63,14 @@ describe('orçamentos (modelo)', () => {
     expect(versionTone('ACTIVE')).toContain('success');
   });
 });
+
+describe('execução do orçamento (modelo)', () => {
+  it('rótulos e tons dos alertas; negativos', async () => {
+    const m = await import('./budgets-model');
+    expect(m.flagTone('POSTED_WITHOUT_COST_CENTER')).toContain('danger');
+    expect(m.flagTone('IN_TRANSIT')).toContain('warning');
+    expect(m.FLAG_LABEL['STOCK']).toContain('stock');
+    expect(m.isNegative('-0.01')).toBe(true);
+    expect(m.isNegative('0.00')).toBe(false);
+  });
+});

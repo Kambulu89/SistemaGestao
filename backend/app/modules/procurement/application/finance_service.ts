@@ -73,6 +73,8 @@ interface Target {
   le: string
   cc: string | null
   year: number
+  /** Data do documento (AAAA-MM-DD), gravada em cada movimento novo do livro (11.9b, D-087). */
+  date: string
   ref: string | null
   amount: bigint
   skip?: boolean
@@ -98,6 +100,7 @@ async function requisitionTarget(scope: TenantScope, id: string): Promise<Target
     le: r.legal_entity_id,
     cc: r.cost_center_id ?? null,
     year: yearOf(r.at),
+    date: isoDate(r.at) ?? today(),
     ref: r.number ?? null,
     amount: requisitionCommitment(
       ['APPROVED', 'PARTIALLY_ORDERED'].includes(r.status),
@@ -136,6 +139,7 @@ async function orderTarget(scope: TenantScope, id: string): Promise<Target> {
     le: o.legal_entity_id,
     cc: o.cost_center_id ?? null,
     year: yearOf(o.order_date),
+    date: isoDate(o.order_date) ?? today(),
     ref: o.number ?? null,
     skip: inRevision,
     amount: orderCommitment(
@@ -173,6 +177,7 @@ async function insertMovement(
     le: string
     cc: string
     year: number
+    date: string
     kind: 'COMMITMENT' | 'ACTUAL'
     sourceType: string
     sourceId: string
@@ -181,13 +186,14 @@ async function insertMovement(
   }
 ) {
   await scope.trx.rawQuery(
-    `insert into procurement_commitments (tenant_id, legal_entity_id, cost_center_id, fiscal_year, kind, source_type,
-        source_id, source_ref, amount, created_by, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `insert into procurement_commitments (tenant_id, legal_entity_id, cost_center_id, fiscal_year, document_date, kind,
+        source_type, source_id, source_ref, amount, created_by, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       scope.context.tenantId,
       m.le,
       m.cc,
       m.year,
+      m.date,
       m.kind,
       m.sourceType,
       m.sourceId,
@@ -221,7 +227,8 @@ export async function syncCommitments(
     // O que já está no livro deste documento, por centro de custo/ano (o centro de custo pode ter sido outro).
     const rows = (
       await scope.trx.rawQuery(
-        `select cost_center_id, fiscal_year, legal_entity_id, sum(amount)::text as s from procurement_commitments
+        `select cost_center_id, fiscal_year, legal_entity_id, sum(amount)::text as s,
+                max(coalesce(document_date, make_date(fiscal_year, 1, 1)))::text as dd from procurement_commitments
           where tenant_id = ? and source_type = ? and source_id = ? and kind = 'COMMITMENT'
           group by 1, 2, 3 having sum(amount) <> 0`,
         [t, type, id]
@@ -253,6 +260,8 @@ export async function syncCommitments(
         le,
         cc,
         year: Number(year),
+        // Libertar o que ficou noutro centro de custo/ano usa a data com que lá entrou (o ano não muda).
+        date: want ? target.date : String(have.dd),
         kind: 'COMMITMENT',
         sourceType: type,
         sourceId: id,
@@ -318,6 +327,7 @@ async function recordActual(
     le: o.legal_entity_id,
     cc: o.cost_center_id,
     year: yearOf(a.date),
+    date: isoDate(a.date) ?? today(),
     kind: 'ACTUAL',
     sourceType: a.sourceType,
     sourceId: a.sourceId,
@@ -1551,37 +1561,142 @@ export async function approvedSuppliers(scope: TenantScope) {
   ).map((r) => ({ id: r.id as string, label: `${r.code} — ${r.name}` }))
 }
 
+/** Data com que uma linha do livro conta: a do documento, ou 1 de Janeiro do ano nas linhas antigas (D-087). */
+const LEDGER_DATE = `coalesce(c.document_date, make_date(c.fiscal_year, 1, 1))`
+
+/** Documento das Compras com realizado (factura ou nota de crédito validada) no período, para o orçamento. */
+export interface ProcurementBudgetDocument {
+  sourceType: 'INVOICE' | 'CREDIT_NOTE'
+  sourceId: string
+  ref: string | null
+  date: string
+  costCenterId: string
+  /** Realizado do 9.10 (líquido na moeda funcional, negativo nas notas de crédito). */
+  actual: string
+  /** Parte que vai para gastos: serviços + diferenças de preço (com sinal), como o evento contabilístico a lança. */
+  expensePart: string
+  /** Parte de bens em stock: salda as recepções por facturar; só conta quando sai do armazém (D1a). */
+  stockPart: string
+  /** NONE (sem evento), PENDING, FAILED, DRAFTED, POSTED ou REVERSED (lançamento estornado). */
+  accountingStatus: string
+  entryId: string | null
+  /** Ainda não está no razão: conta no orçamento como realizado em trânsito. */
+  inTransit: boolean
+}
+
 /**
- * CONTRATO para as Finanças (11.9, orçamento): consumo das Compras por centro de custo de uma entidade e ano —
- * o comprometido em aberto (requisições aprovadas por encomendar + ordens emitidas por facturar) e o realizado "em
- * trânsito" (facturas e notas de crédito validadas cujo evento contabilístico ainda não está POSTED: pendente,
- * falhado ou em rascunho). Quando o evento passa a POSTED, o valor sai daqui e passa a contar pelo razão, na mesma
- * transacção do motor, sem janela nem dupla contagem. Cêntimos na moeda funcional (texto).
+ * CONTRATO para as Finanças (11.9b, orçamento): facturas e notas de crédito validadas com centro de custo, por data do
+ * documento, com a parte de gastos e a de stock tiradas dos montantes do próprio evento contabilístico (as mesmas, ao
+ * cêntimo e na moeda funcional, que o motor lança). Em trânsito enquanto o evento não estiver lançado (sem evento,
+ * PENDING, FAILED, DRAFTED) ou se o lançamento foi estornado: assim o disponível não sobe entre a validação e o
+ * lançamento, nem conta duas vezes depois.
  */
-export async function procurementBudgetConsumption(
+export async function procurementBudgetDocuments(
   scope: TenantScope,
   legalEntityId: string,
-  year: number
+  from: string,
+  to: string
+): Promise<ProcurementBudgetDocument[]> {
+  const rows = (
+    await scope.trx.rawQuery(
+      `select c.source_type, c.source_id, max(c.source_ref) as ref, min(${LEDGER_DATE})::text as d, c.cost_center_id,
+              sum(c.amount)::text as actual, e.amounts, e.status as e_status, pe.entry_id,
+              je.status as je_status, je.reversed_by_id
+         from procurement_commitments c
+         left join procurement_accounting_events e on e.tenant_id = c.tenant_id and e.document_id = c.source_id
+          and e.document_type = c.source_type
+         left join posting_events pe on pe.tenant_id = e.tenant_id and pe.id = e.posting_event_id
+         left join journal_entries je on je.tenant_id = pe.tenant_id and je.id = pe.entry_id
+        where c.tenant_id = ? and c.legal_entity_id = ? and c.kind = 'ACTUAL'
+          and ${LEDGER_DATE} between ?::date and ?::date
+        group by c.source_type, c.source_id, c.cost_center_id, e.amounts, e.status, pe.entry_id, je.status,
+                 je.reversed_by_id
+        order by min(${LEDGER_DATE}), max(c.source_ref)`,
+      [scope.context.tenantId, legalEntityId, from, to]
+    )
+  ).rows as any[]
+  return rows.map((r) => {
+    const actual = c2(r.actual)
+    const sign = r.source_type === 'CREDIT_NOTE' ? -1n : 1n
+    const a = r.amounts as Record<string, string> | null
+    // Sem evento (não devia acontecer): tudo conta como gasto, do lado prudente.
+    const expense = a
+      ? sign * (c2(a.services) + c2(a.priceVarianceUp) - c2(a.priceVarianceDown))
+      : actual
+    const stock = a ? sign * c2(a.goodsReceived) : 0n
+    // O que decide é o lançamento estar no razão: um evento DRAFTED cujo rascunho alguém contabilizou na Contabilidade
+    // já está no razão (contá-lo em trânsito seria duplicar); um lançamento estornado volta a estar em trânsito.
+    const ledgerPosted = r.je_status === 'POSTED'
+    const status = !r.e_status
+      ? 'NONE'
+      : ledgerPosted
+        ? r.reversed_by_id
+          ? 'REVERSED'
+          : 'POSTED'
+        : String(r.e_status)
+    return {
+      sourceType: r.source_type,
+      sourceId: r.source_id,
+      ref: r.ref ?? null,
+      date: r.d,
+      costCenterId: r.cost_center_id,
+      actual: money(actual),
+      expensePart: money(expense),
+      stockPart: money(stock),
+      accountingStatus: status,
+      entryId: r.entry_id ?? null,
+      inTransit: !(ledgerPosted && !r.reversed_by_id),
+    }
+  })
+}
+
+/**
+ * CONTRATO para as Finanças (11.9b): comprometido em aberto (requisições aprovadas por encomendar + ordens emitidas por
+ * facturar) por centro de custo e por mês da data do documento, entre duas datas. O valor de bens em stock fica
+ * comprometido até à factura (D1a). Cêntimos na moeda funcional (texto).
+ */
+export async function procurementBudgetCommitments(
+  scope: TenantScope,
+  legalEntityId: string,
+  from: string,
+  to: string
 ) {
   const rows = (
     await scope.trx.rawQuery(
-      `select c.cost_center_id,
-              coalesce(sum(c.amount) filter (where c.kind = 'COMMITMENT'), 0)::text as committed,
-              coalesce(sum(c.amount) filter (where c.kind = 'ACTUAL' and coalesce(e.status, 'PENDING') <> 'POSTED'), 0)::text
-                as transit
+      `select c.cost_center_id, to_char(${LEDGER_DATE}, 'YYYY-MM-DD') as d, sum(c.amount)::text as amount
          from procurement_commitments c
-         left join procurement_accounting_events e
-           on e.tenant_id = c.tenant_id and e.document_id = c.source_id
-          and e.document_type = (case c.source_type when 'INVOICE' then 'INVOICE' when 'CREDIT_NOTE' then 'CREDIT_NOTE' end)
-        where c.tenant_id = ? and c.legal_entity_id = ? and c.fiscal_year = ?
-        group by c.cost_center_id`,
-      [scope.context.tenantId, legalEntityId, year]
+        where c.tenant_id = ? and c.legal_entity_id = ? and c.kind = 'COMMITMENT'
+          and ${LEDGER_DATE} between ?::date and ?::date
+        group by c.cost_center_id, ${LEDGER_DATE} having sum(c.amount) <> 0`,
+      [scope.context.tenantId, legalEntityId, from, to]
     )
   ).rows as any[]
-  return new Map(
-    rows.map((r) => [
-      r.cost_center_id as string,
-      { committed: r.committed as string, inTransit: r.transit as string },
-    ])
-  )
+  return rows.map((r) => ({
+    costCenterId: r.cost_center_id as string,
+    date: r.d as string,
+    amount: r.amount as string,
+  }))
+}
+
+/** CONTRATO para as Finanças (11.9): consumo das Compras por centro de custo entre duas datas (comprometido + trânsito). */
+export async function procurementBudgetConsumption(
+  scope: TenantScope,
+  legalEntityId: string,
+  from: string,
+  to: string
+) {
+  const out = new Map<string, { committed: string; inTransit: string }>()
+  const acc = new Map<string, { committed: bigint; inTransit: bigint }>()
+  const get = (cc: string) => {
+    let x = acc.get(cc)
+    if (!x) acc.set(cc, (x = { committed: 0n, inTransit: 0n }))
+    return x
+  }
+  for (const c of await procurementBudgetCommitments(scope, legalEntityId, from, to))
+    get(c.costCenterId).committed += c2(c.amount)
+  for (const d of await procurementBudgetDocuments(scope, legalEntityId, from, to))
+    if (d.inTransit) get(d.costCenterId).inTransit += c2(d.expensePart)
+  for (const [cc, x] of acc)
+    out.set(cc, { committed: money(x.committed), inTransit: money(x.inTransit) })
+  return out
 }
