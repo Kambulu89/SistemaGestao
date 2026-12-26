@@ -112,6 +112,15 @@ export const NAVIGATION: NavGroup[] = [
         section: 'Tesouraria',
       },
       {
+        label: 'Previsão de tesouraria',
+        path: '/financas/previsao',
+        icon: 'chart',
+        anyOf: ['finance.forecast.read', 'finance.forecast.manage'],
+        feature: 'finance',
+        anyScope: true,
+        section: 'Tesouraria',
+      },
+      {
         label: 'Carteira de títulos',
         path: '/financas/titulos',
         icon: 'file',

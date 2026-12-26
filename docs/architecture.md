@@ -642,5 +642,9 @@ custo, documentos, stock) e a exportação CSV são só de leitura pelos contrat
 das Compras (11.9c, D-088): as Compras consultam a porta `#shared/budget_gate` (registada pelas Finanças em
 `start/module_hooks.ts`, sem importar as Finanças) nos aumentos por decisão; precedência orçamento das Finanças
 (fechado → recusa; activo → disponível anual do centro de custo) > verba antiga do 9.10 (só de leitura) > política da
-entidade (`finance_budget_settings`), pelo aumento líquido do centro de custo na transacção.
+entidade (`finance_budget_settings`), pelo aumento líquido do centro de custo na transacção. Previsão de tesouraria
+(11.10a, D-089): só leitura, calculada na hora pelos contratos das Vendas, Compras e Contabilidade e pela carteira;
+13 semanas e meses até ao fim do exercício seguinte; cinco níveis de precedência sem dupla contagem; moeda funcional
+à taxa mais recente, com os itens sem taxa listados; `finance_forecast_excluded_accounts` guarda só as contas do
+orçamento sem efeito em caixa; permissões `finance.forecast.read|manage`.
 

@@ -2510,6 +2510,29 @@ export class FinanceCollectionPolicyVersionSchema extends BaseModel {
   declare version: number
 }
 
+export class FinanceForecastExcludedAccountSchema extends BaseModel {
+  static $columns = ['accountId', 'createdAt', 'createdBy', 'id', 'legalEntityId', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = FinanceForecastExcludedAccountSchema.$columns
+  @column()
+  declare accountId: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare legalEntityId: string
+  @column()
+  declare tenantId: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
 export class FinancePaymentAllocationSchema extends BaseModel {
   static $columns = ['amount', 'createdAt', 'createdBy', 'id', 'originSettlementId', 'paymentId', 'tenantId', 'titleId', 'updatedAt', 'updatedBy', 'version'] as const
   $columns = FinancePaymentAllocationSchema.$columns

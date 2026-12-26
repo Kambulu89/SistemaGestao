@@ -1,0 +1,16 @@
+import { CATEGORY_LABEL, isNegative, LEVEL_LABEL, splitRows } from './forecast-model';
+
+describe('previsão de tesouraria (modelo)', () => {
+  it('separa entradas e saídas e tem rótulos para cada categoria e nível', () => {
+    const r = splitRows([
+      { category: 'RECEIVABLE', direction: 'IN', level: 2, amounts: [], total: '1.00' },
+      { category: 'BATCH', direction: 'OUT', level: 1, amounts: [], total: '2.00' },
+    ]);
+    expect(r.inflows.map((x) => x.category)).toEqual(['RECEIVABLE']);
+    expect(r.outflows.map((x) => x.category)).toEqual(['BATCH']);
+    expect(CATEGORY_LABEL['RECEIVABLE_OVERDUE']).toContain('vencido');
+    expect(Object.keys(LEVEL_LABEL)).toHaveLength(5);
+    expect(isNegative('-1.00')).toBe(true);
+    expect(isNegative('1.00')).toBe(false);
+  });
+});

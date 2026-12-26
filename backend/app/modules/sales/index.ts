@@ -81,3 +81,9 @@ export {
   reverseSalesReceipt,
   settleSalesReceipt,
 } from '#modules/sales/application/receipt_service'
+export {
+  salesForecastItems,
+  salesForecastPromises,
+  type SalesForecastItem,
+  type SalesForecastPromise,
+} from '#modules/sales/application/forecast_reads'

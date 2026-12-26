@@ -294,6 +294,7 @@ export class AuditHistory {
       'finance_budget.closed': 'Orçamento fechado',
       'finance_budget.report_exported': 'Execução do orçamento exportada',
       'finance_budget_settings.updated': 'Política de compras sem orçamento alterada',
+      'finance_forecast_settings.updated': 'Contas sem efeito em caixa alteradas',
       'procurement_commitment.budget_warning': 'Compromisso acima do orçamento (só aviso)',
       'procurement_commitment.no_budget_warning': 'Compromisso sem orçamento (só aviso)',
       'finance_budget_version.lines_saved': 'Linhas do orçamento guardadas',

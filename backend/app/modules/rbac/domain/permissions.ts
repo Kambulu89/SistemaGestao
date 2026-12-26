@@ -948,6 +948,18 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
     description: 'Aprovar ou recusar versões da política de cobrança submetidas por outra pessoa.',
   },
   {
+    code: 'finance.forecast.read',
+    module: 'finance',
+    description:
+      'Consultar a previsão de tesouraria (saldo real, entradas e saídas previstas por semana e mês, detalhe até ao documento) por entidade legal.',
+  },
+  {
+    code: 'finance.forecast.manage',
+    module: 'finance',
+    description:
+      'Indicar as contas do orçamento sem efeito em caixa (amortizações, provisões…) que a previsão de tesouraria não usa.',
+  },
+  {
     code: 'finance.budgets.read',
     module: 'finance',
     description:
