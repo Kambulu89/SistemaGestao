@@ -3,8 +3,9 @@ import { isUuid } from '#shared/db/sql'
 import { runInTenant, type TenantContext, type TenantScope } from '#modules/tenancy/index'
 import { audit } from '#modules/audit/index'
 import { permissionScope, type PermissionScope } from '#modules/rbac/index'
-import { budgetableAccounts, budgetActuals, fiscalYearsForBudget } from '#modules/accounting/index'
-import { procurementBudgetConsumption } from '#modules/procurement/index'
+import { budgetableAccounts, fiscalYearsForBudget } from '#modules/accounting/index'
+import { executionInputs } from '#modules/finance/application/budget_execution_inputs'
+import { consumptionOf as consumptionFrom } from '#modules/finance/domain/budget_execution'
 import { dbCents, money } from '#modules/finance/domain/treasury'
 import {
   normalizeBudgetHeader,
@@ -13,7 +14,6 @@ import {
   overrunsOf,
   reasonOf,
   versionTotals,
-  type Consumption,
   type StoredLine,
 } from '#modules/finance/domain/budgets'
 
@@ -40,15 +40,15 @@ const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null)
 export const budgetLockKey = (tenantId: string, legalEntityId: string, fiscalYearId: string) =>
   `finance-budget:${tenantId}:${legalEntityId}:${fiscalYearId}`
 
-async function scopesOf(scope: TenantScope) {
+export async function scopesOf(scope: TenantScope) {
   return {
     read: await permissionScope(scope, 'finance.budgets.read'),
     manage: await permissionScope(scope, 'finance.budgets.manage'),
     approve: await permissionScope(scope, 'finance.budgets.approve'),
   }
 }
-type Scopes = Awaited<ReturnType<typeof scopesOf>>
-const canRead = (s: Scopes, le: string) =>
+export type Scopes = Awaited<ReturnType<typeof scopesOf>>
+export const canRead = (s: Scopes, le: string) =>
   covers(s.read, le) || covers(s.manage, le) || covers(s.approve, le)
 function visible(s: Scopes) {
   const all = [s.read, s.manage, s.approve]
@@ -238,7 +238,7 @@ async function budgetDetail(scope: TenantScope, id: string, s: Scopes) {
   }
 }
 
-async function storedLines(scope: TenantScope, versionId: string): Promise<StoredLine[]> {
+export async function storedLines(scope: TenantScope, versionId: string): Promise<StoredLine[]> {
   return (
     (
       await scope.trx.rawQuery(
@@ -301,27 +301,11 @@ async function versionDetail(scope: TenantScope, id: string, s: Scopes) {
 
 /**
  * Consumo do exercício nesta hora (D2a): por centro de custo, o comprometido em aberto e o realizado em trânsito das
- * Compras mais o realizado de gastos contabilizado com esse centro; por conta, o realizado de gastos sem centro de
- * custo. As Compras guardam o ano civil do documento (9.10); até ao 11.9b usa-se o ano do início do exercício.
+ * Compras (pela data do documento, dentro do exercício) mais o realizado de gastos contabilizado com esse centro; por
+ * conta, o realizado de gastos sem centro de custo. O mesmo cálculo do relatório de execução (11.9b).
  */
 async function consumptionOf(scope: TenantScope, le: string, fiscalYearId: string) {
-  const [fy] = await fiscalYearsForBudget(scope, le, fiscalYearId)
-  const byCostCenter = new Map<string, bigint>()
-  const byAccountWithoutCostCenter = new Map<string, bigint>()
-  const add = (m: Map<string, bigint>, k: string, v: bigint) => m.set(k, (m.get(k) ?? 0n) + v)
-  const procurement = await procurementBudgetConsumption(
-    scope,
-    le,
-    Number(fy.startDate.slice(0, 4))
-  )
-  for (const [cc, x] of procurement)
-    add(byCostCenter, cc, dbCents(x.committed) + dbCents(x.inTransit))
-  for (const a of await budgetActuals(scope, le, fiscalYearId)) {
-    if (a.nature !== 'EXPENSE') continue
-    if (a.costCenterId) add(byCostCenter, a.costCenterId, dbCents(a.amount))
-    else add(byAccountWithoutCostCenter, a.accountId, dbCents(a.amount))
-  }
-  return { byCostCenter, byAccountWithoutCostCenter } satisfies Consumption
+  return consumptionFrom(await executionInputs(scope, le, fiscalYearId))
 }
 
 /** Unidades com dotação na versão activa (para acusar também as que a revisão retira). */

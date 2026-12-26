@@ -5448,7 +5448,7 @@ export class ProcurementBudgetSchema extends BaseModel {
 }
 
 export class ProcurementCommitmentSchema extends BaseModel {
-  static $columns = ['amount', 'costCenterId', 'createdAt', 'createdBy', 'fiscalYear', 'id', 'kind', 'legalEntityId', 'sourceId', 'sourceRef', 'sourceType', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
+  static $columns = ['amount', 'costCenterId', 'createdAt', 'createdBy', 'documentDate', 'fiscalYear', 'id', 'kind', 'legalEntityId', 'sourceId', 'sourceRef', 'sourceType', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
   $columns = ProcurementCommitmentSchema.$columns
   @column()
   declare amount: string
@@ -5458,6 +5458,8 @@ export class ProcurementCommitmentSchema extends BaseModel {
   declare createdAt: DateTime
   @column()
   declare createdBy: string | null
+  @column.date()
+  declare documentDate: DateTime | null
   @column()
   declare fiscalYear: number
   @column({ isPrimary: true })

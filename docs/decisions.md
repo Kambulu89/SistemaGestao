@@ -2216,3 +2216,51 @@ dividido em 11.9a (modelo e ciclo), 11.9b (comprometido, realizado e relatórios
 - Os rendimentos não têm teto: entram nos totais e (no 11.9b) no realizado, mas não na verificação da activação.
 - Se a regra de contabilização de um gasto não passar o centro de custo (`use_event_cost_center`), o realizado aparece
   na conta sem centro; a vista de reconciliação do 11.9b vai alertar para essas regras.
+
+## D-087 Execução do orçamento: realizado em trânsito pelos montantes do evento, data do documento nos compromissos (aceite)
+
+**Contexto.** O 11.9a (D-086) calculava o consumo só para a activação, com o ano civil das Compras e o total líquido
+das facturas como trânsito. O 11.9b pede o relatório orçado / comprometido / realizado / trânsito / disponível /
+desvio, a reconciliação Compras ↔ razão (P1-2, P1-3/D1a), a exportação CSV e a data do documento nos compromissos
+(P1-1), sem tocar ainda no controlo das Compras (11.9c).
+
+**Decisão.**
+
+- **Data do documento (P1-1).** `procurement_commitments.document_date`, preenchida em todas as linhas novas (requisição:
+  data de aprovação; ordem: data da ordem; factura e nota de crédito: a sua data; a libertação de um compromisso que
+  mudou de centro de custo usa a data com que lá entrou). `CHECK (document_date IS NOT NULL) NOT VALID`: obrigatória
+  nas novas, sem reescrever as antigas (o livro continua só de acréscimo). Linhas antigas sem data contam em 1 de
+  Janeiro do seu `fiscal_year`. O orçamento lê o livro pelas datas do exercício contabilístico.
+- **Trânsito sem janela cega nem dupla contagem.** Por documento com realizado (factura ou nota de crédito validada),
+  a parte que vai para gastos é tirada dos montantes do próprio evento contabilístico — serviços + diferença de preço
+  a mais − diferença a menos, na moeda funcional e ao cêntimo, os mesmos que o motor lança (negativa nas notas de
+  crédito). Está em trânsito enquanto o lançamento não estiver contabilizado no razão: sem evento, PENDING, FAILED,
+  DRAFTED, e também quando o lançamento foi estornado. Um evento DRAFTED cujo rascunho alguém contabilizou na
+  Contabilidade sai do trânsito (o que decide é o lançamento POSTED, não o estado do evento). Quando sai do trânsito
+  passa a contar pelo razão na mesma transacção, por isso o disponível não sobe entre a validação e o lançamento.
+- **Bens em stock (D1a).** A parte de stock (recepções por facturar saldadas) nunca é trânsito nem gasto: o
+  comprometido conta até à factura e o consumo aparece quando o stock sai para o centro de custo (lançamento do
+  Inventário com o centro de custo).
+- **Moeda estrangeira.** O comprometido usa o câmbio fixado na requisição/ordem e o realizado o da factura, já na
+  moeda funcional (decimais exactos, sem `float`).
+- **Realizado do razão.** `budgetActuals` (D-086) passa a vir também por origem (para separar o consumo do Inventário).
+- **Relatório** (`GET finance/budgets/:id/report?versionId`): por conta × centro de custo × mês (orçado, realizado,
+  desvio); por centro de custo (orçado, comprometido, trânsito, realizado, disponível = orçado − comprometido −
+  trânsito − realizado, desvio); por conta sem centro de custo; totais de gastos e rendimentos.
+- **Reconciliação** (`GET finance/budgets/:id/reconciliation`): regras activas com linhas de gastos sem centro de
+  custo (P1-2); cada documento com a parte de gastos e de stock, o estado contabilístico e o que o razão tem com o
+  centro, sem centro e noutro centro, com alertas (em trânsito, estornado, contabilizado sem o centro, gasto diferente,
+  stock); bens em stock por centro de custo (comprados vs. saídos para o centro).
+- **Exportação** (`GET finance/budgets/:id/report/export`): CSV (UTF-8 com BOM, `;`), auditada
+  (`finance_budget.report_exported`); textos que começam por `=`, `+`, `-`, `@` neutralizados com apóstrofo; números
+  exactos com vírgula decimal (os negativos continuam números).
+- **Activação** (D2a) usa o mesmo cálculo (anual), agora pelas datas do exercício.
+- **Permissões:** as de leitura do orçamento (`finance.budgets.read|manage|approve`) no âmbito da entidade; fora do
+  âmbito ou de outra empresa, 404 também na exportação.
+
+**Consequências.**
+
+- O controlo das Compras ainda é o do 9.10 (11.9c).
+- Se uma regra de gastos não levar o centro de custo, o contabilizado aparece em "Gastos sem centro de custo" e a
+  reconciliação acusa o documento e a regra.
+- A diferença de preço de bens em stock só conta como gasto se a regra a lançar numa conta de gastos.

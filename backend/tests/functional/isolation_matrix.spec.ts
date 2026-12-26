@@ -2468,6 +2468,15 @@ test.group('isolamento | matriz entre empresas', (group) => {
         }),
       ],
       ['GET orçamento alheio', B.get(`/api/v1/finance/budgets/${a.budget.id}`)],
+      ['relatório de orçamento alheio', B.get(`/api/v1/finance/budgets/${a.budget.id}/report`)],
+      [
+        'exportar relatório de orçamento alheio',
+        B.get(`/api/v1/finance/budgets/${a.budget.id}/report/export`),
+      ],
+      [
+        'reconciliação de orçamento alheio',
+        B.get(`/api/v1/finance/budgets/${a.budget.id}/reconciliation`),
+      ],
       [
         'revisão de orçamento alheio',
         B.post(`/api/v1/finance/budgets/${a.budget.id}/revisions`, { ...v, reason: 'xxxxxx' }),

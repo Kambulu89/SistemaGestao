@@ -24,3 +24,4 @@ export { FinanceRefundService } from '#modules/finance/application/refunds_servi
 export { FinanceSupplierAdvanceService } from '#modules/finance/application/supplier_advances_service'
 export { FinanceCollectionService } from '#modules/finance/application/collections_service'
 export { FinanceBudgetService, budgetLockKey } from '#modules/finance/application/budgets_service'
+export { FinanceBudgetExecutionService } from '#modules/finance/application/budget_execution_service'

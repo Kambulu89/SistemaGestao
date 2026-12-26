@@ -1469,6 +1469,12 @@ router
                 router.get('budgets/:id', [FinanceBudgetsController, 'show'])
                 router.post('budgets/:id/revisions', [FinanceBudgetsController, 'revise'])
                 router.post('budgets/:id/close', [FinanceBudgetsController, 'close'])
+                router.get('budgets/:id/report', [FinanceBudgetsController, 'report'])
+                router.get('budgets/:id/report/export', [FinanceBudgetsController, 'exportReport'])
+                router.get('budgets/:id/reconciliation', [
+                  FinanceBudgetsController,
+                  'reconciliation',
+                ])
                 router.get('budget-versions/:id', [FinanceBudgetsController, 'version'])
                 router.put('budget-versions/:id/lines', [FinanceBudgetsController, 'saveLines'])
                 router.post('budget-versions/:id/discard', [FinanceBudgetsController, 'discard'])

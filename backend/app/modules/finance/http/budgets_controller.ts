@@ -1,12 +1,13 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import vine from '@vinejs/vine'
 import { ApiError } from '#shared/http/api_error'
-import { created, ok } from '#shared/http/respond'
+import { created, ok, sendFile } from '#shared/http/respond'
 import { isUuid } from '#shared/db/sql'
-import { FinanceBudgetService } from '#modules/finance/index'
+import { FinanceBudgetExecutionService, FinanceBudgetService } from '#modules/finance/index'
 
 /** Orçamentos (11.9a): âmbito RBAC de `finance.budgets.*` por entidade legal, verificado no serviço. */
 const budgets = new FinanceBudgetService()
+const execution = new FinanceBudgetExecutionService()
 
 const listQuery = vine.create(
   vine.object({
@@ -14,6 +15,7 @@ const listQuery = vine.create(
     status: vine.enum(['OPEN', 'CLOSED']).optional(),
   })
 )
+const reportQuery = vine.create(vine.object({ versionId: vine.string().uuid().optional() }))
 const anyBody = vine.create(vine.object({}).allowUnknownProperties())
 const versioned = vine.create(
   vine.object({ expectedVersion: vine.number().withoutDecimals().min(1) }).allowUnknownProperties()
@@ -77,5 +79,16 @@ export default class BudgetsController {
   async activate(ctx: HttpContext) {
     const b = await ctx.request.validateUsing(versioned, { data: ctx.request.body() })
     return ok(ctx, await budgets.activate(ctx.tenantContext!, param(ctx), b))
+  }
+  async report(ctx: HttpContext) {
+    const q = await ctx.request.validateUsing(reportQuery, { data: ctx.request.qs() })
+    return ok(ctx, await execution.report(ctx.tenantContext!, param(ctx), q))
+  }
+  async reconciliation(ctx: HttpContext) {
+    return ok(ctx, await execution.reconciliation(ctx.tenantContext!, param(ctx)))
+  }
+  async exportReport(ctx: HttpContext) {
+    const q = await ctx.request.validateUsing(reportQuery, { data: ctx.request.qs() })
+    return sendFile(ctx, await execution.export(ctx.tenantContext!, param(ctx), q))
   }
 }
