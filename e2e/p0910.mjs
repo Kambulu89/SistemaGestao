@@ -1,4 +1,7 @@
-import { BASE, apiOn, confirmOn, day, demoEntity, devices, login, start, toastOn } from './lib.mjs';
+import { BASE, apiOn, confirmOn, day, devices, login, start, toastOn } from './lib.mjs';
+
+// Desde o 11.9c (D-088) a verba é o orçamento das Finanças: o ecrã das verbas das Compras é só de leitura, a recusa
+// vem do orçamento activo e os valores lêem-se na execução do orçamento (bens em stock: D1a).
 
 const OUT = process.argv[2];
 const S = String(Date.now() % 100000).padStart(5, '0');
@@ -12,10 +15,21 @@ const L = {};
 await step('preparar: centro de custo, fornecedor, conta bancária e duas requisições por aprovar (API)', async () => {
   await login(admin, 'admin@demo.invalid');
   L.tenantId = await admin.evaluate(() => localStorage.getItem('sg.tenantId'));
-  for (const f of ['procurement', 'inventory'])
+  for (const f of ['procurement', 'inventory', 'finance', 'accounting'])
     await api('PUT', `platform/tenants/${L.tenantId}/entitlements/${f}`, { enabled: true, reason: 'E2E do Prompt 09' });
+  await api('PUT', `platform/tenants/${L.tenantId}/entitlements/legal_entities.max`, { enabled: true, limitValue: 1000, reason: 'E2E do Prompt 09' });
   await admin.goto(`${BASE}/painel`);
-  L.le = await demoEntity(api);
+  L.le = await api('POST', 'organization/legal-entities', {
+    code: `V${S}`, legalName: `Entidade compras ${S}, Lda.`, taxId: `5${S}0910`, countryCode: 'AO', functionalCurrency: 'AOA',
+  });
+  const chart = await api('POST', 'accounting/charts', {
+    legalEntityId: L.le.id, code: `PV${S}`, name: `Plano ${S}`, jurisdiction: 'ao', baseModel: 'Estrutura própria de teste',
+  });
+  const c6 = await api('POST', 'accounting/accounts', { chartId: chart.id, code: '6', name: 'Gastos', level: 'CLASS', nature: 'EXPENSE', parentId: null });
+  L.expense = await api('POST', 'accounting/accounts', { chartId: chart.id, code: '62', name: 'Serviços', level: 'ACCOUNT', nature: 'EXPENSE', parentId: c6.id, postable: true });
+  L.fy = await api('POST', 'accounting/fiscal-years', {
+    legalEntityId: L.le.id, code: `${YEAR}-${S}`, startDate: `${YEAR}-01-01`, endDate: `${YEAR}-12-31`,
+  });
   for (const [t, c] of [
     ['PURCHASE_REQUISITION', 'RQ'], ['PURCHASE_ORDER', 'OB'], ['PURCHASE_RECEIPT', 'RB'], ['PURCHASE_INVOICE', 'FB'],
   ])
@@ -33,7 +47,7 @@ await step('preparar: centro de custo, fornecedor, conta bancária e duas requis
     code: `orcamento_${S}`, name: `orçamento ${S}`,
     permissionCodes: [
       'procurement.suppliers.approve', 'procurement.orders.approve', 'procurement.requisitions.approve',
-      'procurement.budgets.read', 'procurement.payables.read',
+      'procurement.budgets.read', 'procurement.payables.read', 'finance.budgets.read', 'finance.budgets.approve',
     ],
   });
   const m = members.find((x) => x.email === 'aprovacao@demo.invalid');
@@ -63,19 +77,32 @@ await step('preparar: centro de custo, fornecedor, conta bancária e duas requis
   L.r2 = await req('6', `Reserva de bombas ${S}`);
 });
 
-await step('verba do centro de custo pela navegação: 15 000,00 com bloqueio', async () => {
+await step('orçamento das Finanças de 15 000 com bloqueio (API); verbas das Compras só de leitura pela navegação', async () => {
+  const [o] = await api('GET', `finance/budgets/options?legalEntityId=${L.le.id}`);
+  const month = o.fiscalYears.find((y) => y.id === L.fy.id).periods.find((p) => p.startDate <= day(0) && day(0) <= p.endDate);
+  const b = await api('POST', 'finance/budgets', { legalEntityId: L.le.id, fiscalYearId: L.fy.id, code: `CP-${S}`, name: `Compras ${S}`, control: 'BLOCK' });
+  L.budgetId = b.id;
+  let v = b.versions[0];
+  v = await api('PUT', `finance/budget-versions/${v.id}/lines`, {
+    expectedVersion: v.version, lines: [{ accountId: L.expense.id, costCenterId: L.cc.id, periodId: month.id, amount: '15000' }],
+  });
+  v = await api('POST', `finance/budget-versions/${v.id}/submit`, { expectedVersion: v.version });
+  v = await L.api2('POST', `finance/budget-versions/${v.id}/approve`, { expectedVersion: v.version });
+  await L.api2('POST', `finance/budget-versions/${v.id}/activate`, { expectedVersion: v.version });
   await admin.getByRole('link', { name: 'Orçamento de compras' }).first().click();
   await admin.waitForURL(/\/compras\/orcamento$/);
-  await admin.getByTestId('bg-new').click();
-  await admin.getByTestId('bg-cc').selectOption(L.cc.id);
-  await admin.getByTestId('bg-amount').fill('15000');
-  await admin.getByTestId('bg-control').selectOption('BLOCK');
-  await admin.getByTestId('bg-save').click();
-  await toastOn(admin)(/Verba guardada/);
-  await admin.getByTestId(`bg-available-CC${S}`).filter({ hasText: '15 000,00' }).waitFor();
+  await admin.getByTestId('bg-moved').waitFor();
+  if (await admin.getByTestId('bg-new').count()) throw new Error('ainda há "Nova verba"');
 });
 
-await step('aprovar a requisição compromete a verba; a segunda passaria a verba e é recusada', async () => {
+const execution = async (p) => {
+  await p.goto(`${BASE}/financas/orcamentos/${L.budgetId}/execucao`);
+  await p.getByTestId('be-summary').waitFor();
+};
+const ccTotals = async () =>
+  (await api('GET', `finance/budgets/${L.budgetId}/report`)).costCenters.find((c) => c.costCenter.id === L.cc.id).totals;
+
+await step('aprovar a requisição compromete o orçamento; a segunda passaria o orçamento e é recusada', async () => {
   await appr.goto(`${BASE}/compras/requisicoes/${L.r1.id}`);
   await appr.getByTestId('rd-approve').click();
   await confirmOn(appr)('Aprovar');
@@ -83,15 +110,12 @@ await step('aprovar a requisição compromete a verba; a segunda passaria a verb
   await appr.goto(`${BASE}/compras/requisicoes/${L.r2.id}`);
   await appr.getByTestId('rd-approve').click();
   await confirmOn(appr)('Aprovar');
-  await appr.getByTestId('rd-error').getByText(/Passa a verba de compras/).waitFor();
+  await appr.getByTestId('rd-error').getByText(/Passa o orçamento/).waitFor();
   await appr.getByTestId('rd-status').filter({ hasText: /aprovação/i }).waitFor();
-  await appr.goto(`${BASE}/compras/orcamento`);
-  const row = appr.getByRole('row').filter({ hasText: `CC${S}` });
-  await row.getByText('10 000,00').first().waitFor();
-  await appr.getByTestId(`bg-available-CC${S}`).filter({ hasText: '5 000,00' }).waitFor();
-  if (await appr.getByTestId('bg-new').count()) throw new Error('leitor vê Nova verba');
-  await row.getByRole('button', { name: /Documentos de/ }).click();
-  await appr.getByTestId('bg-documents').getByText(/Requisição/).first().waitFor();
+  await execution(appr);
+  await appr.getByTestId(`be-cc-available-CC${S}`).filter({ hasText: '5 000,00' }).waitFor();
+  const t = await ccTotals();
+  if (t.committed !== '10000.00') throw new Error(`comprometido ${t.committed}`);
   await appr.screenshot({ path: `${OUT}/01-orcamento.png`, fullPage: true });
 });
 
@@ -103,9 +127,10 @@ await step('ordem, recepção e factura (API): a ordem tira à requisição o qu
   o = await api('POST', `procurement/orders/${o.id}/submit`, { expectedVersion: o.version });
   o = await L.api2('POST', `procurement/orders/${o.id}/approve`, { expectedVersion: o.version });
   o = await api('POST', `procurement/orders/${o.id}/issue`, { expectedVersion: o.version });
-  const b = (await api('GET', `procurement/budgets?fiscalYear=${YEAR}`)).find((x) => x.costCenter.id === L.cc.id);
-  if (b.committedRequisitions !== '4000.00' || b.committedOrders !== '6000.00')
-    throw new Error(`compromisso ${b.committedRequisitions} + ${b.committedOrders}`);
+  // 4 000 por encomendar na requisição + 6 000 da ordem: o mesmo valor não conta duas vezes.
+  const t = await ccTotals();
+  if (t.committed !== '10000.00' || t.available !== '5000.00')
+    throw new Error(`comprometido ${t.committed}, disponível ${t.available}`);
   let r = await api('POST', 'procurement/receipts', { orderId: o.id, lines: [{ orderLineId: o.lines[0].id, quantity: '6' }] });
   await api('POST', `procurement/receipts/${r.id}/confirm`, { expectedVersion: r.version });
   let inv = await api('POST', 'procurement/invoices', {
@@ -149,11 +174,12 @@ await step('obrigação a pagar pela factura e pela navegação; pagamento parci
   if (await appr.getByTestId('py-pay').count()) throw new Error('leitor vê Registar pagamento');
 });
 
-await step('o realizado entra na verba e a ordem facturada sai do comprometido', async () => {
-  await admin.goto(`${BASE}/compras/orcamento`);
-  const row = admin.getByRole('row').filter({ hasText: `CC${S}` });
-  await row.getByText('6 000,00').first().waitFor();
-  await admin.getByTestId(`bg-available-CC${S}`).filter({ hasText: '5 000,00' }).waitFor();
+await step('a factura de bens em stock tira a ordem do comprometido e não é gasto (D1a): disponível 11 000', async () => {
+  await execution(admin);
+  await admin.getByTestId(`be-cc-available-CC${S}`).filter({ hasText: '11 000,00' }).waitFor();
+  const t = await ccTotals();
+  if (t.committed !== '4000.00' || t.inTransit !== '0.00' || t.actual !== '0.00')
+    throw new Error(`comprometido ${t.committed}, trânsito ${t.inTransit}, realizado ${t.actual}`);
 });
 
 await step('telemóvel (390 px): obrigação sem deslocamento horizontal', async () => {

@@ -298,37 +298,29 @@ async function setup(client: any) {
 test.group('Compras | orçamento, obrigação a pagar e contabilidade (9.10)', (group) => {
   group.each.setup(() => cleanDatabase())
 
-  test('compromisso por centro de custo sem duplo bloqueio; verba com bloqueio; realizado na factura', async ({
+  test('compromisso por centro de custo sem duplo bloqueio; verba antiga com bloqueio (recurso, D5a); realizado na factura', async ({
     client,
     assert,
   }) => {
     const x = await setup(client)
     const B = x.buyer
-    // Verba: só quem gere o orçamento da entidade do centro de custo.
-    assert.equal(
-      code(await B.post(BG, { costCenterId: x.cc.id, fiscalYear: YEAR, amount: '15000' })),
-      'OUT_OF_SCOPE'
+    // Desde o 11.9c (D-088) as verbas do 9.10 são só de leitura: criar e alterar dá 409 (o orçamento é das Finanças).
+    for (const who of [x.api, B, x.other])
+      assert.equal(
+        code(await who.post(BG, { costCenterId: x.cc.id, fiscalYear: YEAR, amount: '15000' })),
+        'BUDGET_MOVED_TO_FINANCE'
+      )
+    // A verba que já existia (dados anteriores ao 11.9c) continua a valer como recurso sem orçamento das Finanças (D5a).
+    await owner().rawQuery(
+      `insert into procurement_budgets (tenant_id, legal_entity_id, cost_center_id, fiscal_year, amount, control)
+       values (?, ?, ?, ?, 15000, 'BLOCK')`,
+      [x.L.s.tenantId, x.le.id, x.cc.id, YEAR]
     )
-    assert.equal(
-      code(await x.other.post(BG, { costCenterId: x.cc.id, fiscalYear: YEAR, amount: '15000' })),
-      'OUT_OF_SCOPE'
-    )
-    assert.includeMembers(
-      details(
-        await x.api.post(BG, {
-          costCenterId: x.cc.id,
-          fiscalYear: 1990,
-          amount: '-1',
-          control: 'X',
-        })
-      ),
-      ['INVALID', 'INVALID', 'INVALID']
-    )
-    let bg = ok(await x.api.post(BG, { costCenterId: x.cc.id, fiscalYear: YEAR, amount: '15000' }))
+    const bg = ok(await x.api.get(BG), 200)[0]
     assert.deepInclude(bg, { amount: '15000.00', control: 'BLOCK', available: '15000.00' })
     assert.equal(
-      code(await x.api.post(BG, { costCenterId: x.cc.id, fiscalYear: YEAR, amount: '1' })),
-      'BUDGET_EXISTS'
+      code(await x.api.put(`${BG}/${bg.id}`, { expectedVersion: bg.version, amount: '1' })),
+      'BUDGET_MOVED_TO_FINANCE'
     )
     // Requisição aprovada compromete 10 × 1 000.
     const r1 = await x.requisition('10', '1000')
@@ -374,15 +366,8 @@ test.group('Compras | orçamento, obrigação a pagar e contabilidade (9.10)', (
     assert.include(blocked.body().error.message, '600.00')
     assert.equal(ok(await x.api.get(`${P}/requisitions/${r2.id}`), 200).status, 'PENDING_APPROVAL')
     assert.equal((await budget()).available, '4400.00')
-    // Só avisar: passa e o disponível fica negativo.
-    bg = ok(
-      await x.api.put(`${BG}/${bg.id}`, {
-        expectedVersion: bg.version,
-        amount: '15000',
-        control: 'WARN',
-      }),
-      200
-    )
+    // Só avisar (verba antiga alterada directamente, como dado histórico): passa e o disponível fica negativo.
+    await owner().rawQuery(`update procurement_budgets set control = 'WARN' where id = ?`, [bg.id])
     ok(await x.approveReq(r2), 200)
     assert.deepInclude(await budget(), {
       committedRequisitions: '9000.00',

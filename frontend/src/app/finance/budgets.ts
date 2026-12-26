@@ -16,7 +16,9 @@ import {
   type BudgetDetail,
   type BudgetListRow,
   type BudgetOptions,
+  type BudgetSettings,
   CONTROL_LABEL,
+  MISSING_POLICY,
   VERSION_STATUS,
   versionTone,
 } from './budgets-model';
@@ -44,6 +46,15 @@ import {
       subtitle="Orçamento por entidade e exercício, em versões aprovadas por outra pessoa; o realizado vem do razão."
       feature="finance"
     >
+      <button
+        actions
+        type="button"
+        class="btn-secondary"
+        data-testid="bg-policy"
+        (click)="openPolicy()"
+      >
+        Compras sem orçamento
+      </button>
       @if (canManage()) {
         <button actions type="button" class="btn-primary" data-testid="bg-new" (click)="openNew()">
           Novo orçamento
@@ -175,6 +186,67 @@ import {
         </button>
       </div>
     </app-modal>
+
+    <app-modal title="Compras sem orçamento" [open]="policyOpen()" (closed)="policyOpen.set(false)">
+      <app-error-alert [error]="policyAct.error()" [showDetails]="true" />
+      <p class="mb-3 text-sm text-muted">
+        Vale quando o exercício não tem orçamento das Finanças activo nem fechado e o centro de
+        custo não tem verba antiga das Compras.
+      </p>
+      <div class="space-y-3">
+        <app-field label="Entidade" [required]="true">
+          <select
+            appControl
+            class="input"
+            name="ple"
+            data-testid="bp-le"
+            [ngModel]="policyLe"
+            (ngModelChange)="pickPolicyEntity($event)"
+          >
+            <option value="">—</option>
+            @for (e of policyEntities(); track e.legalEntity.id) {
+              <option [value]="e.legalEntity.id">
+                {{ e.legalEntity.code }} — {{ e.legalEntity.name }}
+              </option>
+            }
+          </select>
+        </app-field>
+        @if (policy(); as p) {
+          <app-field
+            label="Ao comprometer sem orçamento"
+            [error]="policyAct.field('missingBudgetPolicy')"
+            [hint]="p.canManage ? null : 'Só quem aprova orçamentos desta entidade altera.'"
+          >
+            <select
+              appControl
+              class="input"
+              name="policy"
+              data-testid="bp-policy"
+              [(ngModel)]="policyValue"
+              [disabled]="!p.canManage"
+            >
+              <option value="ALLOW">{{ missing('ALLOW') }}</option>
+              <option value="WARN">{{ missing('WARN') }}</option>
+              <option value="BLOCK">{{ missing('BLOCK') }}</option>
+            </select>
+          </app-field>
+        }
+      </div>
+      <div footer class="flex justify-end gap-2">
+        <button type="button" class="btn-secondary" (click)="policyOpen.set(false)">Fechar</button>
+        @if (policy()?.canManage) {
+          <button
+            type="button"
+            class="btn-primary"
+            data-testid="bp-save"
+            [disabled]="policyAct.busy()"
+            (click)="savePolicy()"
+          >
+            Guardar
+          </button>
+        }
+      </div>
+    </app-modal>
   `,
 })
 export class FinanceBudgets {
@@ -196,6 +268,13 @@ export class FinanceBudgets {
   protected readonly control = (s: string) => CONTROL_LABEL[s] ?? s;
   protected readonly canManage = computed(() => this.workspace.canAny('finance.budgets.manage'));
   protected f = { legalEntityId: '', fiscalYearId: '', code: '', name: '', control: 'BLOCK' };
+  protected readonly policyOpen = signal(false);
+  protected readonly policyEntities = signal<BudgetOptions[]>([]);
+  protected readonly policy = signal<BudgetSettings | null>(null);
+  protected readonly policyAct = new Action();
+  protected readonly missing = (p: string) => MISSING_POLICY[p] ?? p;
+  protected policyLe = '';
+  protected policyValue = 'ALLOW';
   protected readonly columns: Column<BudgetListRow>[] = [
     { key: 'entity', label: 'Entidade', value: (b) => b.legalEntity.code },
     { key: 'year', label: 'Exercício', value: (b) => b.fiscalYear.code },
@@ -218,6 +297,40 @@ export class FinanceBudgets {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  protected async openPolicy() {
+    this.policyAct.error.set(null);
+    this.policy.set(null);
+    this.policyLe = '';
+    this.policyEntities.set(
+      await this.api.get<BudgetOptions[]>('finance/budgets/options').catch(() => []),
+    );
+    this.policyOpen.set(true);
+  }
+  protected async pickPolicyEntity(le: string) {
+    this.policyLe = le;
+    this.policy.set(null);
+    if (!le) return;
+    const p = await this.policyAct.run(() =>
+      this.api.get<BudgetSettings>('finance/budget-settings', { legalEntityId: le }),
+    );
+    if (!p) return;
+    this.policy.set(p);
+    this.policyValue = p.missingBudgetPolicy;
+  }
+  protected async savePolicy() {
+    const p = this.policy()!;
+    const r = await this.policyAct.run(() =>
+      this.api.put<BudgetSettings>('finance/budget-settings', {
+        legalEntityId: p.legalEntity.id,
+        missingBudgetPolicy: this.policyValue,
+        expectedVersion: p.version,
+      }),
+    );
+    if (!r) return;
+    this.policy.set(r);
+    this.toasts.show('Política guardada.');
   }
 
   protected async openNew() {

@@ -2307,6 +2307,29 @@ export class FinanceBudgetLineSchema extends BaseModel {
   declare versionId: string
 }
 
+export class FinanceBudgetSettingSchema extends BaseModel {
+  static $columns = ['createdAt', 'createdBy', 'id', 'legalEntityId', 'missingBudgetPolicy', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = FinanceBudgetSettingSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare legalEntityId: string
+  @column()
+  declare missingBudgetPolicy: string
+  @column()
+  declare tenantId: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
 export class FinanceBudgetVersionSchema extends BaseModel {
   static $columns = ['activatedAt', 'activatedBy', 'activationOverruns', 'basedOnVersionId', 'budgetId', 'control', 'createdAt', 'createdBy', 'currency', 'decidedAt', 'decidedBy', 'decisionReason', 'endedAt', 'id', 'number', 'reason', 'status', 'submittedAt', 'submittedBy', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
   $columns = FinanceBudgetVersionSchema.$columns

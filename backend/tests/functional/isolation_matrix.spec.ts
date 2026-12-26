@@ -2455,6 +2455,18 @@ test.group('isolamento | matriz entre empresas', (group) => {
       ],
       ['GET orçamentos de A', B.get(`/api/v1/finance/budgets?legalEntityId=${a.le.id}`)],
       [
+        'política de orçamento de A',
+        B.get(`/api/v1/finance/budget-settings?legalEntityId=${a.le.id}`),
+      ],
+      [
+        'alterar a política de orçamento de A',
+        B.put('/api/v1/finance/budget-settings', {
+          legalEntityId: a.le.id,
+          missingBudgetPolicy: 'BLOCK',
+          expectedVersion: 0,
+        }),
+      ],
+      [
         'opções de orçamento de A',
         B.get(`/api/v1/finance/budgets/options?legalEntityId=${a.le.id}`),
       ],

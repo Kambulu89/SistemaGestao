@@ -1,7 +1,7 @@
 # Relatório — Prompt 11 (finanças, tesouraria, bancos, crédito e orçamentos)
 
-Estado: **Prompt 11 em curso** — 11.1 a 11.8, 11.9a e 11.9b feitos, no branch `claude/pensive-clarke-5gm075`. Decisões
-D-073 a D-077 e D-081 a D-087.
+Estado: **Prompt 11 em curso** — 11.1 a 11.9 feitos (11.9 em 11.9a, 11.9b e 11.9c), no branch
+`claude/pensive-clarke-5gm075`. Decisões D-073 a D-077 e D-081 a D-088.
 
 O Prompt 11 não traz sub-blocos: pede o inventário AS-IS, o TO-BE com as dependências, uma proposta de sub-blocos e o
 primeiro bloco viável de ponta a ponta. Esta é essa proposta.
@@ -1165,3 +1165,68 @@ Decisão D-087. Branch recomeçado do `main` (`66de280`). O controlo das Compras
   se o mesmo gasto for lançado de novo à mão (sem ligação à factura), conta duas vezes até a factura ser tratada. A
   reconciliação mostra a factura como "Lançamento estornado / em trânsito". Falta decidir como se volta a contabilizar
   uma factura estornada (novo evento ligado à factura, ou nota de crédito nas Compras).
+
+## 11.9c Orçamentos: controlo das Compras
+
+Decisão D-088. Base: o commit do 11.9b (`3664a74`; o PR #9 ainda estava aberto quando o bloco começou).
+
+### Decisões do utilizador sobre as pendências do 11.9b
+
+- **Factura com o lançamento estornado:** nunca um lançamento manual avulso. Erro só contabilístico (conta, centro de
+  custo, período) → novo evento ligado à factura; factura anulada ou corrigida comercialmente → nota de crédito nas
+  Compras. A reconciliação já mostra estas facturas como "Lançamento estornado" e "Em trânsito"; falta o fluxo de novo
+  evento ligado à factura (registado para o bloco de fecho 11.11).
+- **Numeração:** 11.10 continua a ser a previsão de tesouraria (`CashForecast`, `ForecastScenario`); 11.11 é o bloco de
+  fecho das Finanças (`FinancialPeriod`, `ReconciliationSession` do 11.6, re-contabilização ligada à factura e a suite
+  E2E completa) antes do Prompt 12. O painel, o conector bancário e o QA do plano original ficam para esse fecho ou
+  para decidir nessa altura.
+- **CSV:** confirmado e coberto por teste (`export_csv_injection.spec.ts`): os textos começados por `=`, `+`, `-`, `@`,
+  tabulação ou retorno saem com apóstrofo; os números (também negativos) saem como números.
+
+### Modelo e migração (`0078_create_finance_budget_settings`)
+
+- `finance_budget_settings`: política por entidade para compras sem orçamento (ALLOW, WARN, BLOCK; sem linha = ALLOW).
+
+### Regras e API
+
+- Porta `#shared/budget_gate` registada pelas Finanças; as Compras consultam-na em `syncCommitments` (só nos aumentos
+  por decisão) com a precedência orçamento das Finanças (fechado/activo) > verba do 9.10 > política da entidade, pelo
+  aumento líquido do centro de custo na transacção.
+- Erros: `BUDGET_CLOSED`, `BUDGET_EXCEEDED` (com o código do orçamento), `NO_BUDGET`, `BUDGET_MOVED_TO_FINANCE`.
+- `GET/PUT /api/v1/finance/budget-settings`.
+
+### Interface
+
+- Orçamentos (Finanças): "Compras sem orçamento" — escolher a entidade, ver e (com `finance.budgets.approve`) mudar a
+  política.
+- Orçamento de compras (Compras): só de leitura, com o aviso e a ligação para os orçamentos das Finanças.
+
+### Testes e evidências
+
+- Funcionais `finance_budget_control.spec.ts` (5): orçamento activo manda sobre a verba antiga (BLOCK recusa com o
+  código do orçamento e deixa a requisição por aprovar; revisão WARN deixa passar e regista); orçamento fechado
+  (recusa com WARN, a ordem que converte uma requisição aprovada passa, a ordem acima do aprovado é recusada, cancelar
+  liberta); sem orçamento (ALLOW por omissão, política com RBAC e validação, BLOCK → `NO_BUDGET`, verba antiga decide
+  quando existe, orçamento em rascunho não conta, WARN regista; outra entidade 404); concorrência (duas aprovações de
+  2 000 em paralelo com 3 000 de orçamento: 200 + 409, comprometido 2 000); verbas antigas 409 sem mexer nos dados.
+- Unitário `export_csv_injection.spec.ts`; `architecture` com a regra "Compras não importam Finanças".
+- `procurement_finance.spec.ts` (9.10) adaptado com justificação: criar/alterar verbas dá 409; a verba passa a ser
+  dado histórico inserido directamente; o resto do fluxo (compromisso sem duplo bloqueio, BLOCK, WARN, realizado)
+  fica igual e prova o recurso D5a.
+- `procurement_lifecycle.spec.ts` (QA 9.12) adaptado: a verba do ciclo completo é dado histórico; a corrida
+  "verbas duplicadas em simultâneo" passou a ser sobre os orçamentos das Finanças (mesma entidade e exercício em
+  paralelo: 201 + 409 `BUDGET_EXISTS`, nunca 500), que os substituem.
+- `isolation_matrix` com a política de outra empresa (ver e alterar: 404); a verba alheia continua 404.
+- **Defeito apanhado pela matriz de isolamento e corrigido:** alterar uma verba de outra empresa passou a dar 409 em
+  vez de 404 (revelava que existia); agora verifica a visibilidade antes de recusar.
+- Browser `p1113` (5 passos), três vezes sem erros na consola: requisição de 1 500 recusada no ecrã pelo orçamento de
+  1 000 (passa em 500) e continua por aprovar; política mudada para "avisar"; verbas das Compras só de leitura com a
+  ligação; telemóvel sem deslocamento horizontal.
+- `p0910` adaptado ao orçamento das Finanças (entidade própria, orçamento activo, recusa "Passa o orçamento",
+  valores pela execução; a factura de bens em stock deixa o disponível em 11 000 — D1a). Regressão sem falhas:
+  `p0910`, `p0902`, `p1111`, `p1112`.
+
+### Pendências (bloco de fecho 11.11)
+
+- Re-contabilização de uma factura com o lançamento estornado por um novo evento ligado à factura.
+- `FinancialPeriod` (P1-4), `ReconciliationSession` (11.6) e a suite E2E completa.
