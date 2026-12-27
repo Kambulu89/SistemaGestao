@@ -1,7 +1,7 @@
 # Relatório — Prompt 11 (finanças, tesouraria, bancos, crédito e orçamentos)
 
-Estado: **Prompt 11 em curso** — 11.1 a 11.9 e 11.10a feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073
-a D-077 e D-081 a D-089.
+Estado: **Prompt 11 em curso** — 11.1 a 11.9, 11.10a e 11.10b feitos, no branch `claude/pensive-clarke-5gm075`. Decisões
+D-073 a D-077 e D-081 a D-090.
 
 O Prompt 11 não traz sub-blocos: pede o inventário AS-IS, o TO-BE com as dependências, uma proposta de sub-blocos e o
 primeiro bloco viável de ponta a ponta. Esta é essa proposta.
@@ -1291,3 +1291,65 @@ Decisão D-089. Branch recomeçado do `main` (`5e5e897`).
 
 - **11.10b:** cenários (atrasos, taxa de cobrança, exclusões, linhas manuais), versões publicadas fixas e comparação.
 - **11.10c:** previsto vs real, alerta de saldo mínimo, exportação CSV.
+
+## 11.10b Cenários da previsão e versões publicadas
+
+Decisão D-090. Branch recomeçado do `main` (`9d51791`, merge do PR #11).
+
+### Modelo e migração (`0080_create_finance_forecast_scenarios`)
+
+- `finance_forecast_scenarios` (ForecastScenario): código único por entidade, atraso dos recebimentos (0–365 dias),
+  percentagem de cobrança (`numeric(7,4)`, 0–100), fontes excluídas (lista fechada na base), notas, activo/arquivado.
+- `finance_forecast_scenario_lines`: linhas manuais (data, entrada/saída, moeda, valor > 0, descrição).
+- `finance_cash_forecasts` (CashForecast): versão fixa com a fotografia em `jsonb`, saldo real, saldo mais baixo,
+  `published_by`/`published_at`; número único por entidade e cenário (`NULLS NOT DISTINCT`); gatilho que recusa
+  alterar ou apagar.
+
+### Backend
+
+- Domínio puro (`finance/domain/forecast.ts`): `parseRate`, `collected`, `applyScenario` (exclusões, atraso e cobrança
+  só nos recebimentos de clientes, linhas manuais intactas, "depois do horizonte" e "não cobrado" contados).
+- `FinanceForecastScenarioService`: cenários (criar, alterar com linhas, arquivar), previsão do cenário, publicação
+  (bloqueio + chave única, auditoria), versões, comparação. Reutiliza o cálculo da base sem o duplicar.
+- Permissão nova `finance.forecast.publish`.
+
+### API (`/api/v1/finance/forecast`)
+
+- `GET/POST scenarios`, `GET/PUT scenarios/:id`, `POST scenarios/:id/archive`, `GET scenarios/:id/evaluate`,
+  `GET compare?legalEntityId&scenarioIds&versionIds`, `GET/POST versions`, `GET versions/:id`.
+
+### Interface
+
+- **Cenários da previsão** (`/financas/previsao/cenarios`, ligação também no ecrã da previsão base): cenários com
+  pressupostos resumidos; formulário com atraso, cobrança, fontes excluídas e linhas manuais em qualquer moeda;
+  previsão do cenário (saldo real, saldo previsto mais baixo, não cobrado, depois do horizonte, fontes excluídas, grelha
+  e sem taxa); publicar a base ou um cenário com confirmação; versões publicadas; comparação lado a lado com o saldo
+  real de cada coluna e a data à parte dos saldos previstos; estados a carregar, vazio e erro.
+
+### Testes e evidências
+
+- Unitários `finance_forecast_scenario_domain.spec.ts` (3): percentagem 0–100 com 4 casas e arredondamento; atraso
+  que muda de semana e de mês (S13 → resto de Janeiro) e que sai do horizonte (contado); cobrança só nos recebimentos
+  de clientes, exclusão de fontes e linhas manuais intactas.
+- Funcionais `finance_forecast_scenarios.spec.ts` (3):
+  - pressupostos inválidos 422; atraso de 30 dias com cobrança 87,5 % (875,00 noutra semana; 291,66 depois do
+    horizonte; não cobrado 166,67); salários sem atraso nem corte; exclusão de fontes contada; linha em USD sem taxa
+    listada e, com taxa, convertida sem corte; nada real é gravado;
+  - publicação: fotografia com pressupostos, linhas, taxa do EUR e auditoria; depois de liquidar parte do título,
+    criar outro, abrir outra caixa e editar o cenário, a versão continua igual; `UPDATE`/`DELETE` directos recusados
+    pela base; 4 publicações da base e 3 do cenário em paralelo → 1..4 sem colisões; comparação com o saldo real de
+    cada coluna; arquivado não se altera nem se publica;
+  - permissões: leitor consulta e compara; gestor prepara e não publica; publicador publica (P5a) e não prepara;
+    outra entidade 404; cenário de outra entidade recusado na publicação e na comparação.
+- `isolation_matrix` com as 10 operações; `routes_protection` com as 10 rotas.
+- Frontend: `forecast-scenarios-model.spec.ts`.
+- Browser `p1115` (6 passos), três vezes sem erros na consola: criar o cenário no ecrã com linhas em AOA e CHF, ver a
+  previsão (CHF sem taxa listado), publicar o cenário e a base, editar depois e comparar (versão com 5 000, cenário com
+  7 000), telemóvel. Regressão: `p1114` (11.10a), `p1112`, `p1101`, `p0910` sem falhas.
+- `p1113` (11.9c) falha num passo por um limite que já existia: a lista de entidades do orçamento sem filtro pára em
+  50 e a base `app_audit` tem 58. Não é deste bloco; ficou como tarefa à parte.
+
+### Pendências
+
+- **11.10c:** previsto vs real, alerta de saldo mínimo, exportação CSV.
+- Lista de entidades do orçamento limitada a 50 (tarefa sugerida).

@@ -9,7 +9,8 @@ describe('previsão de tesouraria (modelo)', () => {
     expect(r.inflows.map((x) => x.category)).toEqual(['RECEIVABLE']);
     expect(r.outflows.map((x) => x.category)).toEqual(['BATCH']);
     expect(CATEGORY_LABEL['RECEIVABLE_OVERDUE']).toContain('vencido');
-    expect(Object.keys(LEVEL_LABEL)).toHaveLength(5);
+    expect(Object.keys(LEVEL_LABEL)).toHaveLength(6); // 5 fontes da base + linha manual de cenário (11.10b)
+    expect(CATEGORY_LABEL['MANUAL_OUT']).toContain('manuais');
     expect(isNegative('-1.00')).toBe(true);
     expect(isNegative('1.00')).toBe(false);
   });

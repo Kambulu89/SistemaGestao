@@ -110,7 +110,8 @@ export function budgetResidual(budget: bigint, alreadyActual: bigint, documents:
 }
 
 export interface ForecastItem {
-  level: 1 | 2 | 3 | 4 | 5
+  /** 1–5 fontes da base (D-089); 6 linha manual de cenário (D-090). */
+  level: 1 | 2 | 3 | 4 | 5 | 6
   category: string
   direction: 'IN' | 'OUT'
   date: string
@@ -187,5 +188,100 @@ export function aggregate(periods: ForecastPeriod[], opening: bigint, items: For
     summary,
     overdue: { inflow: money(overdueIn), outflow: money(overdueOut) },
     lowest: lowestIndex < 0 ? null : { key: periods[lowestIndex].key, closing: money(lowestValue) },
+  }
+}
+
+/* ------------------------------------------------------------------ cenários (11.10b, D-090) */
+
+/** Fontes que um cenário pode excluir e as categorias de cada uma. */
+export const SCENARIO_SOURCES: Record<string, string[]> = {
+  PAYMENTS: ['PAYMENT_IN', 'PAYMENT_OUT', 'BATCH'],
+  TITLES: ['RECEIVABLE', 'RECEIVABLE_OVERDUE', 'PAYABLE', 'PAYROLL', 'PAYABLE_OVERDUE'],
+  SALES_ORDERS: ['SALES_ORDER'],
+  PURCHASE_ORDERS: ['PURCHASE_ORDER'],
+  RECURRING: ['RECURRING'],
+  BUDGET: ['BUDGET_REVENUE', 'BUDGET_EXPENSE'],
+}
+/** Recebimentos de clientes: os únicos a que o atraso e a percentagem de cobrança se aplicam. */
+export const CUSTOMER_RECEIPTS = new Set([
+  'RECEIVABLE',
+  'RECEIVABLE_OVERDUE',
+  'SALES_ORDER',
+  'RECURRING',
+])
+
+export interface ScenarioAssumptions {
+  delayDays: number
+  /** Percentagem com 4 casas (100 % = 1 000 000). */
+  collectionRate: bigint
+  excludedSources: string[]
+}
+
+/** Percentagem de cobrança (texto 0–100, até 4 casas) → inteiro com 4 casas; null se inválida. */
+export function parseRate(raw: unknown): bigint | null {
+  const s =
+    typeof raw === 'number'
+      ? String(raw)
+      : typeof raw === 'string'
+        ? raw.trim().replace(',', '.')
+        : ''
+  if (!/^\d{1,3}(\.\d{1,4})?$/.test(s)) return null
+  const [i, f = ''] = s.split('.')
+  const v = BigInt(i) * 10_000n + BigInt((f + '0000').slice(0, 4))
+  return v > 1_000_000n ? null : v
+}
+export const rateText = (v: bigint) => `${v / 10_000n}.${(v % 10_000n).toString().padStart(4, '0')}`
+
+/** Parte cobrada (cêntimos) arredondada a metade para cima. */
+export function collected(cents: bigint, rate: bigint) {
+  const n = cents * rate
+  const d = 1_000_000n
+  return n / d + ((n % d) * 2n >= d ? 1n : 0n)
+}
+
+/**
+ * Aplica um cenário à previsão base (sem tocar em nada real): exclui fontes; nos recebimentos de clientes adia a data
+ * e aplica a percentagem de cobrança; junta as linhas manuais (que não sofrem nenhum dos dois). O que passa a cair
+ * depois do horizonte não desaparece: fica contado em `beyond`. O não cobrado fica em `uncollected`.
+ */
+export function applyScenario<T extends ForecastItem & { periodKey: string | null }>(
+  periods: ForecastPeriod[],
+  base: T[],
+  a: ScenarioAssumptions,
+  manual: T[]
+) {
+  const excludedCategories = new Set(a.excludedSources.flatMap((s) => SCENARIO_SOURCES[s] ?? []))
+  const items: T[] = []
+  let uncollected = 0n
+  const excluded = { count: 0, inflow: 0n, outflow: 0n }
+  for (const it of base) {
+    if (excludedCategories.has(it.category)) {
+      excluded.count++
+      if (it.direction === 'IN') excluded.inflow += it.functional
+      else excluded.outflow += it.functional
+      continue
+    }
+    if (!CUSTOMER_RECEIPTS.has(it.category)) {
+      items.push(it)
+      continue
+    }
+    const date = a.delayDays > 0 ? addDays(it.date, a.delayDays) : it.date
+    const value = collected(it.functional, a.collectionRate)
+    uncollected += it.functional - value
+    if (value <= 0n) continue
+    const i = periodOf(periods, date)
+    items.push({ ...it, date, functional: value, periodKey: i < 0 ? null : periods[i].key })
+  }
+  for (const m of manual) items.push(m)
+  const beyond = items.filter((x) => x.periodKey === null)
+  return {
+    items,
+    uncollected,
+    excluded,
+    beyond: {
+      count: beyond.length,
+      inflow: beyond.filter((x) => x.direction === 'IN').reduce((s, x) => s + x.functional, 0n),
+      outflow: beyond.filter((x) => x.direction === 'OUT').reduce((s, x) => s + x.functional, 0n),
+    },
   }
 }

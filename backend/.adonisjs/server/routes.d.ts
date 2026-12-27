@@ -820,6 +820,16 @@ export type ScannedRoutes = {
     'finance_forecast.items': { paramsTuple?: []; params?: {} }
     'finance_forecast.settings': { paramsTuple?: []; params?: {} }
     'finance_forecast.update_settings': { paramsTuple?: []; params?: {} }
+    'finance_forecast_scenarios.index': { paramsTuple?: []; params?: {} }
+    'finance_forecast_scenarios.store': { paramsTuple?: []; params?: {} }
+    'finance_forecast_scenarios.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_forecast_scenarios.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_forecast_scenarios.archive': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_forecast_scenarios.evaluate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_forecast_scenarios.compare': { paramsTuple?: []; params?: {} }
+    'finance_forecast_scenarios.versions': { paramsTuple?: []; params?: {} }
+    'finance_forecast_scenarios.publish': { paramsTuple?: []; params?: {} }
+    'finance_forecast_scenarios.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_budgets.settings': { paramsTuple?: []; params?: {} }
     'finance_budgets.update_settings': { paramsTuple?: []; params?: {} }
     'finance_budgets.index': { paramsTuple?: []; params?: {} }
@@ -1206,6 +1216,12 @@ export type ScannedRoutes = {
     'finance_forecast.show': { paramsTuple?: []; params?: {} }
     'finance_forecast.items': { paramsTuple?: []; params?: {} }
     'finance_forecast.settings': { paramsTuple?: []; params?: {} }
+    'finance_forecast_scenarios.index': { paramsTuple?: []; params?: {} }
+    'finance_forecast_scenarios.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_forecast_scenarios.evaluate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_forecast_scenarios.compare': { paramsTuple?: []; params?: {} }
+    'finance_forecast_scenarios.versions': { paramsTuple?: []; params?: {} }
+    'finance_forecast_scenarios.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_budgets.settings': { paramsTuple?: []; params?: {} }
     'finance_budgets.index': { paramsTuple?: []; params?: {} }
     'finance_budgets.options': { paramsTuple?: []; params?: {} }
@@ -1554,6 +1570,12 @@ export type ScannedRoutes = {
     'finance_forecast.show': { paramsTuple?: []; params?: {} }
     'finance_forecast.items': { paramsTuple?: []; params?: {} }
     'finance_forecast.settings': { paramsTuple?: []; params?: {} }
+    'finance_forecast_scenarios.index': { paramsTuple?: []; params?: {} }
+    'finance_forecast_scenarios.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_forecast_scenarios.evaluate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_forecast_scenarios.compare': { paramsTuple?: []; params?: {} }
+    'finance_forecast_scenarios.versions': { paramsTuple?: []; params?: {} }
+    'finance_forecast_scenarios.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_budgets.settings': { paramsTuple?: []; params?: {} }
     'finance_budgets.index': { paramsTuple?: []; params?: {} }
     'finance_budgets.options': { paramsTuple?: []; params?: {} }
@@ -1971,6 +1993,9 @@ export type ScannedRoutes = {
     'finance_collections.generate': { paramsTuple?: []; params?: {} }
     'finance_collections.done': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_collections.cancel_action': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_forecast_scenarios.store': { paramsTuple?: []; params?: {} }
+    'finance_forecast_scenarios.archive': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'finance_forecast_scenarios.publish': { paramsTuple?: []; params?: {} }
     'finance_budgets.store': { paramsTuple?: []; params?: {} }
     'finance_budgets.revise': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_budgets.close': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -2127,6 +2152,7 @@ export type ScannedRoutes = {
     'fiscal.set_rounding': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
     'fiscal_integration.update_settings': { paramsTuple: [ParamValue]; params: {'legalEntityId': ParamValue} }
     'finance_forecast.update_settings': { paramsTuple?: []; params?: {} }
+    'finance_forecast_scenarios.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'finance_budgets.update_settings': { paramsTuple?: []; params?: {} }
     'finance_budgets.save_lines': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'reconciliation.rules': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

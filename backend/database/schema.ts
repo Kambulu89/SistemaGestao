@@ -2418,6 +2418,49 @@ export class FinanceBudgetSchema extends BaseModel {
   declare version: number
 }
 
+export class FinanceCashForecastSchema extends BaseModel {
+  static $columns = ['asOf', 'createdAt', 'createdBy', 'currency', 'horizonEnd', 'id', 'label', 'legalEntityId', 'lowestClosing', 'number', 'opening', 'publishedAt', 'publishedBy', 'scenarioId', 'snapshot', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = FinanceCashForecastSchema.$columns
+  @column.date()
+  declare asOf: DateTime
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column()
+  declare currency: string
+  @column.date()
+  declare horizonEnd: DateTime
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare label: string
+  @column()
+  declare legalEntityId: string
+  @column()
+  declare lowestClosing: string | null
+  @column()
+  declare number: number
+  @column()
+  declare opening: string
+  @column.dateTime()
+  declare publishedAt: DateTime
+  @column()
+  declare publishedBy: string
+  @column()
+  declare scenarioId: string | null
+  @column()
+  declare snapshot: any
+  @column()
+  declare tenantId: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
 export class FinanceCollectionActionSchema extends BaseModel {
   static $columns = ['action', 'closedAt', 'closedBy', 'createdAt', 'createdBy', 'daysThreshold', 'dueOn', 'id', 'instructions', 'legalEntityId', 'levelNo', 'policyVersionId', 'result', 'status', 'tenantId', 'titleId', 'updatedAt', 'updatedBy', 'version'] as const
   $columns = FinanceCollectionActionSchema.$columns
@@ -2523,6 +2566,72 @@ export class FinanceForecastExcludedAccountSchema extends BaseModel {
   declare id: string
   @column()
   declare legalEntityId: string
+  @column()
+  declare tenantId: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
+export class FinanceForecastScenarioLineSchema extends BaseModel {
+  static $columns = ['amount', 'createdAt', 'createdBy', 'currency', 'description', 'direction', 'flowDate', 'id', 'scenarioId', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = FinanceForecastScenarioLineSchema.$columns
+  @column()
+  declare amount: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column()
+  declare currency: string
+  @column()
+  declare description: string
+  @column()
+  declare direction: string
+  @column.date()
+  declare flowDate: DateTime
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare scenarioId: string
+  @column()
+  declare tenantId: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
+export class FinanceForecastScenarioSchema extends BaseModel {
+  static $columns = ['code', 'collectionRate', 'createdAt', 'createdBy', 'excludedSources', 'id', 'legalEntityId', 'name', 'notes', 'receivableDelayDays', 'status', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = FinanceForecastScenarioSchema.$columns
+  @column()
+  declare code: string
+  @column()
+  declare collectionRate: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column()
+  declare excludedSources: any
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare legalEntityId: string
+  @column()
+  declare name: string
+  @column()
+  declare notes: string | null
+  @column()
+  declare receivableDelayDays: number
+  @column()
+  declare status: string
   @column()
   declare tenantId: string
   @column.dateTime({ autoCreate: true, autoUpdate: true })

@@ -90,6 +90,8 @@ export interface ForecastEntity {
   name: string;
   currency: string;
   canManage: boolean;
+  /** Publica versões fixas (11.10b). */
+  canPublish?: boolean;
 }
 
 export interface ForecastSettings {
@@ -112,6 +114,8 @@ export const CATEGORY_LABEL: Record<string, string> = {
   RECURRING: 'Facturação recorrente (líquido)',
   BUDGET_REVENUE: 'Orçamento — rendimentos (líquido)',
   BUDGET_EXPENSE: 'Orçamento — gastos (líquido)',
+  MANUAL_IN: 'Linhas manuais — entradas',
+  MANUAL_OUT: 'Linhas manuais — saídas',
 };
 
 export const LEVEL_LABEL: Record<number, string> = {
@@ -120,6 +124,7 @@ export const LEVEL_LABEL: Record<number, string> = {
   3: 'Documento por facturar',
   4: 'Recorrência por gerar',
   5: 'Orçamento residual',
+  6: 'Linha manual do cenário',
 };
 
 export const isNegative = (v: string | null | undefined) => !!v && v.startsWith('-');

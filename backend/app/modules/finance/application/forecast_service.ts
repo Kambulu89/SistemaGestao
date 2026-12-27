@@ -38,20 +38,22 @@ import {
  *   da taxa no detalhe; sem taxa → fica de fora e é listado em "excluídos por falta de taxa".
  */
 
-const covers = (s: PermissionScope, le: string) => s.tenant || s.legalEntityIds.has(le)
+export const covers = (s: PermissionScope, le: string) => s.tenant || s.legalEntityIds.has(le)
 const today = () => new Date().toISOString().slice(0, 10)
 const max = (a: string, b: string) => (a > b ? a : b)
 
-async function scopesOf(scope: TenantScope) {
+export async function scopesOf(scope: TenantScope) {
   return {
     read: await permissionScope(scope, 'finance.forecast.read'),
     manage: await permissionScope(scope, 'finance.forecast.manage'),
+    publish: await permissionScope(scope, 'finance.forecast.publish'),
   }
 }
-type Scopes = Awaited<ReturnType<typeof scopesOf>>
-const canRead = (s: Scopes, le: string) => covers(s.read, le) || covers(s.manage, le)
+export type Scopes = Awaited<ReturnType<typeof scopesOf>>
+export const canRead = (s: Scopes, le: string) =>
+  covers(s.read, le) || covers(s.manage, le) || covers(s.publish, le)
 
-async function entityOf(scope: TenantScope, le: unknown, s: Scopes) {
+export async function entityOf(scope: TenantScope, le: unknown, s: Scopes) {
   if (typeof le !== 'string' || !isUuid(le) || !canRead(s, le)) throw ApiError.notFound()
   const e = (
     await scope.trx.rawQuery(
@@ -97,8 +99,10 @@ async function horizonEnd(scope: TenantScope, le: string, asOf: string) {
   )
 }
 
-/** Calcula a previsão base de uma entidade (sem gravar nada). */
-async function compute(scope: TenantScope, entity: Awaited<ReturnType<typeof entityOf>>) {
+export type ForecastEntity = Awaited<ReturnType<typeof entityOf>>
+
+/** Calcula a previsão base de uma entidade (sem gravar nada). Reutilizada pelos cenários e pela publicação. */
+export async function computeBase(scope: TenantScope, entity: ForecastEntity) {
   const t = scope.context.tenantId
   const le = entity.id
   const asOf = today()
@@ -444,10 +448,14 @@ async function compute(scope: TenantScope, entity: Awaited<ReturnType<typeof ent
     },
     excludedAccounts: [...excluded],
     openingCents: opening,
+    /** Taxas consultadas (moeda → taxa e data; `null` = sem taxa), incluindo as que os cenários pedirem depois. */
+    rates,
+    /** Converte um valor de outra moeda à mesma taxa usada na base (para as linhas manuais dos cenários). */
+    rateOf,
   }
 }
 
-const detailView = (d: ForecastDetail) => ({
+export const detailView = (d: ForecastDetail) => ({
   level: d.level,
   category: d.category,
   direction: d.direction,
@@ -472,7 +480,7 @@ export class FinanceForecastService {
   entities(context: TenantContext) {
     return runInTenant(context, async (scope) => {
       const s = await scopesOf(scope)
-      const all = [s.read, s.manage]
+      const all = [s.read, s.manage, s.publish]
       if (!all.some((x) => x.tenant) && !all.some((x) => x.legalEntityIds.size))
         throw ApiError.forbidden('OUT_OF_SCOPE', 'Não pode consultar a previsão de tesouraria.')
       const rows = (
@@ -489,6 +497,7 @@ export class FinanceForecastService {
           name: r.legal_name as string,
           currency: String(r.functional_currency).trim(),
           canManage: covers(s.manage, r.id),
+          canPublish: covers(s.publish, r.id),
         }))
     })
   }
@@ -498,7 +507,7 @@ export class FinanceForecastService {
     return runInTenant(context, async (scope) => {
       const s = await scopesOf(scope)
       const entity = await entityOf(scope, legalEntityId, s)
-      const x = await compute(scope, entity)
+      const x = await computeBase(scope, entity)
       const agg = aggregate(x.periods, x.openingCents, x.details)
       return {
         legalEntity: entity,
@@ -513,6 +522,7 @@ export class FinanceForecastService {
         excluded: { missingRate: x.missingRate, unpriced: x.unpriced, beyondHorizon: x.beyond },
         excludedAccounts: x.excludedAccounts.length,
         canManage: covers(s.manage, entity.id),
+        canPublish: covers(s.publish, entity.id),
       }
     })
   }
@@ -522,7 +532,7 @@ export class FinanceForecastService {
     return runInTenant(context, async (scope) => {
       const s = await scopesOf(scope)
       const entity = await entityOf(scope, f.legalEntityId, s)
-      const x = await compute(scope, entity)
+      const x = await computeBase(scope, entity)
       return x.details
         .filter((d) => (f.period ? d.periodKey === f.period : true))
         .filter((d) => (f.category ? d.category === f.category : true))

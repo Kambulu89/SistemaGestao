@@ -1222,8 +1222,27 @@ async function populate(client: any) {
       reconciledTx.id,
     ]
   )
+  // Cenário e versão publicada da previsão de A (11.10b), inseridos directamente (só interessa o isolamento).
+  const forecastScenario = (
+    await owner.rawQuery(
+      `insert into finance_forecast_scenarios (tenant_id, legal_entity_id, code, name) values (?, ?, 'ISO', 'Isolamento')
+       returning id`,
+      [tenant.id, le.id]
+    )
+  ).rows[0] as { id: string }
+  const cashForecast = (
+    await owner.rawQuery(
+      `insert into finance_cash_forecasts (tenant_id, legal_entity_id, scenario_id, number, label, as_of, horizon_end,
+         currency, opening, snapshot, published_by, published_at)
+       values (?, ?, null, 1, 'BASE v1', current_date, current_date + 365, 'AOA', 0, '{}'::jsonb, ?, now())
+       returning id`,
+      [tenant.id, le.id, admin.id]
+    )
+  ).rows[0] as { id: string }
   const audit = (await as(client, s).get('/api/v1/audit-events?limit=1')).body().data[0]
   return {
+    forecastScenario,
+    cashForecast,
     budget,
     budgetVersion,
     collectionPolicy,
@@ -2470,6 +2489,50 @@ test.group('isolamento | matriz entre empresas', (group) => {
           excludedAccountIds: [],
         }),
       ],
+      [
+        'cenários da previsão de A',
+        B.get(`/api/v1/finance/forecast/scenarios?legalEntityId=${a.le.id}`),
+      ],
+      [
+        'criar cenário na entidade de A',
+        B.post('/api/v1/finance/forecast/scenarios', {
+          legalEntityId: a.le.id,
+          code: 'X',
+          name: 'Cenário X',
+        }),
+      ],
+      ['cenário de A', B.get(`/api/v1/finance/forecast/scenarios/${a.forecastScenario.id}`)],
+      [
+        'alterar cenário de A',
+        B.put(`/api/v1/finance/forecast/scenarios/${a.forecastScenario.id}`, {
+          ...v,
+          name: 'Outro',
+        }),
+      ],
+      [
+        'arquivar cenário de A',
+        B.post(`/api/v1/finance/forecast/scenarios/${a.forecastScenario.id}/archive`, v),
+      ],
+      [
+        'previsão do cenário de A',
+        B.get(`/api/v1/finance/forecast/scenarios/${a.forecastScenario.id}/evaluate`),
+      ],
+      [
+        'comparar previsões de A',
+        B.get(`/api/v1/finance/forecast/compare?legalEntityId=${a.le.id}`),
+      ],
+      [
+        'versões publicadas de A',
+        B.get(`/api/v1/finance/forecast/versions?legalEntityId=${a.le.id}`),
+      ],
+      [
+        'publicar previsão de A',
+        B.post('/api/v1/finance/forecast/versions', {
+          legalEntityId: a.le.id,
+          scenarioId: a.forecastScenario.id,
+        }),
+      ],
+      ['versão publicada de A', B.get(`/api/v1/finance/forecast/versions/${a.cashForecast.id}`)],
       [
         'política de orçamento de A',
         B.get(`/api/v1/finance/budget-settings?legalEntityId=${a.le.id}`),

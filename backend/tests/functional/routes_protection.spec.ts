@@ -1100,6 +1100,26 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de finance.forecast.read/manage por entidade legal, verificado no serviço',
   'PUT /api/v1/finance/forecast/settings':
     'âmbito RBAC de finance.forecast.read/manage por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/forecast/scenarios':
+    'âmbito RBAC de finance.forecast.read/manage/publish por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/forecast/scenarios':
+    'âmbito RBAC de finance.forecast.read/manage/publish por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/forecast/scenarios/:id':
+    'âmbito RBAC de finance.forecast.read/manage/publish por entidade legal, verificado no serviço',
+  'PUT /api/v1/finance/forecast/scenarios/:id':
+    'âmbito RBAC de finance.forecast.read/manage/publish por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/forecast/scenarios/:id/archive':
+    'âmbito RBAC de finance.forecast.read/manage/publish por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/forecast/scenarios/:id/evaluate':
+    'âmbito RBAC de finance.forecast.read/manage/publish por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/forecast/compare':
+    'âmbito RBAC de finance.forecast.read/manage/publish por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/forecast/versions':
+    'âmbito RBAC de finance.forecast.read/manage/publish por entidade legal, verificado no serviço',
+  'POST /api/v1/finance/forecast/versions':
+    'âmbito RBAC de finance.forecast.read/manage/publish por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/forecast/versions/:id':
+    'âmbito RBAC de finance.forecast.read/manage/publish por entidade legal, verificado no serviço',
   'GET /api/v1/finance/budget-settings':
     'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
   'PUT /api/v1/finance/budget-settings':
