@@ -2534,6 +2534,27 @@ test.group('isolamento | matriz entre empresas', (group) => {
       ],
       ['versão publicada de A', B.get(`/api/v1/finance/forecast/versions/${a.cashForecast.id}`)],
       [
+        'previsto vs real da versão de A',
+        B.get(`/api/v1/finance/forecast/versions/${a.cashForecast.id}/actuals`),
+      ],
+      [
+        'saldo mínimo da entidade de A',
+        B.put('/api/v1/finance/forecast/minimum-balance', {
+          legalEntityId: a.le.id,
+          minimumBalance: '1',
+        }),
+      ],
+      [
+        'exportar a previsão base de A',
+        B.get(`/api/v1/finance/forecast/export?legalEntityId=${a.le.id}&source=BASE`),
+      ],
+      [
+        'exportar a versão de A',
+        B.get(
+          `/api/v1/finance/forecast/export?legalEntityId=${a.le.id}&source=VERSION&id=${a.cashForecast.id}`
+        ),
+      ],
+      [
         'política de orçamento de A',
         B.get(`/api/v1/finance/budget-settings?legalEntityId=${a.le.id}`),
       ],

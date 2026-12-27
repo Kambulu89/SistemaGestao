@@ -4,6 +4,8 @@ import { RouterLink } from '@angular/router';
 import { Api, ApiError } from '../core/api';
 import { CellDef, type Column, DataTable } from '../ui/data-table';
 import { ErrorAlert } from '../ui/error-alert';
+import { FieldControl, FormField } from '../ui/form-field';
+import { saveFile } from '../ui/save-file';
 import { Action } from '../ui/load';
 import { Modal } from '../ui/modal';
 import { PageHeader } from '../ui/page-header';
@@ -36,6 +38,8 @@ import {
     CellDef,
     Modal,
     ErrorAlert,
+    FormField,
+    FieldControl,
     Skeleton,
     ErrorState,
     EmptyState,
@@ -62,6 +66,17 @@ import {
         </select>
       </label>
       <span class="flex-1"></span>
+      @if (f()) {
+        <button
+          type="button"
+          class="btn-secondary"
+          data-testid="fc-export"
+          [disabled]="exporting()"
+          (click)="exportCsv()"
+        >
+          Exportar CSV
+        </button>
+      }
       <a routerLink="/financas/previsao/cenarios" class="btn-secondary" data-testid="fc-scenarios">
         Cenários e versões
       </a>
@@ -72,7 +87,7 @@ import {
           data-testid="fc-settings"
           (click)="openSettings()"
         >
-          Contas sem efeito em caixa
+          Saldo mínimo e contas
         </button>
       }
     </section>
@@ -121,6 +136,44 @@ import {
             {{ x.excludedAccounts }} conta(s) do orçamento marcada(s) sem efeito em caixa.
           }
         </p>
+      </section>
+
+      <section
+        class="card mb-3 space-y-2"
+        aria-labelledby="fc-alerts-title"
+        data-testid="fc-alerts"
+      >
+        <h2 id="fc-alerts-title" class="font-semibold">Alertas de saldo</h2>
+        <p class="text-sm text-muted">
+          @if (x.minimumBalance !== null) {
+            Saldo mínimo da entidade: {{ money(x.minimumBalance) }}.
+          } @else {
+            Sem saldo mínimo definido: só os saldos negativos alertam.
+          }
+        </p>
+        @if (x.alerts.length) {
+          <ul class="space-y-1 text-sm" data-testid="fc-alert-list">
+            @for (a of x.alerts; track a.key) {
+              <li class="flex flex-wrap gap-2" [attr.data-testid]="'fc-alert-' + a.key">
+                <span
+                  class="badge"
+                  [class.bg-danger-soft]="a.negative"
+                  [class.text-danger-text]="a.negative"
+                  [class.bg-warning-soft]="!a.negative"
+                  [class.text-warning-text]="!a.negative"
+                >
+                  {{ a.negative ? 'Negativo' : 'Abaixo do mínimo' }}
+                </span>
+                <span
+                  >{{ a.label }}: saldo previsto {{ money(a.closing) }}, faltam
+                  {{ money(a.shortfall) }}</span
+                >
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="text-sm">Nenhum período fica abaixo do mínimo nem negativo.</p>
+        }
       </section>
 
       <section class="card mb-3 space-y-2" aria-labelledby="fc-grid-title">
@@ -305,7 +358,7 @@ import {
     </app-modal>
 
     <app-modal
-      title="Contas sem efeito em caixa"
+      title="Saldo mínimo e contas sem efeito em caixa"
       [open]="settingsOpen()"
       (closed)="settingsOpen.set(false)"
     >
@@ -315,6 +368,30 @@ import {
         nível "orçamento residual".
       </p>
       @if (settings(); as st) {
+        <div class="mb-3 flex flex-wrap items-end gap-2 border-b border-border pb-3">
+          <app-field
+            label="Saldo mínimo (vazio = sem mínimo)"
+            [error]="act.field('minimumBalance')"
+          >
+            <input
+              appControl
+              inputmode="decimal"
+              class="input w-48"
+              name="minimum"
+              data-testid="fc-min"
+              [(ngModel)]="minimum"
+            />
+          </app-field>
+          <button
+            type="button"
+            class="btn-secondary"
+            data-testid="fc-min-save"
+            [disabled]="act.busy()"
+            (click)="saveMinimum()"
+          >
+            Guardar mínimo
+          </button>
+        </div>
         <fieldset class="max-h-80 space-y-1 overflow-y-auto" data-testid="fc-settings-accounts">
           <legend class="sr-only">Contas do orçamento</legend>
           @for (a of st.accounts; track a.id) {
@@ -366,6 +443,8 @@ export class FinanceForecast {
   protected readonly settings = signal<ForecastSettings | null>(null);
   protected readonly act = new Action();
   protected marked: Record<string, boolean> = {};
+  protected minimum = '';
+  protected readonly exporting = signal(false);
   private itemsQuery: { category: string; period: string | null } | null = null;
   protected readonly money = money;
   protected readonly neg = isNegative;
@@ -462,6 +541,7 @@ export class FinanceForecast {
     if (!s) return;
     this.settings.set(s);
     this.marked = Object.fromEntries(s.accounts.map((a) => [a.id, a.excluded]));
+    this.minimum = s.minimumBalance ? s.minimumBalance.replace('.', ',') : '';
     this.settingsOpen.set(true);
   }
 
@@ -478,5 +558,34 @@ export class FinanceForecast {
     this.settingsOpen.set(false);
     this.toasts.show('Contas guardadas.');
     await this.load();
+  }
+
+  protected async saveMinimum() {
+    const r = await this.act.run(() =>
+      this.api.put<ForecastSettings>('finance/forecast/minimum-balance', {
+        legalEntityId: this.le(),
+        minimumBalance: this.minimum.trim() === '' ? null : this.minimum.trim(),
+      }),
+    );
+    if (!r) return;
+    this.settings.set(r);
+    this.toasts.show(
+      r.minimumBalance === null ? 'Saldo mínimo retirado.' : 'Saldo mínimo guardado.',
+    );
+    await this.load();
+  }
+
+  protected async exportCsv() {
+    this.exporting.set(true);
+    try {
+      const { blob, fileName } = await this.api.download(
+        `finance/forecast/export?legalEntityId=${this.le()}&source=BASE`,
+      );
+      saveFile(blob, fileName ?? 'previsao.csv');
+    } catch (e) {
+      this.toasts.show(ApiError.from(e).message, 'error');
+    } finally {
+      this.exporting.set(false);
+    }
   }
 }

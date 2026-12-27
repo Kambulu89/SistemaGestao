@@ -2387,3 +2387,37 @@ modulares e isolamento.
 
 - A percentagem de cobrança aplica-se a cada recebimento (sem modelar incobráveis por cliente).
 - Publicar não fixa a previsão base no tempo: uma versão é só a fotografia; a base continua a ser calculada na hora.
+
+## D-091 Previsto vs real, saldo mínimo e exportação CSV da previsão (aceite)
+
+**Contexto.** O 11.10c fecha o 11.10: comparar as versões publicadas (D-090) com a tesouraria real (11.1), alertar
+quando o saldo previsto fica abaixo de um mínimo da entidade e exportar em CSV.
+
+**Decisão.**
+
+- **Real** = movimentos `CONFIRMED` da tesouraria da entidade **confirmados depois da publicação** da versão,
+  agrupados pela data-valor. O que foi confirmado antes já estava no saldo real da versão; assim saldo real da versão +
+  fluxos reais = saldo real das contas hoje. Data-valor anterior ao 1.º período entra nele e é contada à parte.
+- **Transferências entre contas da entidade** (`TRANSFER`) não são entradas nem saídas: ficam à parte com o número e o
+  efeito líquido na moeda funcional (≠ 0 só entre moedas ou taxas diferentes), que entra no saldo real. **Saldos de
+  abertura** de contas novas (`OPENING`) também ficam à parte.
+- **Períodos**: FECHADO (acabou antes de hoje), EM CURSO (contém hoje), FUTURO (sem real nem desvio).
+- **Desvio** = real − previsto; **desvio %** = desvio / |previsto| × 100 com 2 casas, arredondado a metade para cima;
+  previsto 0 → `null` ("n/a"), nunca NaN nem infinito. Tudo em cêntimos inteiros.
+- **Câmbio vs valor**: o real em moeda estrangeira converte-se à taxa mais recente até à data-valor e também à taxa
+  gravada na versão; a diferença é o efeito de câmbio do desvio do líquido, o resto é o efeito de valor. Sem taxa na
+  versão para essa moeda, ambos ficam `null` (não se inventam). Sem taxa até à data-valor, o movimento fica fora do
+  real e é listado.
+- **Saldo mínimo** (`finance_forecast_thresholds`, um por entidade, `numeric(20,2) ≥ 0`), alterado com
+  `finance.forecast.manage` e auditado (`finance_forecast_minimum.updated`). Alertas por período com o saldo previsto
+  abaixo do mínimo (ou negativo, sempre; sem mínimo só os negativos), com o montante em falta. Avaliados na base e nos
+  cenários; gravados na fotografia das versões publicadas.
+- **CSV** (`GET forecast/export`, origem `BASE`, `SCENARIO`, `VERSION` ou `ACTUALS`): entidade e registo verificados
+  no serviço (404 fora do âmbito ou noutra empresa), auditoria `finance_forecast.exported`, `toCsv` partilhado (textos
+  começados por `=`, `+`, `-`, `@`, tabulação ou CR neutralizados; montantes em colunas numéricas, negativos como
+  números). O texto livre exportado são as descrições das linhas manuais.
+
+**Consequências.**
+
+- Um movimento estornado depois da publicação aparece como o movimento e o estorno (ambos reais), que se anulam.
+- Os totais do previsto vs real somam só os períodos fechados e em curso.

@@ -1,7 +1,7 @@
 # Relatório — Prompt 11 (finanças, tesouraria, bancos, crédito e orçamentos)
 
-Estado: **Prompt 11 em curso** — 11.1 a 11.9, 11.10a e 11.10b feitos, no branch `claude/pensive-clarke-5gm075`. Decisões
-D-073 a D-077 e D-081 a D-090.
+Estado: **Prompt 11 em curso** — 11.1 a 11.10 feitos (11.10 em 11.10a, 11.10b e 11.10c), no branch
+`claude/pensive-clarke-5gm075`. Decisões D-073 a D-077 e D-081 a D-091.
 
 O Prompt 11 não traz sub-blocos: pede o inventário AS-IS, o TO-BE com as dependências, uma proposta de sub-blocos e o
 primeiro bloco viável de ponta a ponta. Esta é essa proposta.
@@ -1353,3 +1353,61 @@ Decisão D-090. Branch recomeçado do `main` (`9d51791`, merge do PR #11).
 
 - **11.10c:** previsto vs real, alerta de saldo mínimo, exportação CSV.
 - Lista de entidades do orçamento limitada a 50 (tarefa sugerida).
+
+## 11.10c Previsto vs real, saldo mínimo e exportação CSV
+
+Decisão D-091. Branch recomeçado do `main` (`8defb0c`, merge do PR #12).
+
+### Modelo e migração (`0081_create_finance_forecast_thresholds`)
+
+- `finance_forecast_thresholds`: saldo mínimo por entidade (único, `≥ 0`).
+
+### Backend
+
+- Domínio puro (`finance/domain/forecast.ts`): `deviationPct` (previsto 0 → `null`), `compareActuals` (fechado / em
+  curso / futuro, real anterior no 1.º período, câmbio separado do valor, totais), `balanceAlerts`.
+- `FinanceForecastActualsService`: real da tesouraria confirmado depois da publicação, transferências e aberturas à
+  parte, sem taxa listado; exportação CSV auditada das quatro origens.
+- Saldo mínimo no serviço da previsão (`minimumOf`, `updateMinimum`); alertas na base, nos cenários e nas versões.
+
+### API (`/api/v1/finance/forecast`)
+
+- `PUT minimum-balance`, `GET versions/:id/actuals`, `GET export?legalEntityId&source&id`; `GET settings` e a previsão
+  passam a trazer `minimumBalance` e `alerts`.
+
+### Interface
+
+- Previsão base: secção "Alertas de saldo" (abaixo do mínimo / negativo, montante em falta), saldo mínimo no diálogo
+  "Saldo mínimo e contas", "Exportar CSV".
+- Cenários: alertas e CSV na previsão do cenário; nas versões, "Previsto vs real" e "CSV"; secção de previsto vs real
+  por período (estado, previsto, real, desvio, desvio % com "n/a", dos quais câmbio), transferências internas,
+  aberturas, data-valor anterior e sem taxa; "Exportar CSV".
+
+### Testes e evidências
+
+- Unitários `finance_forecast_actuals_domain.spec.ts` (4): desvio % exacto, arredondado, previsto negativo e 0 → nulo;
+  fechado/em curso/futuro com real anterior no 1.º período e câmbio separado do valor; sem taxa na versão → nulos;
+  alertas abaixo do mínimo, negativos, acima sem alerta, sem mínimo só negativos.
+- Funcionais `finance_forecast_actuals.spec.ts` (4):
+  - versão vs real: o confirmado antes da publicação não conta; recebimento 1 100 vs 1 000 (+10 %), pagamento 250 com
+    previsto 0 (sem %), transferência de 5 000 entre caixas fora das entradas e saídas, saldo real final = soma das
+    contas (11 927,00); futuro sem real; nenhum NaN/Infinity;
+  - versão de há 15 dias: S1 e S2 fechadas, S3 em curso, S4 futura; real com data-valor anterior contado na S1; 10 USD
+    a 910 vs 900 na versão → desvio 100,00 todo de câmbio, valor 0,00; precisão (333,33; 11,11 %);
+  - saldo mínimo: leitor recusado, valores inválidos 422, 20 000,50 alerta em todos os períodos com falta 10 000,50,
+    5 000 sem alertas; cenário abaixo do mínimo e negativo; alertas gravados na versão e intactos ao retirar o mínimo;
+    3 auditorias;
+  - CSV: `=HYPERLINK`, `-2+3`, `@SUM`, `+cmd` neutralizados, saldo negativo como número; as quatro origens; `id` em
+    falta 422; 5 auditorias; outra entidade e sem permissão 404.
+- `isolation_matrix` com previsto vs real, saldo mínimo e duas exportações de outra empresa (404); `routes_protection`
+  com as 3 rotas.
+- Frontend: `forecast-model.spec.ts` (n/a e rótulos de estado).
+- Browser `p1116` (6 passos), três vezes sem erros na consola: saldo mínimo 12 000 com alerta (faltam 2 000) e 5 000
+  sem alerta; CSV da base; publicar e registar real pela API (recebimento 1 500 e transferência interna de 3 000
+  confirmados por outra pessoa); previsto vs real no ecrã (em curso, 1 500 real, n/a, saldo 11 500, transferência à
+  parte, futuro "—") com o CSV; telemóvel. Regressão: `p1114` (11.10a), `p1115` (11.10b), `p1112`, `p1101`.
+
+### Pendências
+
+- Bloco de fecho **11.11**, que inclui corrigir a lista de entidades do orçamento limitada a 50 (`budgets_service.ts`,
+  ver 11.10b).

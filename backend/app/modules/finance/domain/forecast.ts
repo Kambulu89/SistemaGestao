@@ -285,3 +285,157 @@ export function applyScenario<T extends ForecastItem & { periodKey: string | nul
     },
   }
 }
+
+/* ------------------------------------------------------------------ previsto vs real e saldo mínimo (11.10c, D-091) */
+
+const cents = (v: string) => {
+  const neg = v.startsWith('-')
+  const [i, f = ''] = (neg ? v.slice(1) : v).split('.')
+  const c = BigInt(i) * 100n + BigInt((f + '00').slice(0, 2))
+  return neg ? -c : c
+}
+
+/**
+ * Desvio percentual (real − previsto) / |previsto| × 100, com 2 casas, arredondado a metade para cima (em valor
+ * absoluto). Previsto 0 → `null` (não há percentagem: nunca NaN nem infinito).
+ */
+export function deviationPct(actual: bigint, forecast: bigint): string | null {
+  if (forecast === 0n) return null
+  const d = actual - forecast
+  const den = forecast < 0n ? -forecast : forecast
+  const abs = d < 0n ? -d : d
+  const n = abs * 10_000n // percentagem com 2 casas → × 100 × 100
+  const q = n / den + ((n % den) * 2n >= den ? 1n : 0n)
+  return money(d < 0n ? -q : q)
+}
+
+export interface ActualFlow {
+  date: string
+  direction: 'IN' | 'OUT'
+  /** À taxa da data-valor (ou na moeda funcional). */
+  functional: bigint
+  /** À taxa gravada na versão publicada; `null` se a versão não tinha taxa para essa moeda. */
+  atVersionRate: bigint | null
+}
+
+/**
+ * Compara uma versão publicada (os seus períodos e saldos) com os fluxos reais. Períodos: FECHADO (já acabou),
+ * EM CURSO (contém hoje) e FUTURO (sem real). O real anterior ao primeiro período (data-valor antes da publicação, mas
+ * confirmado depois) entra no primeiro. Desvio = real − previsto; o efeito de câmbio é o real à taxa da data menos o
+ * real à taxa da versão; o efeito de valor é o resto.
+ */
+export function compareActuals(
+  periods: { key: string; label: string; start: string; end: string }[],
+  summary: { opening: string; inflow: string; outflow: string; closing: string }[],
+  flows: ActualFlow[],
+  today: string
+) {
+  const n = periods.length
+  const inA = Array.from({ length: n }, () => 0n)
+  const outA = Array.from({ length: n }, () => 0n)
+  const fx = Array.from({ length: n }, () => 0n)
+  const fxKnown = Array.from({ length: n }, () => true)
+  for (const f of flows) {
+    let i = periods.findIndex((p) => p.start <= f.date && f.date <= p.end)
+    if (i < 0 && n && f.date < periods[0].start) i = 0
+    if (i < 0) continue
+    const sign = f.direction === 'IN' ? 1n : -1n
+    if (f.direction === 'IN') inA[i] += f.functional
+    else outA[i] += f.functional
+    if (f.atVersionRate === null) fxKnown[i] = false
+    else fx[i] += sign * (f.functional - f.atVersionRate)
+  }
+  let realBalance = n ? cents(summary[0].opening) : 0n
+  const rows = periods.map((p, i) => {
+    const status = p.end < today ? 'CLOSED' : p.start <= today ? 'CURRENT' : 'FUTURE'
+    const fIn = cents(summary[i].inflow)
+    const fOut = cents(summary[i].outflow)
+    const fNet = fIn - fOut
+    const forecast = {
+      inflow: money(fIn),
+      outflow: money(fOut),
+      net: money(fNet),
+      closing: summary[i].closing,
+    }
+    if (status === 'FUTURE')
+      return { key: p.key, label: p.label, status, forecast, actual: null, deviation: null }
+    const net = inA[i] - outA[i]
+    realBalance += net
+    const fClose = cents(summary[i].closing)
+    const dNet = net - fNet
+    return {
+      key: p.key,
+      label: p.label,
+      status,
+      forecast,
+      actual: {
+        inflow: money(inA[i]),
+        outflow: money(outA[i]),
+        net: money(net),
+        closing: money(realBalance),
+      },
+      deviation: {
+        inflow: money(inA[i] - fIn),
+        inflowPct: deviationPct(inA[i], fIn),
+        outflow: money(outA[i] - fOut),
+        outflowPct: deviationPct(outA[i], fOut),
+        net: money(dNet),
+        netPct: deviationPct(net, fNet),
+        closing: money(realBalance - fClose),
+        closingPct: deviationPct(realBalance, fClose),
+        /** Parte do desvio do líquido devida ao câmbio; `null` se faltava a taxa na versão. */
+        exchange: fxKnown[i] ? money(fx[i]) : null,
+        value: fxKnown[i] ? money(dNet - fx[i]) : null,
+      },
+    }
+  })
+  const past = rows.filter((r) => r.actual)
+  const sum = (pick: (r: (typeof rows)[number]) => string) =>
+    past.reduce((s, r) => s + cents(pick(r)), 0n)
+  const tIn = sum((r) => r.actual!.inflow)
+  const tOut = sum((r) => r.actual!.outflow)
+  const fIn = sum((r) => r.forecast.inflow)
+  const fOut = sum((r) => r.forecast.outflow)
+  return {
+    rows,
+    /** Totais dos períodos fechados e em curso. */
+    totals: {
+      periods: past.length,
+      forecast: { inflow: money(fIn), outflow: money(fOut), net: money(fIn - fOut) },
+      actual: { inflow: money(tIn), outflow: money(tOut), net: money(tIn - tOut) },
+      deviation: {
+        inflow: money(tIn - fIn),
+        inflowPct: deviationPct(tIn, fIn),
+        outflow: money(tOut - fOut),
+        outflowPct: deviationPct(tOut, fOut),
+        net: money(tIn - tOut - (fIn - fOut)),
+        netPct: deviationPct(tIn - tOut, fIn - fOut),
+      },
+    },
+  }
+}
+
+/**
+ * Alertas de saldo: períodos cujo saldo final previsto fica abaixo do mínimo da entidade (se houver) ou negativo, com o
+ * montante em falta para o mínimo (ou para zero, sem mínimo).
+ */
+export function balanceAlerts(
+  periods: { key: string; label: string }[],
+  summary: { closing: string }[],
+  minimum: bigint | null
+) {
+  const floor = minimum ?? 0n
+  return periods.flatMap((p, i) => {
+    const closing = cents(summary[i].closing)
+    if (closing >= floor) return []
+    return [
+      {
+        key: p.key,
+        label: p.label,
+        closing: summary[i].closing,
+        shortfall: money(floor - closing),
+        negative: closing < 0n,
+      },
+    ]
+  })
+}

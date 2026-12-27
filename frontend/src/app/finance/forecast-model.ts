@@ -62,6 +62,17 @@ export interface Forecast {
   };
   excludedAccounts: number;
   canManage: boolean;
+  /** Saldo mínimo da entidade (11.10c) e períodos abaixo dele (ou negativos). */
+  minimumBalance: string | null;
+  alerts: BalanceAlert[];
+}
+
+export interface BalanceAlert {
+  key: string;
+  label: string;
+  closing: string;
+  shortfall: string;
+  negative: boolean;
 }
 
 export interface ForecastItem {
@@ -97,6 +108,7 @@ export interface ForecastEntity {
 export interface ForecastSettings {
   legalEntity: { id: string; code: string };
   accounts: { id: string; code: string; name: string; nature: string; excluded: boolean }[];
+  minimumBalance: string | null;
   canManage: boolean;
 }
 
@@ -136,3 +148,61 @@ export function splitRows(rows: ForecastRow[]) {
     outflows: rows.filter((r) => r.direction === 'OUT'),
   };
 }
+
+/** Previsto vs real de uma versão publicada (11.10c). */
+export interface ActualsMeasures {
+  inflow: string;
+  outflow: string;
+  net: string;
+  closing: string;
+}
+export interface ActualsRow {
+  key: string;
+  label: string;
+  status: 'CLOSED' | 'CURRENT' | 'FUTURE';
+  forecast: ActualsMeasures;
+  actual: ActualsMeasures | null;
+  deviation:
+    | (ActualsMeasures & {
+        inflowPct: string | null;
+        outflowPct: string | null;
+        netPct: string | null;
+        closingPct: string | null;
+        exchange: string | null;
+        value: string | null;
+      })
+    | null;
+}
+export interface Actuals {
+  version: {
+    id: string;
+    label: string;
+    number: number;
+    asOf: string;
+    publishedAt: string;
+    opening: string;
+  };
+  legalEntity: { id: string; code?: string; currency?: string };
+  today: string;
+  rows: ActualsRow[];
+  totals: {
+    periods: number;
+    forecast: { inflow: string; outflow: string; net: string };
+    actual: { inflow: string; outflow: string; net: string };
+    deviation: { inflow: string; outflow: string; net: string; netPct: string | null };
+  };
+  transfers: { count: number; inflow: string; outflow: string; netEffect: string };
+  openings: { count: number; amount: string };
+  backdated: number;
+  missingRate: { account: string; currency: string; amount: string; date: string }[];
+}
+
+export const STATUS_LABEL: Record<ActualsRow['status'], string> = {
+  CLOSED: 'Fechado',
+  CURRENT: 'Em curso',
+  FUTURE: 'Futuro',
+};
+
+/** Desvio % para mostrar: `null` (previsto 0) → "n/a". */
+export const pctText = (v: string | null | undefined) =>
+  v === null || v === undefined ? 'n/a' : `${v.replace('.', ',')} %`;

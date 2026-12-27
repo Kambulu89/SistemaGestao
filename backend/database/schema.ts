@@ -2642,6 +2642,29 @@ export class FinanceForecastScenarioSchema extends BaseModel {
   declare version: number
 }
 
+export class FinanceForecastThresholdSchema extends BaseModel {
+  static $columns = ['createdAt', 'createdBy', 'id', 'legalEntityId', 'minimumBalance', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = FinanceForecastThresholdSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare legalEntityId: string
+  @column()
+  declare minimumBalance: string
+  @column()
+  declare tenantId: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
+}
+
 export class FinancePaymentAllocationSchema extends BaseModel {
   static $columns = ['amount', 'createdAt', 'createdBy', 'id', 'originSettlementId', 'paymentId', 'tenantId', 'titleId', 'updatedAt', 'updatedBy', 'version'] as const
   $columns = FinancePaymentAllocationSchema.$columns
