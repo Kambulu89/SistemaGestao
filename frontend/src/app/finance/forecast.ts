@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { Api, ApiError } from '../core/api';
 import { CellDef, type Column, DataTable } from '../ui/data-table';
 import { ErrorAlert } from '../ui/error-alert';
@@ -29,6 +30,7 @@ import {
   selector: 'app-finance-forecast',
   imports: [
     FormsModule,
+    RouterLink,
     PageHeader,
     DataTable,
     CellDef,
@@ -60,6 +62,9 @@ import {
         </select>
       </label>
       <span class="flex-1"></span>
+      <a routerLink="/financas/previsao/cenarios" class="btn-secondary" data-testid="fc-scenarios">
+        Cenários e versões
+      </a>
       @if (f()?.canManage) {
         <button
           type="button"

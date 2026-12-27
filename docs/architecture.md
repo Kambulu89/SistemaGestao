@@ -646,5 +646,8 @@ entidade (`finance_budget_settings`), pelo aumento líquido do centro de custo n
 (11.10a, D-089): só leitura, calculada na hora pelos contratos das Vendas, Compras e Contabilidade e pela carteira;
 13 semanas e meses até ao fim do exercício seguinte; cinco níveis de precedência sem dupla contagem; moeda funcional
 à taxa mais recente, com os itens sem taxa listados; `finance_forecast_excluded_accounts` guarda só as contas do
-orçamento sem efeito em caixa; permissões `finance.forecast.read|manage`.
+orçamento sem efeito em caixa; permissões `finance.forecast.read|manage`. Cenários e versões (11.10b, D-090): pressupostos e linhas manuais por cima
+da base calculada na hora (`finance_forecast_scenarios`, `finance_forecast_scenario_lines`); versões publicadas fixas
+em `finance_cash_forecasts` (fotografia `jsonb`, gatilho que recusa alterar/apagar, número único por entidade e
+cenário sob bloqueio); `finance.forecast.publish` sem aprovação de outra pessoa.
 

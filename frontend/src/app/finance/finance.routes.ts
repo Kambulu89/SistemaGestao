@@ -15,7 +15,7 @@ const PAYMENTS = ['finance.payments.read', 'finance.payments.manage', 'finance.p
 const TITLES = ['finance.titles.read', 'finance.titles.manage'];
 const STATEMENTS = ['finance.statements.read', 'finance.statements.import'];
 const RECONCILIATION = ['finance.reconciliation.read', 'finance.reconciliation.manage'];
-const FORECAST = ['finance.forecast.read', 'finance.forecast.manage'];
+const FORECAST = ['finance.forecast.read', 'finance.forecast.manage', 'finance.forecast.publish'];
 const BUDGETS = ['finance.budgets.read', 'finance.budgets.manage', 'finance.budgets.approve'];
 const COLLECTIONS = [
   'finance.collections.read',
@@ -212,6 +212,13 @@ export const FINANCE_ROUTES: Routes = [
     canActivate: [accessGuard],
     data: { anyOf: FORECAST, anyScope: true },
     loadComponent: () => import('./forecast').then((m) => m.FinanceForecast),
+  },
+  {
+    path: 'previsao/cenarios',
+    title: 'Cenários e versões da previsão',
+    canActivate: [accessGuard],
+    data: { anyOf: FORECAST, anyScope: true },
+    loadComponent: () => import('./forecast-scenarios').then((m) => m.FinanceForecastScenarios),
   },
   {
     path: 'orcamentos',

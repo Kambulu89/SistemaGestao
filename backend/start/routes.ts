@@ -87,6 +87,8 @@ const SupplierAdvancesController = () =>
 const FinanceCollectionsController = () => import('#modules/finance/http/collections_controller')
 const FinanceBudgetsController = () => import('#modules/finance/http/budgets_controller')
 const FinanceForecastController = () => import('#modules/finance/http/forecast_controller')
+const FinanceForecastScenariosController = () =>
+  import('#modules/finance/http/forecast_scenarios_controller')
 const FiscalIntegrationController = () =>
   import('#modules/sales/http/fiscal_integration_controller')
 const IntegrationsController = () => import('#modules/inventory/http/integrations_controller')
@@ -1469,6 +1471,22 @@ router
                 router.get('forecast/items', [FinanceForecastController, 'items'])
                 router.get('forecast/settings', [FinanceForecastController, 'settings'])
                 router.put('forecast/settings', [FinanceForecastController, 'updateSettings'])
+                router.get('forecast/scenarios', [FinanceForecastScenariosController, 'index'])
+                router.post('forecast/scenarios', [FinanceForecastScenariosController, 'store'])
+                router.get('forecast/scenarios/:id', [FinanceForecastScenariosController, 'show'])
+                router.put('forecast/scenarios/:id', [FinanceForecastScenariosController, 'update'])
+                router.post('forecast/scenarios/:id/archive', [
+                  FinanceForecastScenariosController,
+                  'archive',
+                ])
+                router.get('forecast/scenarios/:id/evaluate', [
+                  FinanceForecastScenariosController,
+                  'evaluate',
+                ])
+                router.get('forecast/compare', [FinanceForecastScenariosController, 'compare'])
+                router.get('forecast/versions', [FinanceForecastScenariosController, 'versions'])
+                router.post('forecast/versions', [FinanceForecastScenariosController, 'publish'])
+                router.get('forecast/versions/:id', [FinanceForecastScenariosController, 'version'])
                 router.get('budget-settings', [FinanceBudgetsController, 'settings'])
                 router.put('budget-settings', [FinanceBudgetsController, 'updateSettings'])
                 router.get('budgets', [FinanceBudgetsController, 'index'])

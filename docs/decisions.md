@@ -2350,3 +2350,40 @@ modulares e isolamento.
 - Documentos com imposto e orçamento/recorrência líquidos: a diferença é indicada no ecrã e no detalhe.
 - Os rascunhos de facturas da recorrência ainda não emitidos não entram (passam a título quando emitidos).
 - A promessa muda a data de toda a prestação vencida da factura, não só do valor prometido.
+
+## D-090 Cenários da previsão e versões publicadas fixas (aceite)
+
+**Contexto.** O 11.10b junta à previsão base (D-089) os cenários (`ForecastScenario`) e as versões publicadas
+(`CashForecast`). Decisão P5a: quem tem permissão publica sem aprovação de outra pessoa.
+
+**Decisão.**
+
+- **Cenário** (`finance_forecast_scenarios`, por entidade): pressupostos aplicados por cima da previsão base calculada
+  no momento, sem gravar nada real.
+  - Atraso dos recebimentos de clientes em dias inteiros (0 a 365) e percentagem de cobrança (0 a 100, até 4 casas,
+    arredondamento a metade para cima ao cêntimo). Ambos só se aplicam aos recebimentos de clientes: títulos a
+    receber (também vencidos), encomendas de venda e recorrência. Nunca aos pagamentos/lotes decididos, aos
+    pagamentos a fornecedores, ao orçamento nem às linhas manuais.
+  - O que o atraso empurra para depois do horizonte não desaparece: fica contado em "depois do horizonte". O que a
+    percentagem tira fica em "não cobrado".
+  - Fontes excluíveis: pagamentos/lotes, títulos, encomendas de venda, ordens de compra, recorrência, orçamento; o
+    excluído fica contado.
+  - Linhas manuais (`finance_forecast_scenario_lines`): data, entrada/saída, moeda, valor > 0 exacto, descrição.
+    Convertidas à mesma taxa da base; sem taxa vão para "sem taxa de câmbio" e não entram nos totais.
+  - Alterar exige a versão esperada; arquivado não se altera nem se publica.
+- **Versão publicada** (`finance_cash_forecasts`): fotografia completa no momento (saldo real e contas, períodos, linhas
+  e saldos, detalhe até ao documento, pressupostos, linhas manuais, taxas usadas, excluídos), `published_by` e
+  `published_at`, auditoria `finance_cash_forecast.published`.
+  - Um gatilho recusa `UPDATE` e `DELETE` (`CASH_FORECAST_FIXED`), mesmo à conta dona.
+  - Numeração por entidade e cenário (a base é o cenário nulo): bloqueio da linha do cenário (`FOR UPDATE`) ou bloqueio
+    transaccional por entidade para a base, e chave única `(tenant, entidade, cenário, número) NULLS NOT DISTINCT`.
+- **Comparação**: base e cenários calculados agora; versões como foram publicadas. Os saldos por período usam os
+  períodos de agora; uma versão de outra data só mostra os períodos com o mesmo início e fim. O saldo real de cada
+  coluna aparece à parte, com a sua data.
+- **Permissões**: `finance.forecast.read` consulta; `finance.forecast.manage` prepara cenários; `finance.forecast.publish`
+  publica. Todas no âmbito da entidade; fora dele, 404.
+
+**Consequências.**
+
+- A percentagem de cobrança aplica-se a cada recebimento (sem modelar incobráveis por cliente).
+- Publicar não fixa a previsão base no tempo: uma versão é só a fotografia; a base continua a ser calculada na hora.

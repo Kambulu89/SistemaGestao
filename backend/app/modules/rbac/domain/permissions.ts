@@ -957,7 +957,13 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
     code: 'finance.forecast.manage',
     module: 'finance',
     description:
-      'Indicar as contas do orçamento sem efeito em caixa (amortizações, provisões…) que a previsão de tesouraria não usa.',
+      'Indicar as contas do orçamento sem efeito em caixa (amortizações, provisões…) e preparar cenários da previsão (pressupostos e linhas manuais).',
+  },
+  {
+    code: 'finance.forecast.publish',
+    module: 'finance',
+    description:
+      'Publicar versões fixas da previsão de tesouraria (da base ou de um cenário), sem aprovação de outra pessoa; fica na auditoria.',
   },
   {
     code: 'finance.budgets.read',
