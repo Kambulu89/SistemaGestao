@@ -1,10 +1,11 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import vine from '@vinejs/vine'
-import { ok } from '#shared/http/respond'
-import { FinanceForecastService } from '#modules/finance/index'
+import { ok, sendFile } from '#shared/http/respond'
+import { FinanceForecastActualsService, FinanceForecastService } from '#modules/finance/index'
 
-/** Previsão de tesouraria (11.10a): âmbito RBAC de `finance.forecast.*` por entidade legal, verificado no serviço. */
+/** Previsão de tesouraria (11.10a; saldo mínimo, previsto vs real e CSV no 11.10c): âmbito RBAC de `finance.forecast.*` por entidade legal, verificado no serviço. */
 const forecast = new FinanceForecastService()
+const actuals = new FinanceForecastActualsService()
 
 const entityQuery = vine.create(vine.object({ legalEntityId: vine.string().uuid() }))
 const itemsQuery = vine.create(
@@ -21,6 +22,14 @@ const itemsQuery = vine.create(
   })
 )
 const anyBody = vine.create(vine.object({}).allowUnknownProperties())
+const idParam = vine.create(vine.object({ id: vine.string().uuid() }))
+const exportQuery = vine.create(
+  vine.object({
+    legalEntityId: vine.string().uuid(),
+    source: vine.enum(['BASE', 'SCENARIO', 'VERSION', 'ACTUALS'] as const),
+    id: vine.string().uuid().optional(),
+  })
+)
 
 export default class ForecastController {
   async entities(ctx: HttpContext) {
@@ -37,6 +46,18 @@ export default class ForecastController {
   async settings(ctx: HttpContext) {
     const q = await ctx.request.validateUsing(entityQuery, { data: ctx.request.qs() })
     return ok(ctx, await forecast.settings(ctx.tenantContext!, q.legalEntityId))
+  }
+  async updateMinimum(ctx: HttpContext) {
+    const b = await ctx.request.validateUsing(anyBody, { data: ctx.request.body() })
+    return ok(ctx, await forecast.updateMinimum(ctx.tenantContext!, b))
+  }
+  async actuals(ctx: HttpContext) {
+    const p = await ctx.request.validateUsing(idParam, { data: ctx.params })
+    return ok(ctx, await actuals.actuals(ctx.tenantContext!, p.id))
+  }
+  async export(ctx: HttpContext) {
+    const q = await ctx.request.validateUsing(exportQuery, { data: ctx.request.qs() })
+    return sendFile(ctx, await actuals.export(ctx.tenantContext!, q))
   }
   async updateSettings(ctx: HttpContext) {
     const b = await ctx.request.validateUsing(anyBody, { data: ctx.request.body() })

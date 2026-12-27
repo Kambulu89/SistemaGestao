@@ -1,5 +1,11 @@
 /** Cenários e versões publicadas da previsão de tesouraria (Prompt 11, bloco 11.10b). */
-import type { ForecastItem, ForecastPeriod, ForecastRow, ForecastSummary } from './forecast-model';
+import type {
+  BalanceAlert,
+  ForecastItem,
+  ForecastPeriod,
+  ForecastRow,
+  ForecastSummary,
+} from './forecast-model';
 
 export const SOURCES: { key: string; label: string }[] = [
   { key: 'PAYMENTS', label: 'Pagamentos e lotes decididos' },
@@ -45,6 +51,8 @@ export interface ScenarioForecast {
   rows: ForecastRow[];
   summary: ForecastSummary[];
   lowest: { key: string; closing: string } | null;
+  minimumBalance: string | null;
+  alerts: BalanceAlert[];
   assumptions: { receivableDelayDays: number; collectionRate: string; excludedSources: string[] };
   adjustments: {
     uncollected: string;

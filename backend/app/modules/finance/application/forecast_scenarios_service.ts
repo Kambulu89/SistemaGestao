@@ -6,6 +6,7 @@ import {
   canRead,
   computeBase,
   covers,
+  minimumOf,
   detailView,
   entityOf,
   scopesOf,
@@ -17,6 +18,7 @@ import { cents, dbCents, dbRate, money, toFunctional } from '#modules/finance/do
 import {
   aggregate,
   applyScenario,
+  balanceAlerts,
   parseRate,
   periodOf,
   rateText,
@@ -137,7 +139,7 @@ function normalizeLines(raw: unknown) {
   return { issues, lines }
 }
 
-async function scenarioRow(scope: TenantScope, id: string, lock = false) {
+export async function scenarioRow(scope: TenantScope, id: string, lock = false) {
   if (!isUuid(id)) throw ApiError.notFound()
   return (
     await scope.trx.rawQuery(
@@ -192,7 +194,11 @@ function dbRate4(v: unknown) {
 }
 
 /** Calcula a previsão de um cenário (ou só a base) e devolve o resultado completo, pronto a mostrar ou a publicar. */
-async function evaluate(scope: TenantScope, entity: ForecastEntity, scenario: any | null) {
+export async function evaluateForecast(
+  scope: TenantScope,
+  entity: ForecastEntity,
+  scenario: any | null
+) {
   const base = await computeBase(scope, entity)
   const manualLines = scenario ? await linesOf(scope, scenario.id) : []
   const missingRate = [...base.missingRate]
@@ -249,6 +255,7 @@ async function evaluate(scope: TenantScope, entity: ForecastEntity, scenario: an
     manual
   )
   const agg = aggregate(base.periods, base.openingCents, applied.items)
+  const minimum = await minimumOf(scope, entity.id)
   return {
     legalEntity: entity,
     scenario: scenario
@@ -262,6 +269,8 @@ async function evaluate(scope: TenantScope, entity: ForecastEntity, scenario: an
     summary: agg.summary,
     overdue: agg.overdue,
     lowest: agg.lowest,
+    minimumBalance: minimum === null ? null : money(minimum),
+    alerts: balanceAlerts(base.periods, agg.summary, minimum),
     assumptions,
     manualLines,
     adjustments: {
@@ -479,7 +488,7 @@ export class FinanceForecastScenarioService {
       const r = await scenarioRow(scope, id)
       if (!r || !canRead(s, r.legal_entity_id)) throw ApiError.notFound()
       const entity = await entityOf(scope, r.legal_entity_id, s)
-      const x = await evaluate(scope, entity, r)
+      const x = await evaluateForecast(scope, entity, r)
       const { details, ...rest } = x
       return { ...rest, items: details.map(detailView), canPublish: covers(s.publish, entity.id) }
     })
@@ -504,7 +513,7 @@ export class FinanceForecastScenarioService {
           `cash-forecast:${t}:${entity.id}`,
         ])
       }
-      const x = await evaluate(scope, entity, scenario)
+      const x = await evaluateForecast(scope, entity, scenario)
       const number =
         Number(
           (
@@ -529,6 +538,8 @@ export class FinanceForecastScenarioService {
         summary: x.summary,
         overdue: x.overdue,
         lowest: x.lowest,
+        minimumBalance: x.minimumBalance,
+        alerts: x.alerts,
         assumptions: x.assumptions,
         manualLines: x.manualLines,
         adjustments: x.adjustments,
@@ -630,7 +641,7 @@ export class FinanceForecastScenarioService {
   ) {
     return runInTenant(context, async (scope) => {
       const { s, entity } = await entityFor(scope, f.legalEntityId)
-      const base = await evaluate(scope, entity, null)
+      const base = await evaluateForecast(scope, entity, null)
       const column = (
         kind: string,
         id: string | null,
@@ -658,7 +669,7 @@ export class FinanceForecastScenarioService {
         if (!r || r.legal_entity_id !== entity.id || !canRead(s, r.legal_entity_id))
           throw ApiError.notFound()
         columns.push(
-          column('SCENARIO', r.id, `${r.code} (agora)`, await evaluate(scope, entity, r))
+          column('SCENARIO', r.id, `${r.code} (agora)`, await evaluateForecast(scope, entity, r))
         )
       }
       for (const id of [...new Set(f.versionIds)].slice(0, 5)) {

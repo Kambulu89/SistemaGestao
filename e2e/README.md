@@ -20,6 +20,7 @@ Scripts Playwright que percorrem os fluxos reais no browser contra uma instânci
 | `p1113.mjs`                  | Escrito com o bloco 11.9c (controlo das Compras pelo orçamento).                           |
 | `p1114.mjs`                  | Escrito com o bloco 11.10a (previsão de tesouraria base).                                  |
 | `p1115.mjs`                  | Escrito com o bloco 11.10b (cenários e versões publicadas da previsão).                    |
+| `p1116.mjs`                  | Escrito com o bloco 11.10c (previsto vs real, saldo mínimo e CSV da previsão).             |
 | `lib.mjs`                    | Original, alterado na auditoria: configuração só por variáveis de ambiente e só local.    |
 | `fixtures/bomba-partida.png` | Original (imagem de evidência de 8×8 usada pelo `p0909`).                                  |
 

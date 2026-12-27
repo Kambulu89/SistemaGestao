@@ -8,9 +8,16 @@ import { budgetableAccounts, budgetActuals, fiscalYearsForBudget } from '#module
 import { salesForecastItems, salesForecastPromises } from '#modules/sales/index'
 import { procurementForecastOrders } from '#modules/procurement/index'
 import { titleSchedules } from '#modules/finance/application/titles_service'
-import { dbCents, dbRate, money, toFunctional } from '#modules/finance/domain/treasury'
+import {
+  cents as parseCents,
+  dbCents,
+  dbRate,
+  money,
+  toFunctional,
+} from '#modules/finance/domain/treasury'
 import {
   aggregate,
+  balanceAlerts,
   budgetResidual,
   endOfMonth,
   forecastPeriods,
@@ -455,6 +462,17 @@ export async function computeBase(scope: TenantScope, entity: ForecastEntity) {
   }
 }
 
+/** Saldo mínimo da entidade (11.10c) em cêntimos, ou `null` se não foi definido. */
+export async function minimumOf(scope: TenantScope, le: string) {
+  const r = (
+    await scope.trx.rawQuery(
+      `select minimum_balance::text as v from finance_forecast_thresholds where tenant_id = ? and legal_entity_id = ?`,
+      [scope.context.tenantId, le]
+    )
+  ).rows[0] as { v: string } | undefined
+  return r ? dbCents(r.v) : null
+}
+
 export const detailView = (d: ForecastDetail) => ({
   level: d.level,
   category: d.category,
@@ -509,6 +527,7 @@ export class FinanceForecastService {
       const entity = await entityOf(scope, legalEntityId, s)
       const x = await computeBase(scope, entity)
       const agg = aggregate(x.periods, x.openingCents, x.details)
+      const minimum = await minimumOf(scope, entity.id)
       return {
         legalEntity: entity,
         asOf: x.asOf,
@@ -519,6 +538,8 @@ export class FinanceForecastService {
         summary: agg.summary,
         overdue: agg.overdue,
         lowest: agg.lowest,
+        minimumBalance: minimum === null ? null : money(minimum),
+        alerts: balanceAlerts(x.periods, agg.summary, minimum),
         excluded: { missingRate: x.missingRate, unpriced: x.unpriced, beyondHorizon: x.beyond },
         excludedAccounts: x.excludedAccounts.length,
         canManage: covers(s.manage, entity.id),
@@ -599,6 +620,59 @@ export class FinanceForecastService {
     })
   }
 
+  /** Define (ou retira, com `null`) o saldo mínimo da entidade; auditado. */
+  updateMinimum(context: TenantContext, raw: Record<string, unknown>) {
+    return runInTenant(context, async (scope) => {
+      const s = await scopesOf(scope)
+      const entity = await entityOf(scope, raw.legalEntityId, s)
+      if (!covers(s.manage, entity.id))
+        throw ApiError.forbidden('OUT_OF_SCOPE', 'Não altera a previsão desta entidade.')
+      const value =
+        raw.minimumBalance === null || raw.minimumBalance === ''
+          ? null
+          : parseCents(raw.minimumBalance)
+      if (
+        raw.minimumBalance === undefined ||
+        (value === null && raw.minimumBalance !== null && raw.minimumBalance !== '')
+      )
+        throw ApiError.validation([
+          {
+            path: 'minimumBalance',
+            code: 'INVALID',
+            message: 'Valor ≥ 0 com até 2 casas decimais, ou vazio para retirar.',
+          },
+        ])
+      const t = context.tenantId
+      const before = await minimumOf(scope, entity.id)
+      if (value === null)
+        await scope.trx.rawQuery(
+          `delete from finance_forecast_thresholds where tenant_id = ? and legal_entity_id = ?`,
+          [t, entity.id]
+        )
+      else
+        await scope.trx.rawQuery(
+          `insert into finance_forecast_thresholds (tenant_id, legal_entity_id, minimum_balance, created_by, updated_by)
+           values (?, ?, ?, ?, ?)
+           on conflict (tenant_id, legal_entity_id) do update
+             set minimum_balance = excluded.minimum_balance, updated_by = excluded.updated_by, updated_at = now(),
+                 version = finance_forecast_thresholds.version + 1`,
+          [t, entity.id, money(value), context.userId, context.userId]
+        )
+      await audit(scope, {
+        action: 'finance_forecast_minimum.updated',
+        entityType: 'legal_entity',
+        entityId: entity.id,
+        changes: {
+          minimumBalance: {
+            from: before === null ? null : money(before),
+            to: value === null ? null : money(value),
+          },
+        },
+      })
+      return this.settingsIn(scope, entity, s)
+    })
+  }
+
   private async settingsIn(scope: TenantScope, entity: { id: string }, s: Scopes) {
     const accounts = await budgetableAccounts(scope, entity.id)
     const excluded = new Set(
@@ -611,9 +685,11 @@ export class FinanceForecastService {
         ).rows as any[]
       ).map((r) => r.account_id as string)
     )
+    const minimum = await minimumOf(scope, entity.id)
     return {
       legalEntity: entity,
       accounts: accounts.map((a) => ({ ...a, excluded: excluded.has(a.id) })),
+      minimumBalance: minimum === null ? null : money(minimum),
       canManage: covers(s.manage, entity.id),
     }
   }

@@ -299,6 +299,8 @@ export class AuditHistory {
       'finance_forecast_scenario.updated': 'Cenário da previsão alterado',
       'finance_forecast_scenario.archived': 'Cenário da previsão arquivado',
       'finance_cash_forecast.published': 'Versão da previsão publicada',
+      'finance_forecast_minimum.updated': 'Saldo mínimo da previsão alterado',
+      'finance_forecast.exported': 'Previsão exportada (CSV)',
       'procurement_commitment.budget_warning': 'Compromisso acima do orçamento (só aviso)',
       'procurement_commitment.no_budget_warning': 'Compromisso sem orçamento (só aviso)',
       'finance_budget_version.lines_saved': 'Linhas do orçamento guardadas',

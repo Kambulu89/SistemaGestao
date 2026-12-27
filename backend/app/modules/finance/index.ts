@@ -29,3 +29,4 @@ export { FinanceBudgetSettingsService } from '#modules/finance/application/budge
 export { financeBudgetGate } from '#modules/finance/application/budget_gate'
 export { FinanceForecastService } from '#modules/finance/application/forecast_service'
 export { FinanceForecastScenarioService } from '#modules/finance/application/forecast_scenarios_service'
+export { FinanceForecastActualsService } from '#modules/finance/application/forecast_actuals_service'

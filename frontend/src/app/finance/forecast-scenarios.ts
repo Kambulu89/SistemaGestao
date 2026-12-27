@@ -12,7 +12,16 @@ import { PageHeader } from '../ui/page-header';
 import { EmptyState, ErrorState, Skeleton } from '../ui/states';
 import { ToastService } from '../ui/toasts';
 import { money } from '../inventory/valuation-model';
-import { CATEGORY_LABEL, type ForecastEntity, isNegative, splitRows } from './forecast-model';
+import { saveFile } from '../ui/save-file';
+import {
+  type Actuals,
+  CATEGORY_LABEL,
+  type ForecastEntity,
+  isNegative,
+  pctText,
+  splitRows,
+  STATUS_LABEL,
+} from './forecast-model';
 import {
   assumptionsText,
   blankLine,
@@ -171,7 +180,46 @@ interface Draft {
           <h2 id="fs-ev-title" class="font-semibold">
             Previsão do cenário {{ x.scenario?.code }} (calculada agora)
           </h2>
-          <p class="text-sm text-muted">{{ assumptions(x.assumptions) }}</p>
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="flex-1 text-sm text-muted">{{ assumptions(x.assumptions) }}</p>
+            <button
+              type="button"
+              class="btn-secondary"
+              data-testid="fs-export-scenario"
+              [disabled]="exporting()"
+              (click)="download('SCENARIO', x.scenario!.id)"
+            >
+              Exportar CSV
+            </button>
+          </div>
+          <div data-testid="fs-ev-alerts">
+            @if (x.alerts.length) {
+              <ul class="space-y-1 text-sm">
+                @for (a of x.alerts; track a.key) {
+                  <li [attr.data-testid]="'fs-ev-alert-' + a.key">
+                    <span
+                      class="badge"
+                      [class.bg-danger-soft]="a.negative"
+                      [class.text-danger-text]="a.negative"
+                      [class.bg-warning-soft]="!a.negative"
+                      [class.text-warning-text]="!a.negative"
+                    >
+                      {{ a.negative ? 'Negativo' : 'Abaixo do mínimo' }}
+                    </span>
+                    {{ a.label }}: saldo previsto {{ money(a.closing) }}, faltam
+                    {{ money(a.shortfall) }}
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="text-sm">
+                Nenhum período abaixo do mínimo{{
+                  x.minimumBalance !== null ? ' (' + money(x.minimumBalance) + ')' : ''
+                }}
+                nem negativo.
+              </p>
+            }
+          </div>
           <dl class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <dt class="text-muted">Saldo real em {{ x.asOf }}</dt>
@@ -305,6 +353,28 @@ interface Draft {
           [limit]="200"
           emptyText="Ainda não há versões publicadas."
         >
+          <ng-template appCell="vactions" let-row>
+            <div class="flex flex-wrap gap-2">
+              <button
+                type="button"
+                class="link"
+                [attr.data-testid]="'fs-actuals-' + row.number + '-' + (row.scenarioCode ?? 'BASE')"
+                (click)="openActuals(row)"
+              >
+                Previsto vs real
+              </button>
+              <button
+                type="button"
+                class="link"
+                [attr.data-testid]="
+                  'fs-export-v-' + row.number + '-' + (row.scenarioCode ?? 'BASE')
+                "
+                (click)="download('VERSION', row.id)"
+              >
+                CSV
+              </button>
+            </div>
+          </ng-template>
           <ng-template appCell="pick" let-row>
             <label class="flex items-center gap-2 text-sm">
               <input
@@ -318,6 +388,126 @@ interface Draft {
           </ng-template>
         </app-data-table>
       </section>
+
+      @if (actLoading()) {
+        <app-skeleton />
+      } @else if (actError()) {
+        <app-error-state [error]="actError()" (retry)="reloadActuals()" />
+      } @else if (act2(); as a) {
+        <section
+          class="card mb-3 space-y-3"
+          aria-labelledby="fs-act-title"
+          data-testid="fs-actuals"
+        >
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 id="fs-act-title" class="flex-1 font-semibold">
+              Previsto vs real · {{ a.version.label }}
+            </h2>
+            <button
+              type="button"
+              class="btn-secondary"
+              data-testid="fs-export-actuals"
+              [disabled]="exporting()"
+              (click)="download('ACTUALS', a.version.id)"
+            >
+              Exportar CSV
+            </button>
+          </div>
+          <p class="text-sm text-muted">
+            Real: movimentos confirmados na tesouraria depois da publicação ({{
+              a.version.publishedAt.slice(0, 10)
+            }}), pela data-valor. Saldo real na publicação: {{ money(a.version.opening) }}.
+            Transferências entre contas da entidade não são entradas nem saídas.
+          </p>
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+              <caption class="sr-only">
+                Previsto, real e desvio por período
+              </caption>
+              <thead>
+                <tr class="text-left text-muted">
+                  <th scope="col" class="p-1">Período</th>
+                  <th scope="col" class="p-1">Estado</th>
+                  <th scope="col" class="p-1">Medida</th>
+                  <th scope="col" class="p-1 text-right">Previsto</th>
+                  <th scope="col" class="p-1 text-right">Real</th>
+                  <th scope="col" class="p-1 text-right">Desvio</th>
+                  <th scope="col" class="p-1 text-right">Desvio %</th>
+                  <th scope="col" class="p-1 text-right">Dos quais câmbio</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of a.rows; track r.key) {
+                  @for (m of measures; track m.key; let first = $first) {
+                    <tr [class.border-t]="first" class="border-border">
+                      <th scope="row" class="p-1 text-left font-normal whitespace-nowrap">
+                        {{ first ? r.label : '' }}
+                      </th>
+                      <td class="p-1">
+                        @if (first) {
+                          <span
+                            class="badge bg-surface-2 text-muted"
+                            [attr.data-testid]="'fs-act-status-' + r.key"
+                            >{{ statusLabel[r.status] }}</span
+                          >
+                        }
+                      </td>
+                      <td class="p-1">{{ m.label }}</td>
+                      <td class="p-1 text-right tabular-nums">
+                        {{ money(val(r.forecast, m.key)) }}
+                      </td>
+                      <td
+                        class="p-1 text-right tabular-nums"
+                        [attr.data-testid]="'fs-act-real-' + r.key + '-' + m.key"
+                      >
+                        {{ r.actual ? money(val(r.actual, m.key)) : '—' }}
+                      </td>
+                      <td
+                        class="p-1 text-right tabular-nums"
+                        [class.text-danger-text]="neg(r.deviation ? val(r.deviation, m.key) : null)"
+                      >
+                        {{ r.deviation ? money(val(r.deviation, m.key)) : '—' }}
+                      </td>
+                      <td
+                        class="p-1 text-right tabular-nums"
+                        [attr.data-testid]="'fs-act-pct-' + r.key + '-' + m.key"
+                      >
+                        {{ r.deviation ? pct(val(r.deviation, m.key + 'Pct')) : '—' }}
+                      </td>
+                      <td class="p-1 text-right tabular-nums">
+                        @if (m.key === 'net' && r.deviation) {
+                          {{ r.deviation.exchange === null ? 'n/d' : money(r.deviation.exchange) }}
+                        }
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+          <p class="text-sm" data-testid="fs-act-transfers">
+            Transferências internas: {{ a.transfers.count }} (efeito líquido
+            {{ money(a.transfers.netEffect) }}).
+            @if (a.openings.count) {
+              Saldos de abertura de contas novas: {{ money(a.openings.amount) }} (à parte).
+            }
+            @if (a.backdated) {
+              {{ a.backdated }} movimento(s) com data-valor anterior à publicação, contados no 1.º
+              período.
+            }
+          </p>
+          @if (a.missingRate.length) {
+            <p class="text-sm font-medium text-warning-text">
+              Sem taxa até à data-valor (fora do real):
+            </p>
+            <ul class="list-disc pl-5 text-sm">
+              @for (m of a.missingRate; track $index) {
+                <li>{{ m.account }}: {{ money(m.amount, m.currency) }} em {{ m.date }}</li>
+              }
+            </ul>
+          }
+        </section>
+      }
 
       <section class="card mb-3 space-y-3" aria-labelledby="fs-cmp-title">
         <h2 id="fs-cmp-title" class="font-semibold">Comparar</h2>
@@ -621,6 +811,21 @@ export class FinanceForecastScenarios {
   protected readonly cmpLoading = signal(false);
   protected readonly cmpError = signal<ApiError | null>(null);
   protected readonly formOpen = signal(false);
+  protected readonly act2 = signal<Actuals | null>(null);
+  protected readonly actLoading = signal(false);
+  protected readonly actError = signal<ApiError | null>(null);
+  protected readonly exporting = signal(false);
+  protected readonly statusLabel = STATUS_LABEL;
+  protected readonly pct = pctText;
+  protected readonly measures = [
+    { key: 'inflow', label: 'Entradas' },
+    { key: 'outflow', label: 'Saídas' },
+    { key: 'net', label: 'Líquido' },
+    { key: 'closing', label: 'Saldo final' },
+  ];
+  protected readonly val = (o: object, k: string) =>
+    (o as Record<string, string | null>)[k] ?? null;
+  private lastActuals: CashForecastVersion | null = null;
   protected readonly act = new Action();
   protected readonly sources = SOURCES;
   protected readonly money = money;
@@ -640,6 +845,7 @@ export class FinanceForecastScenarios {
   ];
   protected readonly versionColumns: Column<CashForecastVersion>[] = [
     { key: 'pick', label: 'Comparar', value: () => '' },
+    { key: 'vactions', label: 'Acções', required: true, value: () => '' },
     { key: 'label', label: 'Versão', required: true, value: (v) => v.label },
     { key: 'opening', label: 'Saldo real', value: (v) => money(v.opening, v.currency) },
     {
@@ -688,6 +894,7 @@ export class FinanceForecastScenarios {
     this.le.set(id);
     this.ev.set(null);
     this.cmp.set(null);
+    this.act2.set(null);
     this.pickedScenarios = {};
     this.pickedVersions = {};
     await this.load();
@@ -862,6 +1069,39 @@ export class FinanceForecastScenarios {
       this.cmpError.set(ApiError.from(e));
     } finally {
       this.cmpLoading.set(false);
+    }
+  }
+
+  protected async openActuals(v: CashForecastVersion) {
+    this.lastActuals = v;
+    await this.reloadActuals();
+  }
+  protected async reloadActuals() {
+    const v = this.lastActuals;
+    if (!v) return;
+    this.actError.set(null);
+    this.act2.set(null);
+    this.actLoading.set(true);
+    try {
+      this.act2.set(await this.api.get<Actuals>(`finance/forecast/versions/${v.id}/actuals`));
+    } catch (e) {
+      this.actError.set(ApiError.from(e));
+    } finally {
+      this.actLoading.set(false);
+    }
+  }
+
+  protected async download(source: 'SCENARIO' | 'VERSION' | 'ACTUALS', id: string) {
+    this.exporting.set(true);
+    try {
+      const { blob, fileName } = await this.api.download(
+        `finance/forecast/export?legalEntityId=${this.le()}&source=${source}&id=${id}`,
+      );
+      saveFile(blob, fileName ?? 'previsao.csv');
+    } catch (e) {
+      this.toasts.show(ApiError.from(e).message, 'error');
+    } finally {
+      this.exporting.set(false);
     }
   }
 }

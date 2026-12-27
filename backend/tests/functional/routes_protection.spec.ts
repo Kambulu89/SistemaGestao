@@ -1120,6 +1120,12 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de finance.forecast.read/manage/publish por entidade legal, verificado no serviço',
   'GET /api/v1/finance/forecast/versions/:id':
     'âmbito RBAC de finance.forecast.read/manage/publish por entidade legal, verificado no serviço',
+  'PUT /api/v1/finance/forecast/minimum-balance':
+    'âmbito RBAC de finance.forecast.read/manage/publish por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/forecast/versions/:id/actuals':
+    'âmbito RBAC de finance.forecast.read/manage/publish por entidade legal, verificado no serviço',
+  'GET /api/v1/finance/forecast/export':
+    'âmbito RBAC de finance.forecast.read/manage/publish por entidade legal, verificado no serviço',
   'GET /api/v1/finance/budget-settings':
     'âmbito RBAC de finance.budgets.read/manage/approve por entidade legal, verificado no serviço',
   'PUT /api/v1/finance/budget-settings':

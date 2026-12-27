@@ -649,5 +649,8 @@ entidade (`finance_budget_settings`), pelo aumento líquido do centro de custo n
 orçamento sem efeito em caixa; permissões `finance.forecast.read|manage`. Cenários e versões (11.10b, D-090): pressupostos e linhas manuais por cima
 da base calculada na hora (`finance_forecast_scenarios`, `finance_forecast_scenario_lines`); versões publicadas fixas
 em `finance_cash_forecasts` (fotografia `jsonb`, gatilho que recusa alterar/apagar, número único por entidade e
-cenário sob bloqueio); `finance.forecast.publish` sem aprovação de outra pessoa.
+cenário sob bloqueio); `finance.forecast.publish` sem aprovação de outra pessoa. Previsto vs real (11.10c, D-091): real = movimentos confirmados
+depois da publicação, pela data-valor, com as transferências internas e as aberturas à parte; desvio % nulo com
+previsto 0; câmbio separado do valor pela taxa gravada na versão; saldo mínimo por entidade
+(`finance_forecast_thresholds`) com alertas na base, cenários e versões; CSV auditado pelo `toCsv` partilhado.
 
