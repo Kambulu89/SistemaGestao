@@ -2454,6 +2454,22 @@ test.group('isolamento | matriz entre empresas', (group) => {
         }),
       ],
       ['GET orçamentos de A', B.get(`/api/v1/finance/budgets?legalEntityId=${a.le.id}`)],
+      ['previsão de tesouraria de A', B.get(`/api/v1/finance/forecast?legalEntityId=${a.le.id}`)],
+      [
+        'detalhe da previsão de A',
+        B.get(`/api/v1/finance/forecast/items?legalEntityId=${a.le.id}`),
+      ],
+      [
+        'contas sem efeito em caixa de A',
+        B.get(`/api/v1/finance/forecast/settings?legalEntityId=${a.le.id}`),
+      ],
+      [
+        'alterar contas sem efeito em caixa de A',
+        B.put('/api/v1/finance/forecast/settings', {
+          legalEntityId: a.le.id,
+          excludedAccountIds: [],
+        }),
+      ],
       [
         'política de orçamento de A',
         B.get(`/api/v1/finance/budget-settings?legalEntityId=${a.le.id}`),

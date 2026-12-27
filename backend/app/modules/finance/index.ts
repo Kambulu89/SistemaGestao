@@ -27,3 +27,4 @@ export { FinanceBudgetService, budgetLockKey } from '#modules/finance/applicatio
 export { FinanceBudgetExecutionService } from '#modules/finance/application/budget_execution_service'
 export { FinanceBudgetSettingsService } from '#modules/finance/application/budget_settings_service'
 export { financeBudgetGate } from '#modules/finance/application/budget_gate'
+export { FinanceForecastService } from '#modules/finance/application/forecast_service'

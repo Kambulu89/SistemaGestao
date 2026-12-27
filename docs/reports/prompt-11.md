@@ -1,7 +1,7 @@
 # Relatório — Prompt 11 (finanças, tesouraria, bancos, crédito e orçamentos)
 
-Estado: **Prompt 11 em curso** — 11.1 a 11.9 feitos (11.9 em 11.9a, 11.9b e 11.9c), no branch
-`claude/pensive-clarke-5gm075`. Decisões D-073 a D-077 e D-081 a D-088.
+Estado: **Prompt 11 em curso** — 11.1 a 11.9 e 11.10a feitos, no branch `claude/pensive-clarke-5gm075`. Decisões D-073
+a D-077 e D-081 a D-089.
 
 O Prompt 11 não traz sub-blocos: pede o inventário AS-IS, o TO-BE com as dependências, uma proposta de sub-blocos e o
 primeiro bloco viável de ponta a ponta. Esta é essa proposta.
@@ -1230,3 +1230,64 @@ Decisão D-088. Base: o commit do 11.9b (`3664a74`; o PR #9 ainda estava aberto 
 
 - Re-contabilização de uma factura com o lançamento estornado por um novo evento ligado à factura.
 - `FinancialPeriod` (P1-4), `ReconciliationSession` (11.6) e a suite E2E completa.
+
+## 11.10 Previsão de tesouraria
+
+Decisões do utilizador: P1a, P2a, P3a, P4a, P5a, com cinco salvaguardas (D-089). Sub-blocos: **11.10a** previsão base
+(só leitura), **11.10b** cenários e versões publicadas, **11.10c** previsto vs real.
+
+## 11.10a Previsão de tesouraria base
+
+Decisão D-089. Branch recomeçado do `main` (`5e5e897`).
+
+### Modelo e migração (`0079_create_finance_forecast_settings`)
+
+- `finance_forecast_excluded_accounts`: contas do orçamento sem efeito em caixa, por entidade (única por conta).
+  Nenhum dado da previsão é gravado.
+
+### Contratos (só leitura, sem ciclos)
+
+- Vendas: `salesForecastPromises`, `salesForecastItems` (encomendas por facturar, recorrência e os contratos sem preço
+  fixo).
+- Compras: `procurementForecastOrders`.
+- Finanças: `titleSchedules` (prestações em aberto dos títulos a receber e a pagar).
+- Regras puras em `finance/domain/forecast.ts` (períodos, cobertura, vencidos, residual, agregação).
+
+### API (`/api/v1/finance/forecast`)
+
+- `GET forecast/entities`, `GET forecast?legalEntityId`, `GET forecast/items?legalEntityId&period&category` (detalhe,
+  até 500), `GET/PUT forecast/settings` (contas sem efeito em caixa, auditado).
+
+### Interface
+
+- **Previsão de tesouraria** (`/financas/previsao`, secção Tesouraria): entidade; resumo (saldo real, saldo previsto
+  mais baixo e quando, vencidos); grelha categoria × período com saldo inicial e final; cada valor abre o detalhe
+  (documento, valor e moeda originais, taxa e data, vencido, promessa, sem imposto); "Fora da previsão" (sem taxa,
+  recorrência sem preço fixo, depois do horizonte); "Contas sem efeito em caixa" para quem gere; estados a carregar,
+  vazio e erro.
+
+### Testes e evidências
+
+- Unitários `finance_forecast_domain.spec.ts` (5): semanas de segunda a domingo; fronteira semana 13 → meses a meio do
+  mês com mudança de ano e a acabar no fim do mês; períodos contíguos; cobertura do nível 1 (parcial, nula, excessiva);
+  vencidos com e sem promessa válida; residual nunca negativo; agregação com saldos encadeados e saldo mais baixo.
+- Funcionais `finance_forecast.spec.ts` (3):
+  - cinco níveis: lote aprovado de 500 sobre a FT-1 de 2 000 → nível 1 500 + nível 2 1 500 (mais a FT-2 de 1 000);
+    salários; vencido sem promessa (hoje) e com promessa futura (na data); ordem de 4 com 1 facturada → 3 000 na data
+    prevista + prazo; recorrência líquida e contrato sem preço à parte; orçamento residual de Fevereiro só com os
+    serviços (consumos marcados sem efeito em caixa); saldos encadeados; caixa em USD sem taxa listada e, com taxa,
+    convertida (100 × 912,3456) com o original e a taxa no detalhe; a previsão não grava nada;
+  - encomenda de venda de 3 com 1 facturada → 2/3 do total com imposto na data pedida + prazo; cancelada sai;
+  - permissões e âmbito: leitor vê e não gere; contas inválidas 422; outra entidade 404; sem permissão 403/404.
+- `isolation_matrix` com a previsão, o detalhe e as contas sem efeito em caixa de outra empresa (404);
+  `routes_protection` com as 5 rotas; `architecture` sem ciclos.
+- Frontend: `forecast-model.spec.ts`.
+- Browser `p1114` (5 passos), três vezes sem erros na consola: preparar pela API (banco AOA com 10 000, banco CHF sem
+  taxa, orçamento do ano seguinte); previsão no ecrã (saldo real, orçamento 5 800, CHF listada); marcar as
+  amortizações sem efeito em caixa (5 000); detalhe do orçamento "sem imposto"; telemóvel sem deslocamento horizontal.
+  Regressão sem falhas: `p1101`, `p1112`, `p1113`.
+
+### Pendências
+
+- **11.10b:** cenários (atrasos, taxa de cobrança, exclusões, linhas manuais), versões publicadas fixas e comparação.
+- **11.10c:** previsto vs real, alerta de saldo mínimo, exportação CSV.

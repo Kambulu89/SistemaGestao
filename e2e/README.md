@@ -18,6 +18,7 @@ Scripts Playwright que percorrem os fluxos reais no browser contra uma instânci
 | `p1111.mjs`                  | Escrito com o bloco 11.9a (orçamentos: modelo e ciclo).                                    |
 | `p1112.mjs`                  | Escrito com o bloco 11.9b (execução e reconciliação do orçamento).                         |
 | `p1113.mjs`                  | Escrito com o bloco 11.9c (controlo das Compras pelo orçamento).                           |
+| `p1114.mjs`                  | Escrito com o bloco 11.10a (previsão de tesouraria base).                                  |
 | `lib.mjs`                    | Original, alterado na auditoria: configuração só por variáveis de ambiente e só local.    |
 | `fixtures/bomba-partida.png` | Original (imagem de evidência de 8×8 usada pelo `p0909`).                                  |
 

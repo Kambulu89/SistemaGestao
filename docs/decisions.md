@@ -2308,3 +2308,45 @@ orçamento fechado recuse qualquer aumento de compromisso (mesmo com WARN) e dei
 - Os testes do 9.10 que criavam verbas pela API passaram a inseri-las como dados históricos (o fluxo de compromisso,
   BLOCK/WARN e realizado é o mesmo, agora como recurso D5a); o E2E `p0910` usa um orçamento das Finanças.
 - Um orçamento activo sem linhas para um centro de custo recusa, com BLOCK, os compromissos desse centro.
+
+## D-089 Previsão de tesouraria base: só leitura, cinco níveis sem dupla contagem, semanas e meses (aceite)
+
+**Contexto.** O Prompt 11 pede `CashForecast` e `ForecastScenario` com a previsão separada do saldo real. O 11.10
+foi dividido em 11.10a (previsão base, só leitura), 11.10b (cenários e versões publicadas) e 11.10c (previsto vs real).
+Decisões do utilizador: P1a (13 semanas e meses até ao fim do exercício seguinte), P2a (todas as fontes, com
+precedência), P3a (vencidos entram hoje), P4a (moeda funcional à taxa mais recente, com o original identificado), P5a
+(publicação sem aprovação, no 11.10b), com cinco salvaguardas: fronteira semana 13 → meses contígua, valores parciais e
+orçamento residual seguro, vencidos com promessa e transparência, câmbio com itens sem taxa listados, fronteiras
+modulares e isolamento.
+
+**Decisão (11.10a).**
+
+- **Só leitura.** A previsão não grava nada na tesouraria, nos títulos nem nos documentos; lê as outras áreas pelos
+  seus contratos (Vendas: promessas válidas, encomendas por facturar, recorrência; Compras: ordens por facturar;
+  Contabilidade: exercícios, contas orçamentáveis, realizado). A consulta sincroniza a carteira de títulos como
+  qualquer leitura da carteira (11.2). A data de referência é hoje, porque o saldo real das contas é o actual.
+- **Períodos.** 13 semanas de segunda a domingo a partir da semana de hoje; se a semana 13 acabar a meio de um mês, o
+  primeiro período mensal é só o resto desse mês; depois meses completos até ao fim do exercício seguinte (sem ele, 12
+  meses depois do fim do exercício corrente ou de hoje). Intervalos contíguos e disjuntos.
+- **Precedência (cada valor uma vez).**
+  1. Pagamentos registados por executar e lotes aprovados por executar, na data-valor (ou hoje, se já passou);
+  2. prestações em aberto dos títulos pelo saldo ainda não coberto pelo nível 1 (a cobertura tira primeiro às
+     prestações mais antigas, nunca fica negativa nem apaga o resto);
+  3. encomendas de venda confirmadas e ordens de compra emitidas, só pela parte por facturar (quantidade − facturada −
+     fechada/cancelada) do total com imposto; data pedida/prevista + prazo; canceladas e fechadas não contam;
+  4. facturação recorrente activa: os períodos ainda não gerados até ao horizonte, pela versão aprovada em vigor,
+     líquidos de imposto; contratos com preço pelo motor de preços ficam à parte, com o motivo;
+  5. orçamento residual por período fiscal: orçado − realizado já lançado no período − fluxos dos níveis 1–4 no
+     período, nunca negativo, líquido de imposto, sem as contas marcadas pela entidade como sem efeito em caixa
+     (`finance_forecast_excluded_accounts`, com `finance.forecast.manage`).
+- **Vencidos.** Prestação vencida de uma factura de venda com promessa válida (não cancelada, data ≥ hoje) → na data
+  prometida; sem promessa → hoje. Em ambos os casos fica em linhas "vencido" próprias e nos totais informativos.
+- **Moeda.** Saldos e fluxos na moeda funcional à taxa mais recente até hoje; o detalhe guarda a moeda e o valor
+  originais, a taxa e a data da taxa. Sem taxa → não entra nos totais e é listado em "sem taxa de câmbio".
+- **Permissões** `finance.forecast.read|manage`, no âmbito da entidade; fora dele ou noutra empresa, 404.
+
+**Consequências.**
+
+- Documentos com imposto e orçamento/recorrência líquidos: a diferença é indicada no ecrã e no detalhe.
+- Os rascunhos de facturas da recorrência ainda não emitidos não entram (passam a título quando emitidos).
+- A promessa muda a data de toda a prestação vencida da factura, não só do valor prometido.

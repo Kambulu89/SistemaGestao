@@ -41,6 +41,7 @@ export {
   procurementBudgetCommitments,
   procurementBudgetConsumption,
   procurementBudgetDocuments,
+  procurementForecastOrders,
   type ProcurementBudgetDocument,
   procurementTitleSources,
   syncCommitments,

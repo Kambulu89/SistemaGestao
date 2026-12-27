@@ -1698,3 +1698,57 @@ export async function procurementBudgetConsumption(
     out.set(cc, { committed: money(x.committed), inTransit: money(x.inTransit) })
   return out
 }
+
+/**
+ * CONTRATO para as Finanças (11.10a, previsão de tesouraria): ordens emitidas e aprovadas ainda por facturar, uma
+ * entrada por ordem com a parte por facturar (quantidade − facturada − cancelada) do total com imposto de cada linha,
+ * na moeda da ordem; data = data prevista da linha (ou da ordem, ou a da ordem) + prazo da ordem ou do fornecedor.
+ * Ordens canceladas, por emitir ou em revisão não emitida contam pelo que está emitido. Cêntimos (texto).
+ */
+export async function procurementForecastOrders(scope: TenantScope, legalEntityId: string) {
+  const rows = (
+    await scope.trx.rawQuery(
+      `select o.id, o.number, o.currency, o.order_date::text as od, o.expected_date::text as oe,
+              coalesce(o.payment_terms_days, s.payment_terms_days, 0) as terms, bp.name as party,
+              l.expected_date::text as le, l.quantity, l.invoiced_quantity, l.cancelled_quantity, l.total_amount
+         from purchase_orders o
+         join purchase_order_lines l on l.tenant_id = o.tenant_id and l.order_id = o.id
+         join suppliers s on s.tenant_id = o.tenant_id and s.id = o.supplier_id
+         join business_partners bp on bp.tenant_id = s.tenant_id and bp.id = s.partner_id
+        where o.tenant_id = ? and o.legal_entity_id = ? and o.issued_revision is not null
+          and o.approval_status = 'APPROVED' and o.invoice_status <> 'INVOICED'`,
+      [scope.context.tenantId, legalEntityId]
+    )
+  ).rows as any[]
+  const addDays = (date: string, days: number) => {
+    const d = new Date(`${date}T00:00:00Z`)
+    d.setUTCDate(d.getUTCDate() + days)
+    return d.toISOString().slice(0, 10)
+  }
+  const out = new Map<
+    string,
+    { orderId: string; ref: string; party: string; currency: string; date: string; amount: bigint }
+  >()
+  for (const r of rows) {
+    const qty = q6(r.quantity)
+    const open = qty - q6(r.invoiced_quantity) - q6(r.cancelled_quantity)
+    if (qty <= 0n || open <= 0n) continue
+    const share = orderValueFor(c2(r.total_amount), qty, open)
+    const date = addDays(r.le ?? r.oe ?? r.od, Number(r.terms))
+    // Uma entrada por ordem e data de pagamento prevista.
+    const k = `${r.id}|${date}`
+    const acc = out.get(k) ?? {
+      orderId: r.id,
+      ref: r.number ?? '',
+      party: r.party,
+      currency: String(r.currency).trim(),
+      date,
+      amount: 0n,
+    }
+    acc.amount += share
+    out.set(k, acc)
+  }
+  return [...out.values()]
+    .filter((x) => x.amount > 0n)
+    .map((x) => ({ ...x, amount: money(x.amount) }))
+}

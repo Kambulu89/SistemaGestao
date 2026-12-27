@@ -86,6 +86,7 @@ const SupplierAdvancesController = () =>
   import('#modules/finance/http/supplier_advances_controller')
 const FinanceCollectionsController = () => import('#modules/finance/http/collections_controller')
 const FinanceBudgetsController = () => import('#modules/finance/http/budgets_controller')
+const FinanceForecastController = () => import('#modules/finance/http/forecast_controller')
 const FiscalIntegrationController = () =>
   import('#modules/sales/http/fiscal_integration_controller')
 const IntegrationsController = () => import('#modules/inventory/http/integrations_controller')
@@ -1463,6 +1464,11 @@ router
                   FinanceCollectionsController,
                   'cancelAction',
                 ])
+                router.get('forecast/entities', [FinanceForecastController, 'entities'])
+                router.get('forecast', [FinanceForecastController, 'show'])
+                router.get('forecast/items', [FinanceForecastController, 'items'])
+                router.get('forecast/settings', [FinanceForecastController, 'settings'])
+                router.put('forecast/settings', [FinanceForecastController, 'updateSettings'])
                 router.get('budget-settings', [FinanceBudgetsController, 'settings'])
                 router.put('budget-settings', [FinanceBudgetsController, 'updateSettings'])
                 router.get('budgets', [FinanceBudgetsController, 'index'])
