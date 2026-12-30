@@ -89,6 +89,10 @@ type Dialog = 'status' | 'credit' | 'address' | 'contact' | null;
               </dd>
             </div>
             <div>
+              <dt class="text-muted">Retém na fonte</dt>
+              <dd data-testid="cd-withholds">{{ c.withholdsTax ? 'Sim' : 'Não' }}</dd>
+            </div>
+            <div>
               <dt class="text-muted">Segmento</dt>
               <dd>{{ c.segment ? c.segment.code + ' — ' + c.segment.name : '—' }}</dd>
             </div>

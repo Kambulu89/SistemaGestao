@@ -66,6 +66,7 @@ const PricingController = () => import('#modules/sales/http/pricing_controller')
 const QuotesController = () => import('#modules/sales/http/quotes_controller')
 const OrdersController = () => import('#modules/sales/http/orders_controller')
 const FiscalController = () => import('#modules/sales/http/fiscal_controller')
+const TaxDefaultsController = () => import('#modules/sales/http/tax_defaults_controller')
 const SalesInvoicesController = () => import('#modules/sales/http/sales_invoices_controller')
 const SalesReceiptsController = () => import('#modules/sales/http/sales_receipts_controller')
 const SalesNotesController = () => import('#modules/sales/http/sales_notes_controller')
@@ -1225,6 +1226,9 @@ router
                 router.post('fiscal/series/:id/activate', [FiscalController, 'activateSeries'])
                 router.post('fiscal/series/:id/close', [FiscalController, 'closeSeries'])
                 router.post('fiscal/simulate', [FiscalController, 'simulate'])
+                router.get('product-taxes/:id', [TaxDefaultsController, 'product'])
+                router.put('product-taxes/:id', [TaxDefaultsController, 'setProduct'])
+                router.get('tax-suggestions', [TaxDefaultsController, 'suggest'])
                 router.get('fiscal/integration', [FiscalIntegrationController, 'settings'])
                 router.put('fiscal/integration/:legalEntityId', [
                   FiscalIntegrationController,

@@ -143,7 +143,12 @@ const money = (c: bigint) => {
  * saldadas ao câmbio da ordem, diferença de preço/câmbio, serviços, imposto e o total a pagar (= soma, para o
  * lançamento ficar equilibrado ao cêntimo).
  */
-export function documentAmounts(lines: AccountingLine[], docRate: bigint, orderRate: bigint) {
+export function documentAmounts(
+  lines: AccountingLine[],
+  docRate: bigint,
+  orderRate: bigint,
+  withheld = 0n
+) {
   let goods = 0n
   let up = 0n
   let down = 0n
@@ -161,15 +166,19 @@ export function documentAmounts(lines: AccountingLine[], docRate: bigint, orderR
     if (net > received) up += net - received
     else down += received - net
   }
-  const payable = goods + up - down + services + tax
+  const gross = goods + up - down + services + tax
+  // A retenção sai do que se deve ao fornecedor e fica em dívida ao Estado.
+  const withholding = toFunctional(withheld, docRate)
+  const payable = gross - withholding
   return {
-    total: payable,
+    total: gross,
     amounts: {
       goodsReceived: money(goods),
       priceVarianceUp: money(up),
       priceVarianceDown: money(down),
       services: money(services),
       tax: money(tax),
+      withholding: money(withholding),
       payable: money(payable),
     },
   }

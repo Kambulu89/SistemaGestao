@@ -42,6 +42,7 @@ export interface InvoiceLine {
   netAmount: string;
   taxAmount: string;
   totalAmount: string;
+  withholdingCodeIds: string[];
   credited: { quantity: string; total: string } | null;
   match: {
     ordered: string | null;
@@ -69,6 +70,9 @@ export interface Invoice {
   totalNet: string;
   totalTax: string;
   totalAmount: string;
+  withholdingTotal: string;
+  payableTotal: string;
+  withholdings: { code: string; rate: string; base: string; amount: string }[];
   exchangeRate: string | null;
   totalFunctional: string | null;
   notes: string | null;
@@ -118,6 +122,7 @@ export interface InvoiceableOrder {
   supplier: { id: string; code: string; name: string };
   currency: string;
   paymentTermsDays: number | null;
+  withholdingCodes: { id: string; code: string; name: string }[];
   lines: {
     id: string;
     lineNo: number;
@@ -182,6 +187,7 @@ export interface InvoiceLineForm {
   unitPrice: string;
   discountRate: string;
   taxRate: string;
+  withholdingCodeIds: string[];
 }
 
 /** Linhas da ordem com o que falta facturar (por omissão, a quantidade e o preço da ordem); as já facturadas ficam vazias. */
@@ -198,6 +204,7 @@ export function invoiceForm(o: InvoiceableOrder): InvoiceLineForm[] {
       unitPrice: plain(l.unitPrice),
       discountRate: plain(l.discountRate),
       taxRate: plain(l.taxRate),
+      withholdingCodeIds: [],
     };
   });
 }
@@ -211,6 +218,7 @@ export const chargeLine = (): InvoiceLineForm => ({
   unitPrice: '',
   discountRate: '',
   taxRate: '',
+  withholdingCodeIds: [],
 });
 
 const filled = (l: InvoiceLineForm) =>
@@ -225,6 +233,7 @@ export function invoicePayload(lines: InvoiceLineForm[]) {
     unitPrice: n(l.unitPrice),
     discountRate: n(l.discountRate) || '0',
     taxRate: n(l.taxRate) || '0',
+    withholdingCodeIds: l.withholdingCodeIds,
   }));
 }
 

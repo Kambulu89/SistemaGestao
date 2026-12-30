@@ -185,6 +185,26 @@ import {
                   />
                 </app-field>
               </div>
+              @if (order()?.withholdingCodes?.length) {
+                <fieldset class="mt-2 text-sm">
+                  <legend class="label">Retenção na fonte</legend>
+                  @for (w of order()!.withholdingCodes; track w.id) {
+                    <label class="mr-4 inline-flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        [name]="'w' + i + w.id"
+                        [attr.data-testid]="'il-wh-' + w.code"
+                        [checked]="l.withholdingCodeIds.includes(w.id)"
+                        (change)="toggleWithholding(l, w.id)"
+                      />
+                      {{ w.code }} — {{ w.name }}
+                    </label>
+                  }
+                  @if (fieldOf(l, 'withholdingCodeIds'); as e) {
+                    <p class="field-error">{{ e }}</p>
+                  }
+                </fieldset>
+              }
               <div class="mt-2 flex items-center justify-between text-sm">
                 <span class="text-muted">Total: {{ lineTotal(l) }}</span>
                 @if (!l.orderLineId) {
@@ -264,6 +284,12 @@ export class InvoiceForm implements HasUnsavedChanges {
     return this.loaded() && snapshot(this.f) !== this.initial;
   }
 
+  protected toggleWithholding(l: InvoiceLineForm, id: string) {
+    l.withholdingCodeIds = l.withholdingCodeIds.includes(id)
+      ? l.withholdingCodeIds.filter((x) => x !== id)
+      : [...l.withholdingCodeIds, id];
+  }
+
   protected lineTotal(l: InvoiceLineForm) {
     if (!l.quantity.trim()) return '—';
     const t = orderLineTotals(l.quantity, l.unitPrice, l.discountRate, l.taxRate);
@@ -309,6 +335,7 @@ export class InvoiceForm implements HasUnsavedChanges {
                 unitPrice: plain(x.unitPrice),
                 discountRate: plain(x.discountRate),
                 taxRate: plain(x.taxRate),
+                withholdingCodeIds: x.withholdingCodeIds,
               }
             : { ...l, quantity: '' };
         });
@@ -321,6 +348,7 @@ export class InvoiceForm implements HasUnsavedChanges {
             unitPrice: plain(x.unitPrice),
             discountRate: plain(x.discountRate),
             taxRate: plain(x.taxRate),
+            withholdingCodeIds: x.withholdingCodeIds,
           }));
         this.f = {
           invoiceNumber: inv.invoiceNumber,

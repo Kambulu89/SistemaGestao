@@ -44,6 +44,11 @@ export function normalizeCustomer(input: Record<string, unknown>, creating: bool
     else v.paymentTermsDays = n
   }
   if ('segmentId' in input) v.segmentId = optional(input.segmentId)
+  if ('withholdsTax' in input) {
+    if (typeof input.withholdsTax !== 'boolean')
+      issues.push({ path: 'withholdsTax', code: 'INVALID', message: 'Sim ou não.' })
+    else v.withholdsTax = input.withholdsTax
+  }
   if ('notes' in input) {
     const n = optional(input.notes)
     if (n !== null && (typeof n !== 'string' || n.length > 2000))

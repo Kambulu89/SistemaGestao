@@ -88,6 +88,11 @@ import {
               · {{ money(n.totalFunctional, null) }} na moeda funcional ao câmbio da factura
             }
           </p>
+          @if (n.withholdingTotal !== '0.00') {
+            <p class="text-sm" data-testid="nc-withholding">
+              Retenção revertida {{ money(n.withholdingTotal, n.currency) }}
+            </p>
+          }
           @for (m of messages(n); track $index) {
             <p class="text-sm text-muted">{{ m }}</p>
           }

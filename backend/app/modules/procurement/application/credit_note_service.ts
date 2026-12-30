@@ -11,7 +11,7 @@ import {
   toFunctional,
 } from '#modules/procurement/domain/requisitions'
 import { invoiceStatus as orderInvoiceStatus } from '#modules/procurement/domain/orders'
-import { invoiceNumberKey, isDate } from '#modules/procurement/domain/invoices'
+import { creditWithholding, invoiceNumberKey, isDate } from '#modules/procurement/domain/invoices'
 import {
   creditAmounts,
   CREDIT_NOTE_SERIES_TYPE,
@@ -172,6 +172,50 @@ async function invoiceLines(scope: TenantScope, invoiceId: string, exceptNoteId:
   }))
 }
 
+/** Retenção que esta nota reverte, pelas taxas gravadas na factura. */
+async function noteWithholding(
+  scope: TenantScope,
+  inv: any,
+  lines: Map<string, any>,
+  note: { lineId: string; net: bigint }[],
+  noteTotal: bigint,
+  exceptNoteId: string | null
+) {
+  const invoiceWithholding = c2(inv.withholding_total)
+  if (invoiceWithholding === 0n) return 0n
+  const prior = (
+    await scope.trx.rawQuery(
+      `select coalesce(sum(total_amount), 0)::text as total, coalesce(sum(withholding_total), 0)::text as withholding
+         from purchase_credit_notes where tenant_id = ? and invoice_id = ? and status = 'VALIDATED'
+           and id is distinct from ?::uuid`,
+      [scope.context.tenantId, inv.id, exceptNoteId] as never[]
+    )
+  ).rows[0] as any
+  const rates = ((inv.withholdings ?? []) as { codeId: string; rate: string; applied: boolean }[])
+    .filter((r) => r.applied)
+    .map((r) => ({ codeId: r.codeId, rate: parseScaled(r.rate, 4)!, applied: true }))
+  const subject = [...lines.values()].filter((l) =>
+    (l.withholding_code_ids as string[]).some((c) => rates.some((r) => r.codeId === c))
+  )
+  return creditWithholding({
+    rates,
+    lines: note.map((n) => ({
+      codeIds: lines.get(n.lineId).withholding_code_ids as string[],
+      net: n.net,
+    })),
+    closes: subject.every(
+      (l) =>
+        l.before.net + note.filter((n) => n.lineId === l.id).reduce((s, n) => s + n.net, 0n) >=
+        c2(l.net_amount)
+    ),
+    invoiceTotal: c2(inv.total_amount),
+    invoiceWithholding,
+    creditedBefore: c2(prior.total),
+    withholdingBefore: c2(prior.withholding),
+    noteTotal,
+  })
+}
+
 /** Linhas de devolução confirmadas da ordem com crédito pendente. */
 async function pendingReturnLines(scope: TenantScope, orderId: string, lock = false) {
   return (
@@ -324,7 +368,16 @@ async function prepare(
       })
   }
   fail(issues)
+  const withholding = await noteWithholding(
+    scope,
+    inv,
+    ils,
+    rows.map((x) => ({ lineId: x!.il.id as string, net: x!.net })),
+    total,
+    exceptNoteId
+  )
   return {
+    withholding,
     number,
     key: invoiceNumberKey(number),
     date: date as string,
@@ -461,6 +514,7 @@ async function detail(scope: TenantScope, id: string) {
     totalNet: money(c2(c.total_net)),
     totalTax: money(c2(c.total_tax)),
     totalAmount: money(c2(c.total_amount)),
+    withholdingTotal: money(c2(c.withholding_total)),
     exchangeRate: scaledText(r10(c.exchange_rate), 10),
     totalFunctional: c.total_functional === null ? null : money(c2(c.total_functional)),
     validatedAt: c.validated_at ? new Date(c.validated_at).toISOString() : null,
@@ -579,6 +633,7 @@ export class CreditNoteService {
           },
           currency: c.currency as string,
           totalAmount: money(c2(c.total_amount)),
+          withholdingTotal: money(c2(c.withholding_total)),
         })),
         total,
       }
@@ -664,8 +719,8 @@ export class CreditNoteService {
         ins = await scope.trx.rawQuery(
           `insert into purchase_credit_notes (tenant_id, legal_entity_id, supplier_id, order_id, invoice_id, return_id,
               credit_note_number, credit_note_number_key, credit_note_date, currency, reason, declared_total, total_net,
-              total_tax, total_amount, exchange_rate, created_by, updated_by)
-           values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
+              total_tax, total_amount, exchange_rate, created_by, updated_by, withholding_total)
+           values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
           [
             context.tenantId,
             inv.legal_entity_id,
@@ -685,6 +740,7 @@ export class CreditNoteService {
             inv.exchange_rate,
             context.userId,
             context.userId,
+            money(p.withholding),
           ] as never[]
         )
       } catch (e: any) {
@@ -733,6 +789,7 @@ export class CreditNoteService {
           total_net: money(p.totalNet),
           total_tax: money(p.totalTax),
           total_amount: money(p.total),
+          withholding_total: money(p.withholding),
         })
       } catch (e: any) {
         if (isNoteDuplicate(e)) throw duplicateError({ id: null, credit_note_number: p.number })
@@ -872,6 +929,7 @@ export class CreditNoteService {
         total_net: money(p.totalNet),
         total_tax: money(p.totalTax),
         total_amount: money(p.total),
+        withholding_total: money(p.withholding),
         total_functional: money(toFunctional(p.total, r10(c.exchange_rate))),
         validated_at: new Date(),
         validated_by: context.userId,

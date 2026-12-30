@@ -5,6 +5,7 @@ import { audit } from '#modules/audit/index'
 import { permissionScope, type PermissionScope } from '#modules/rbac/index'
 import { legalEntityFacts } from '#modules/organization/index'
 import { rateOn, reserveDocumentNumber } from '#modules/settings/index'
+import { resolveWithholdings, withholdingCodes } from '#modules/sales/index'
 import {
   money,
   parseScaled,
@@ -259,8 +260,17 @@ async function prepare(scope: TenantScope, o: any, input: Record<string, unknown
     net: 0n,
     tax: 0n,
   })
+  const withheld = await withholdingFor(
+    scope,
+    o.legal_entity_id,
+    invoiceDate as string,
+    rows.map((r) => ({ netAmount: money(r.a.net), codeIds: r.withholdingCodeIds })),
+    tot.net + tot.tax
+  )
   return {
     header: {
+      withholding_total: withheld.total,
+      withholdings: JSON.stringify(withheld.summary),
       invoice_number: invoiceNumber,
       invoice_number_key: invoiceNumberKey(invoiceNumber),
       invoice_date: invoiceDate as string,
@@ -274,6 +284,26 @@ async function prepare(scope: TenantScope, o: any, input: Record<string, unknown
     },
     rows,
   }
+}
+
+/** Retenção do documento pelo motor fiscal; não pode consumir o documento inteiro (a obrigação tem de ser positiva). */
+async function withholdingFor(
+  scope: TenantScope,
+  legalEntityId: string,
+  date: string,
+  lines: { netAmount: string; codeIds: string[] }[],
+  total: bigint
+) {
+  const r = await resolveWithholdings(scope, { legalEntityId, date, lines })
+  if (c2(r.total) > 0n && c2(r.total) >= total)
+    fail([
+      {
+        path: 'lines',
+        code: 'WITHHOLDING_TOO_HIGH',
+        message: 'A retenção não pode ser igual ou superior ao total da factura.',
+      },
+    ])
+  return r
 }
 
 /** Já existe esta factura do fornecedor (não anulada)? */
@@ -307,8 +337,9 @@ async function writeLines(scope: TenantScope, id: string, rows: any[]) {
   for (const [i, r] of rows.entries())
     await scope.trx.rawQuery(
       `insert into purchase_invoice_lines (tenant_id, invoice_id, line_no, order_line_id, description, quantity, unit_price,
-          discount_rate, tax_rate, gross_amount, discount_amount, net_amount, tax_amount, total_amount, created_by, updated_by)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          discount_rate, tax_rate, gross_amount, discount_amount, net_amount, tax_amount, total_amount, created_by, updated_by,
+          withholding_code_ids)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::uuid[])`,
       [
         t,
         id,
@@ -326,6 +357,7 @@ async function writeLines(scope: TenantScope, id: string, rows: any[]) {
         money(r.a.total),
         u,
         u,
+        `{${r.withholdingCodeIds.join(',')}}`,
       ] as never[]
     )
 }
@@ -515,6 +547,16 @@ async function detail(scope: TenantScope, id: string) {
     totalNet: money(c2(i.total_net)),
     totalTax: money(c2(i.total_tax)),
     totalAmount: money(c2(i.total_amount)),
+    withholdingTotal: money(c2(i.withholding_total)),
+    payableTotal: money(c2(i.total_amount) - c2(i.withholding_total)),
+    withholdings: (i.withholdings ?? []) as {
+      codeId: string
+      code: string
+      rate: string
+      base: string
+      amount: string
+      applied: boolean
+    }[],
     exchangeRate: i.exchange_rate === null ? null : scaledText(r10(i.exchange_rate), 10),
     totalFunctional: i.total_functional === null ? null : money(c2(i.total_functional)),
     notes: (i.notes as string) ?? null,
@@ -539,6 +581,7 @@ async function detail(scope: TenantScope, id: string) {
       netAmount: money(c2(l.net_amount)),
       taxAmount: money(c2(l.tax_amount)),
       totalAmount: money(c2(l.total_amount)),
+      withholdingCodeIds: l.withholding_code_ids as string[],
       match: l.match ?? null,
       credited: credits.byLine.get(l.id as string) ?? null,
     })),
@@ -695,6 +738,7 @@ export class InvoiceService {
         },
         currency: o.currency as string,
         paymentTermsDays: o.payment_terms_days ?? o.sup_terms ?? null,
+        withholdingCodes: await withholdingCodes(scope, o.legal_entity_id),
         lines: ls.map((l) => ({
           id: l.id as string,
           lineNo: Number(l.line_no),
@@ -810,7 +854,20 @@ export class InvoiceService {
           `update purchase_invoice_lines set match = ?, updated_at = now(), version = version + 1 where tenant_id = ? and id = ?`,
           [JSON.stringify(sn.match), context.tenantId, sn.id] as never[]
         )
+      // As taxas em vigor no momento da validação (a excepção autoriza exactamente estes valores).
+      const withheld = await withholdingFor(
+        scope,
+        i.legal_entity_id,
+        isoDate(i.invoice_date)!,
+        m.lines.map((l) => ({
+          netAmount: money(c2(l.net_amount)),
+          codeIds: l.withholding_code_ids as string[],
+        })),
+        c2(i.total_amount)
+      )
       await setInvoice(scope, id, {
+        withholding_total: withheld.total,
+        withholdings: JSON.stringify(withheld.summary),
         divergences: JSON.stringify(m.divergences),
         submitted_at: new Date(),
         submitted_by: context.userId,

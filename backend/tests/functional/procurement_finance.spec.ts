@@ -76,6 +76,7 @@ async function setup(client: any) {
   const c2 = await acc('2', 'LIABILITY', null)
   const grir = await acc('22', 'LIABILITY', c2.id, true)
   const suppliers = await acc('23', 'LIABILITY', c2.id, true)
+  const state = await acc('24', 'LIABILITY', c2.id, true)
   const c6 = await acc('6', 'EXPENSE', null)
   const services = await acc('62', 'EXPENSE', c6.id, true)
   const variance = await acc('68', 'EXPENSE', c6.id, true)
@@ -106,12 +107,14 @@ async function setup(client: any) {
       { side: 'DEBIT', accountId: services.id, amountKey: 'services' },
       { side: 'DEBIT', accountId: vat.id, amountKey: 'tax' },
       { side: 'CREDIT', accountId: suppliers.id, amountKey: 'payable' },
+      { side: 'CREDIT', accountId: state.id, amountKey: 'withholding' },
       { side: 'CREDIT', accountId: variance.id, amountKey: 'priceVarianceDown' },
     ])
   )
   ok(
     await rule('PROCUREMENT', 'CREDIT_NOTE', [
       { side: 'DEBIT', accountId: suppliers.id, amountKey: 'payable' },
+      { side: 'DEBIT', accountId: state.id, amountKey: 'withholding' },
       { side: 'DEBIT', accountId: variance.id, amountKey: 'priceVarianceDown' },
       { side: 'CREDIT', accountId: grir.id, amountKey: 'goodsReceived' },
       { side: 'CREDIT', accountId: variance.id, amountKey: 'priceVarianceUp' },
@@ -290,7 +293,7 @@ async function setup(client: any) {
     requisition,
     approveReq,
     balance,
-    accounts: { stockAcc, grir, suppliers, variance, vat },
+    accounts: { stockAcc, grir, suppliers, variance, vat, state },
     rule,
   }
 }
@@ -423,6 +426,125 @@ test.group('Compras | orçamento, obrigação a pagar e contabilidade (9.10)', (
     // Leitura com âmbito: de outra entidade não aparece.
     assert.lengthOf(ok(await x.other.get(BG), 200), 0)
     assert.equal((await x.other.get(`${BG}/${bg.id}`)).status(), 404)
+  })
+
+  test('retenção na fonte: obrigação líquida, montante próprio na contabilidade e reversão na nota de crédito', async ({
+    client,
+    assert,
+  }) => {
+    const x = await setup(client)
+    const B = x.buyer
+    // Valores ilustrativos de teste: a taxa só vale depois de confirmada por outra pessoa.
+    const fiscal = '/api/v1/sales/fiscal'
+    let wht = ok(
+      await x.api.post(`${fiscal}/tax-codes`, {
+        countryCode: 'AO',
+        code: 'RET',
+        name: 'Retenção de teste',
+        kind: 'WITHHOLDING',
+        taxType: 'INCOME',
+      })
+    )
+    wht = ok(
+      await x.api.post(`${fiscal}/tax-codes/${wht.id}/rates`, {
+        rate: '6.5',
+        validFrom: `${YEAR - 1}-01-01`,
+        legalSource: 'Fonte de teste — não é diploma real',
+      })
+    )
+    const confirmer = await member(client, x.L.s, 'fiscal_conf', [
+      [['sales.fiscal.confirm'], 'TENANT'],
+    ])
+    ok(
+      await confirmer.post(`${fiscal}/tax-rates/${wht.rates[0].id}/confirm`, {
+        expectedVersion: wht.rates[0].version,
+      }),
+      200
+    )
+    let po = ok(
+      await B.post(O, {
+        legalEntityId: x.le.id,
+        supplierId: x.sup.id,
+        warehouseId: x.wh.id,
+        costCenterId: x.cc.id,
+        lines: [
+          { description: 'Assistência técnica', quantity: '1', unitPrice: '1000', taxRate: '14' },
+        ],
+      })
+    )
+    po = ok(await B.post(`${O}/${po.id}/submit`, { expectedVersion: po.version }), 200)
+    po = ok(await x.approver.post(`${O}/${po.id}/approve`, { expectedVersion: po.version }), 200)
+    po = ok(await B.post(`${O}/${po.id}/issue`, { expectedVersion: po.version }), 200)
+    const rc = ok(
+      await B.post(R, { orderId: po.id, lines: [{ orderLineId: po.lines[0].id, quantity: '1' }] })
+    )
+    ok(await B.post(`${R}/${rc.id}/confirm`, { expectedVersion: rc.version }), 200)
+    const line = { orderLineId: po.lines[0].id, quantity: '1', unitPrice: '1000', taxRate: '14' }
+    const body = {
+      orderId: po.id,
+      invoiceNumber: 'RET-1',
+      invoiceDate: day(0),
+      declaredTotal: '1140.00',
+      lines: [{ ...line, withholdingCodeIds: [wht.id] }],
+    }
+    assert.include(
+      details(await B.post(F, { ...body, lines: [{ ...line, withholdingCodeIds: [x.le.id] }] })),
+      'NOT_FOUND'
+    )
+    let inv = ok(await B.post(F, body))
+    assert.deepInclude(inv, {
+      totalAmount: '1140.00',
+      withholdingTotal: '65.00',
+      payableTotal: '1075.00',
+    })
+    inv = ok(await B.post(`${F}/${inv.id}/validate`, { expectedVersion: inv.version }), 200)
+    const list = ok(await x.treasurer.get(PY), 200)
+    let p = ok(await x.treasurer.get(`${PY}/${list[0].id}`), 200)
+    assert.equal(p.amount, '1075.00')
+    const ie = p.accounting.find((e: any) => e.documentType === 'INVOICE')
+    assert.equal(ie.status, 'POSTED')
+    assert.equal(await x.balance(x.accounts.state.id), '-65.00')
+    assert.equal(await x.balance(x.accounts.suppliers.id), '-1075.00')
+    assert.deepInclude(ie.amounts, {
+      services: '1000.00',
+      tax: '140.00',
+      withholding: '65.00',
+      payable: '1075.00',
+    })
+    // A base de dados não deixa mudar a retenção de uma factura validada.
+    await assert.rejects(() =>
+      owner().rawQuery(`update purchase_invoices set withholding_total = 0 where id = ?`, [inv.id])
+    )
+    ok(
+      await x.api.post('/api/v1/document-series', {
+        legalEntityId: x.le.id,
+        documentType: 'PURCHASE_RETURN',
+        code: 'DV',
+        prefix: 'DV-',
+      })
+    )
+    // Crédito de 400 (+14 %): reverte 6,5 % de 400 = 26; a obrigação desce 456 − 26 = 430.
+    const credit = async (n: string, netAmount: string, declaredTotal: string) => {
+      const note = ok(
+        await B.post(CN, {
+          invoiceId: inv.id,
+          creditNoteNumber: n,
+          reason: 'Acerto de preço',
+          declaredTotal,
+          lines: [{ invoiceLineId: inv.lines[0].id, kind: 'PRICE', netAmount }],
+        })
+      )
+      return ok(await B.post(`${CN}/${note.id}/validate`, { expectedVersion: note.version }), 200)
+    }
+    assert.equal((await credit('NC-R1', '400', '456.00')).withholdingTotal, '26.00')
+    p = ok(await x.treasurer.get(`${PY}/${p.id}`), 200)
+    assert.deepInclude(p, { creditedAmount: '430.00', balance: '645.00' })
+    // O resto da linha leva o resto exacto da retenção e salda a obrigação.
+    assert.equal((await credit('NC-R2', '600', '684.00')).withholdingTotal, '39.00')
+    p = ok(await x.treasurer.get(`${PY}/${p.id}`), 200)
+    assert.deepInclude(p, { creditedAmount: '1075.00', balance: '0.00', status: 'SETTLED' })
+    assert.equal(await x.balance(x.accounts.state.id), '0.00')
+    assert.equal(await x.balance(x.accounts.suppliers.id), '0.00')
   })
 
   test('obrigação única por factura, notas de crédito, pagamentos e contabilização sem duplicar o inventário', async ({

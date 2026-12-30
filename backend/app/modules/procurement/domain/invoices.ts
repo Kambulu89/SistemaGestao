@@ -201,6 +201,7 @@ export interface InvoiceLineInput {
   unitPrice: bigint
   discountRate: bigint
   taxRate: bigint
+  withholdingCodeIds: string[]
 }
 
 const uuid = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null)
@@ -234,7 +235,11 @@ export function normalizeInvoiceLines(raw: unknown) {
     if (!orderLineId && description.length < 3)
       at('description', 'REQUIRED', 'Descreva o encargo (3 a 300 caracteres).')
     if (description.length > 300) at('description', 'LENGTH', 'Até 300 caracteres.')
+    const w = l?.withholdingCodeIds ?? []
+    if (!Array.isArray(w) || w.length > 3 || w.some((x) => uuid(x) === null))
+      at('withholdingCodeIds', 'INVALID', 'Até 3 retenções por linha.')
     return {
+      withholdingCodeIds: Array.isArray(w) ? [...new Set(w as string[])] : [],
       orderLineId,
       description,
       quantity: q ?? 0n,
@@ -254,3 +259,37 @@ export function dueDate(invoiceDate: string, days: number) {
 }
 
 export { isDate }
+
+/**
+ * Retenção que uma nota de crédito reverte: na proporção do que credita (mesmas taxas da factura); a nota que acaba de
+ * creditar as linhas com retenção leva o resto exacto. Nunca deixa por reverter mais do que o que falta creditar.
+ */
+export function creditWithholding(a: {
+  rates: { codeId: string; rate: bigint; applied: boolean }[] // taxa com 4 casas
+  lines: { codeIds: string[]; net: bigint }[] // líquido creditado nesta nota, por linha da factura
+  closes: boolean // depois desta nota, as linhas com retenção ficam todas creditadas
+  invoiceTotal: bigint
+  invoiceWithholding: bigint
+  creditedBefore: bigint // total (bruto) já creditado
+  withholdingBefore: bigint
+  noteTotal: bigint
+}) {
+  const remaining = a.invoiceWithholding - a.withholdingBefore
+  let value = remaining
+  if (!a.closes) {
+    value = a.rates
+      .filter((r) => r.applied)
+      .reduce((sum, r) => {
+        const base = a.lines
+          .filter((l) => l.codeIds.includes(r.codeId))
+          .reduce((s, l) => s + l.net, 0n)
+        return sum + divRound(base * r.rate, 1_000_000n)
+      }, 0n)
+  }
+  const open = a.invoiceTotal - a.creditedBefore - a.noteTotal
+  const floor = remaining - open
+  if (value < floor) value = floor
+  if (value > remaining) value = remaining
+  if (value > a.noteTotal) value = a.noteTotal
+  return value < 0n ? 0n : value
+}

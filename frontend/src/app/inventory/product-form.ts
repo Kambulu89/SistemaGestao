@@ -5,6 +5,7 @@ import { Api, ApiError } from '../core/api';
 import { Breadcrumbs } from '../core/breadcrumbs';
 import { type HasUnsavedChanges, snapshot, warnOnUnload } from '../core/unsaved';
 import { Workspace } from '../core/workspace';
+import { ProductTaxesCard } from '../sales/product-taxes';
 import { Attachments } from '../ui/attachments';
 import { AuditHistory } from '../ui/audit-history';
 import { CellDef, type Column, DataTable } from '../ui/data-table';
@@ -53,6 +54,7 @@ import {
     ErrorAlert,
     Attachments,
     AuditHistory,
+    ProductTaxesCard,
   ],
   template: `
     <app-entity-form-page
@@ -544,6 +546,7 @@ import {
             </app-data-table>
           </section>
         }
+        <app-product-taxes [productId]="p.id" />
         <section class="card" aria-labelledby="pf-images">
           <h2 id="pf-images" class="mb-3 font-semibold">Imagens e fichas técnicas</h2>
           <app-attachments subjectType="product" [subjectId]="p.id" [canWrite]="canManage()" />
