@@ -374,9 +374,17 @@ export class FinanceBudgetService {
     return runInTenant(context, async (scope) => {
       const s = await scopesOf(scope)
       const les = await entities(scope, s, f.legalEntityId)
+      // Sem limite silencioso: o selector tem de mostrar todas as entidades visíveis (uma só consulta).
+      const rows = (
+        await scope.trx.rawQuery(
+          `select id, code, legal_name as name, functional_currency from legal_entities
+            where tenant_id = ? and id = any(?::uuid[]) order by code, id`,
+          [context.tenantId, les]
+        )
+      ).rows as any[]
       const out = []
-      for (const le of les.slice(0, f.legalEntityId ? 1 : 50)) {
-        const e = await entityRow(scope, le)
+      for (const e of rows) {
+        const le = e.id as string
         out.push({
           legalEntity: {
             id: le,
