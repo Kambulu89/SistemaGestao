@@ -32,7 +32,9 @@ export {
   allocateFiscalNumber,
   FiscalService,
   resolveTaxes,
+  resolveWithholdings,
   type TaxRequest,
+  withholdingCodes,
 } from '#modules/sales/application/fiscal_service'
 export {
   invoiceAccess,
@@ -87,3 +89,4 @@ export {
   type SalesForecastItem,
   type SalesForecastPromise,
 } from '#modules/sales/application/forecast_reads'
+export { TaxDefaultsService } from '#modules/sales/application/tax_defaults_service'

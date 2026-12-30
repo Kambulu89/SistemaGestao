@@ -2134,6 +2134,20 @@ test.group('isolamento | matriz entre empresas', (group) => {
         }),
       ],
       ['GET cliente alheio', B.get(`/api/v1/sales/customers/${a.customer.id}`)],
+      ['GET impostos de artigo alheio', B.get(`/api/v1/sales/product-taxes/${a.product.id}`)],
+      [
+        'alterar impostos de artigo alheio',
+        B.put(`/api/v1/sales/product-taxes/${a.product.id}`, {
+          taxCodeIds: [],
+          expectedVersion: 0,
+        }),
+      ],
+      [
+        'sugestão de impostos alheia',
+        B.get(
+          `/api/v1/sales/tax-suggestions?legalEntityId=${a.le.id}&customerId=${a.customer.id}&productIds=${a.product.id}`
+        ),
+      ],
       [
         'alterar cliente alheio',
         B.patch(`/api/v1/sales/customers/${a.customer.id}`, { ...v, paymentTermsDays: 1 }),

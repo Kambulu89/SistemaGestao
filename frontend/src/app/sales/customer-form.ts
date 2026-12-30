@@ -182,6 +182,15 @@ import {
             }
           </select>
         </app-field>
+        <label class="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="withholdsTax"
+            data-testid="cf-withholds"
+            [(ngModel)]="f.withholdsTax"
+          />
+          Retém na fonte (sugere a retenção dos artigos nas facturas)
+        </label>
         <app-field label="Notas" [error]="action.field('notes')">
           <textarea appControl class="input min-h-16" name="notes" [(ngModel)]="f.notes"></textarea>
         </app-field>

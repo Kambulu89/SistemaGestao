@@ -14,6 +14,11 @@ import { allocateFiscalNumber, resolveTaxes } from '#modules/sales/application/f
 import { enqueueFiscalDocument } from '#modules/sales/application/fiscal_integration_service'
 import { recordSalesEvent } from '#modules/sales/application/sales_integration_service'
 import {
+  customerWithholds,
+  productTaxDefaults,
+} from '#modules/sales/application/tax_defaults_service'
+import { orderTaxCodes, suggestedCodes } from '#modules/sales/domain/tax_defaults'
+import {
   dbScaled,
   PCT_SCALE,
   PRICE_SCALE,
@@ -579,7 +584,7 @@ async function suggestTaxCodes(
       [legalEntityId, scope.context.tenantId, rate, date, date, legalEntityId]
     )
   ).rows as any[]
-  return rows.length === 1 ? [rows[0].id as string] : []
+  return rows.map((r) => r.id as string)
 }
 
 /**
@@ -927,18 +932,37 @@ export class InvoiceService {
       if (!covers((await scopesOf(scope)).manage, o.legal_entity_id))
         throw ApiError.forbidden('OUT_OF_SCOPE', 'Não gere facturas desta entidade.')
       const { order, lines } = await invoiceableOrder(scope, orderId)
+      const defaults = await productTaxDefaults(
+        scope,
+        lines.map((l) => l.productId)
+      )
+      const withholds = await customerWithholds(scope, order.customer_id)
+      const country = String(
+        (
+          (
+            await scope.trx.rawQuery(
+              `select country_code from legal_entities where tenant_id = ? and id = ?`,
+              [context.tenantId, order.legal_entity_id]
+            )
+          ).rows[0] as any
+        ).country_code
+      ).trim()
       const out = []
       for (const l of lines)
-        if (dbScaled(l.invoiceable, QTY_SCALE) > 0n)
-          out.push({
-            ...l,
-            suggestedTaxCodeIds: await suggestTaxCodes(
-              scope,
-              order.legal_entity_id,
-              today(),
-              l.taxRate
-            ),
-          })
+        if (dbScaled(l.invoiceable, QTY_SCALE) > 0n) {
+          // Imposto: o da taxa acordada na encomenda. Retenção: do artigo, se o cliente retém na fonte.
+          const own = defaults.get(l.productId) ?? []
+          const tax = orderTaxCodes(
+            await suggestTaxCodes(scope, order.legal_entity_id, today(), l.taxRate),
+            own.map((c) => c.id)
+          )
+          const withholding = suggestedCodes(
+            own.filter((c) => c.kind === 'WITHHOLDING'),
+            country,
+            withholds
+          )
+          out.push({ ...l, suggestedTaxCodeIds: [...tax, ...withholding] })
+        }
       return {
         orderId,
         number: order.number as string,

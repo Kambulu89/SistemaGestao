@@ -160,6 +160,7 @@ export class AuditHistory {
       'supplier_evaluation.weights_updated': 'Pesos da avaliação alterados',
       'customer.created': 'Cliente criado',
       'customer.updated': 'Cliente alterado',
+      'sales_product_taxes.updated': 'Impostos de venda alterados',
       'customer.credit_limit_changed': 'Limite de crédito alterado',
       'customer.status_changed': 'Estado do cliente alterado',
       'customer.address_added': 'Morada acrescentada',

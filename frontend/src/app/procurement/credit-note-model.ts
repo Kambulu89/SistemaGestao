@@ -34,6 +34,7 @@ export interface CreditNote {
   declaredTotal: string;
   totalNet: string;
   totalTax: string;
+  withholdingTotal: string;
   totalAmount: string;
   exchangeRate: string;
   totalFunctional: string | null;

@@ -531,7 +531,8 @@ async function send(scope: TenantScope, id: string) {
       event: x.event,
       sourceRef: x.source_ref,
       occurredOn: x.day,
-      amounts: x.amounts,
+      // Eventos anteriores à retenção não trazem o montante: uma regra nova que o peça recebe zero.
+      amounts: x.event === 'PAYMENT' ? x.amounts : { withholding: '0.00', ...x.amounts },
       costCenterId: x.cost_center_id,
       thirdPartyRef: x.third_party_ref,
       description: `Compras ${x.event} ${x.source_ref}`,
@@ -601,14 +602,19 @@ export async function onInvoiceValidated(scope: TenantScope, invoiceId: string) 
       i.id,
       i.cost_center_id,
       i.currency,
-      money(c2(i.total_amount)),
+      money(c2(i.total_amount) - c2(i.withholding_total)),
       scaledText(rate, 10),
       isoDate(i.due_date),
       scope.context.userId,
       scope.context.userId,
     ] as never[]
   )
-  const a = documentAmounts(await invoiceAccountingLines(scope, i.id), rate, r10(i.order_rate))
+  const a = documentAmounts(
+    await invoiceAccountingLines(scope, i.id),
+    rate,
+    r10(i.order_rate),
+    c2(i.withholding_total)
+  )
   const id = await insertAccountingEvent(scope, {
     le: i.legal_entity_id,
     documentType: 'INVOICE',
@@ -646,7 +652,8 @@ export async function onCreditNoteValidated(scope: TenantScope, noteId: string) 
     )
   ).rows[0] as any
   if (p) {
-    const credited = c2(p.credited_amount) + c2(c.total_amount)
+    // A obrigação é líquida: a nota abate o total menos a retenção que reverte.
+    const credited = c2(p.credited_amount) + c2(c.total_amount) - c2(c.withholding_total)
     const status = payableStatus({ amount: c2(p.amount), credited, paid: c2(p.paid_amount) })
     await scope.trx.rawQuery(
       `update procurement_payables set credited_amount = ?, status = ?, updated_by = ?, updated_at = now(),
@@ -663,7 +670,12 @@ export async function onCreditNoteValidated(scope: TenantScope, noteId: string) 
     net: toFunctional(c2(c.total_net), rate),
   })
   await syncCommitments(scope, { orderIds: [c.order_id] })
-  const a = documentAmounts(await creditAccountingLines(scope, c.id), rate, r10(c.order_rate))
+  const a = documentAmounts(
+    await creditAccountingLines(scope, c.id),
+    rate,
+    r10(c.order_rate),
+    c2(c.withholding_total)
+  )
   const id = await insertAccountingEvent(scope, {
     le: c.legal_entity_id,
     documentType: 'CREDIT_NOTE',

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { emptyInvoiceLine, invoiceLinesPayload, invoiceTone, selectedCodes } from './invoice-model';
+import {
+  applySuggestion,
+  emptyInvoiceLine,
+  invoiceLinesPayload,
+  invoiceTone,
+  selectedCodes,
+} from './invoice-model';
 
 describe('invoice-model', () => {
   it('linhas: impostos escolhidos, vírgulas decimais e vazios como null', () => {
@@ -26,5 +32,17 @@ describe('invoice-model', () => {
     expect(invoiceTone('PENDING')).toContain('warning');
     expect(invoiceTone('OVERDUE')).toContain('danger');
     expect(invoiceTone(null)).toContain('muted');
+  });
+});
+
+describe('sugestão de impostos', () => {
+  it('substitui enquanto a linha não for alterada à mão', () => {
+    const l = emptyInvoiceLine();
+    expect(applySuggestion(l, ['iva', 'ret'])).toBe(true);
+    expect(applySuggestion(l, ['iva'])).toBe(true);
+    expect(l.taxCodes).toEqual({ iva: true });
+    l.taxCodes['outro'] = true;
+    expect(applySuggestion(l, ['ret'])).toBe(false);
+    expect(l.taxCodes).toEqual({ iva: true, outro: true });
   });
 });

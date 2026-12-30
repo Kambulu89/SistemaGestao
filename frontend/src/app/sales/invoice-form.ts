@@ -1,4 +1,13 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Api, ApiError } from '../core/api';
@@ -11,6 +20,7 @@ import { Action } from '../ui/load';
 import { EntityFormPage } from '../ui/templates';
 import { ToastService } from '../ui/toasts';
 import {
+  applySuggestion,
   emptyInvoiceLine,
   type Invoice,
   type InvoiceLineForm,
@@ -89,7 +99,7 @@ interface Form {
             data-testid="if-le"
             [disabled]="!isNew()"
             [(ngModel)]="f.legalEntityId"
-            (ngModelChange)="le.set($event)"
+            (ngModelChange)="le.set($event); suggest()"
           >
             <option value="">—</option>
             @for (e of opts()?.legalEntities ?? []; track e.id) {
@@ -115,6 +125,7 @@ interface Form {
             [initialLabel]="f.customerLabel || null"
             [disabled]="fromOrder()"
             [(ngModel)]="f.customerId"
+            (ngModelChange)="suggest()"
           />
         </app-field>
         <app-field label="Data" [required]="true" [error]="action.field('invoiceDate')">
@@ -185,6 +196,7 @@ interface Form {
                     [search]="searchProducts"
                     [initialLabel]="l.productLabel || null"
                     [(ngModel)]="l.productId"
+                    (ngModelChange)="suggest()"
                   />
                 </app-field>
               }
@@ -246,6 +258,9 @@ interface Form {
                   {{ c.code }} — {{ c.name }}
                 </label>
               }
+              @if (l.suggested?.length) {
+                <p class="text-muted">Sugerido pela ficha do artigo e do cliente.</p>
+              }
               @if (action.field('lines.' + i + '.taxCodeIds'); as e) {
                 <p class="field-error">{{ e }}</p>
               }
@@ -303,6 +318,7 @@ export class InvoiceFormPage implements HasUnsavedChanges {
   private readonly router = inject(Router);
   private readonly toasts = inject(ToastService);
   private readonly breadcrumbs = inject(Breadcrumbs);
+  private readonly changes = inject(ChangeDetectorRef);
   protected readonly inv = signal<Invoice | null>(null);
   protected readonly opts = signal<InvoiceOptions | null>(null);
   protected readonly loaded = signal(false);
@@ -421,6 +437,29 @@ export class InvoiceFormPage implements HasUnsavedChanges {
     } catch (e) {
       this.loadError.set(ApiError.from(e));
     }
+  }
+
+  /** Pede os impostos por omissão do artigo e do cliente (só facturas sem encomenda). */
+  protected async suggest() {
+    if (this.fromOrder()) return;
+    const legalEntityId = this.inv()?.legalEntity.id ?? this.f.legalEntityId;
+    const customerId = this.f.customerId;
+    const productIds = [...new Set(this.f.lines.map((l) => l.productId).filter(Boolean))];
+    if (!legalEntityId || !customerId || !productIds.length) return;
+    const rows = await this.api
+      .get<{ productId: string; taxCodeIds: string[] }[]>('sales/tax-suggestions', {
+        legalEntityId,
+        customerId,
+        productIds: productIds.join(','),
+      })
+      // A sugestão é uma ajuda: sem ela o utilizador escolhe os impostos à mão.
+      .catch(() => null);
+    if (!rows || customerId !== this.f.customerId) return;
+    for (const l of this.f.lines) {
+      const r = rows.find((x) => x.productId === l.productId);
+      if (r) applySuggestion(l, r.taxCodeIds);
+    }
+    this.changes.markForCheck();
   }
 
   protected addLine() {

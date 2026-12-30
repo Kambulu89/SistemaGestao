@@ -223,6 +223,22 @@ async function commitment(
 test.group('finanças | orçamentos (11.9a)', (group) => {
   group.each.setup(() => cleanDatabase())
 
+  test('as opções listam todas as entidades, mesmo acima de 50', async ({ client, assert }) => {
+    const L = await ledger(client)
+    await owner().rawQuery(
+      `insert into legal_entities (tenant_id, code, legal_name, tax_id, country_code, functional_currency)
+       select tenant_id, 'Z' || lpad(n::text, 3, '0'), 'Entidade ' || n, '600' || lpad(n::text, 7, '0'), country_code, functional_currency
+         from legal_entities, generate_series(1, 55) n where id = ?`,
+      [L.le.id]
+    )
+    const reader = await member(client, L.s, 'orc_le', ['finance.budgets.read'])
+
+    const all = ok(await reader.get(`${B}/options`), 200)
+    assert.lengthOf(all, 56)
+    assert.equal(all[0].legalEntity.id, L.le.id)
+    assert.equal(all[55].legalEntity.code, 'Z055')
+  })
+
   test('estrutura: exercício da entidade, contas orçamentáveis, linhas validadas e únicas mesmo sem centro de custo', async ({
     client,
     assert,

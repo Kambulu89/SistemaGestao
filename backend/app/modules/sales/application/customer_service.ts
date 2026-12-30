@@ -264,6 +264,7 @@ async function detail(scope: TenantScope, id: string, access: Access) {
       ? { id: seg.id as string, code: seg.code as string, name: seg.name as string }
       : null,
     notes: (c.notes as string) ?? null,
+    withholdsTax: !!c.withholds_tax,
     alsoSupplier: !!supplier,
     addresses: addresses.map((a) => ({
       id: a.id as string,
@@ -483,7 +484,7 @@ export class CustomerService {
       try {
         const ins = await scope.trx.rawQuery(
           `insert into customers (tenant_id, partner_id, currency, payment_terms_days, credit_limit, segment_id, notes,
-              created_by, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
+              withholds_tax, created_by, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
           [
             context.tenantId,
             partnerId,
@@ -492,6 +493,7 @@ export class CustomerService {
             credit,
             v.segmentId ?? null,
             v.notes ?? null,
+            v.withholdsTax ?? false,
             context.userId,
             context.userId,
           ] as never[]
@@ -550,6 +552,7 @@ export class CustomerService {
         paymentTermsDays: 'payment_terms_days',
         segmentId: 'segment_id',
         notes: 'notes',
+        withholdsTax: 'withholds_tax',
       }
       const keys = Object.keys(v).filter(
         (k) => String(c[cols[k]] ?? '').trim() !== String(v[k] ?? '')

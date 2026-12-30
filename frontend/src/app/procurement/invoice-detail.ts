@@ -85,6 +85,15 @@ type ReasonKind = 'approve' | 'reject' | 'refuse' | 'cancel';
               {{ q(v.exchangeRate) }})
             }
           </p>
+          @if (v.withholdingTotal !== '0.00') {
+            <p class="text-sm" data-testid="id-withholding">
+              Retenção na fonte {{ money(v.withholdingTotal, v.currency) }}
+              @for (w of v.withholdings; track w.code) {
+                · {{ w.code }} {{ q(w.rate) }}% sobre {{ money(w.base, null) }}
+              }
+              · a pagar ao fornecedor <strong>{{ money(v.payableTotal, v.currency) }}</strong>
+            </p>
+          }
           @if (v.divergences.length) {
             <div class="rounded border border-border p-2" data-testid="id-divergences">
               <p class="mb-1 text-sm font-medium">Divergências da conferência</p>

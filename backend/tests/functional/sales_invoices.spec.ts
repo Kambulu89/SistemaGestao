@@ -204,7 +204,7 @@ async function setup(client: any) {
       lines: [{ productId: p.id, quantity: '10', unitCost: '50' }],
     })
   )
-  return { tenant, api, le, wh, p, sv, c1, t10, t0, series, manager, issuer, year }
+  return { tenant, admin: s, api, le, wh, p, sv, c1, t10, t0, series, manager, issuer, year }
 }
 
 test.group('Vendas | facturas (10.6)', (group) => {
@@ -501,5 +501,111 @@ test.group('Vendas | facturas (10.6)', (group) => {
       ['5.000000', 'FULL', 'FULL', 'CLOSED']
     )
     assert.lengthOf(ok(await o.manager.get(`${I}?orderId=${so.id}&status=ISSUED`), 200), 2)
+  })
+})
+
+test.group('Vendas | impostos e retenção por omissão', (group) => {
+  group.each.setup(() => cleanDatabase())
+
+  test('a retenção só é sugerida quando o cliente retém e o artigo está sujeito; a linha decide o total', async ({
+    client,
+    assert,
+  }) => {
+    const o = await setup(client)
+    const A = o.api
+    const confirmer = await member(client, o.admin, 'fiscal_conf2', ['sales.fiscal.confirm'])
+    let ret = ok(
+      await A.post(`${S}/fiscal/tax-codes`, {
+        countryCode: 'AO',
+        code: 'RET',
+        name: 'Retenção de teste',
+        kind: 'WITHHOLDING',
+        taxType: 'INCOME',
+      })
+    )
+    ret = ok(
+      await A.post(`${S}/fiscal/tax-codes/${ret.id}/rates`, {
+        rate: '5',
+        validFrom: `${o.year - 1}-01-01`,
+        legalSource: SOURCE,
+      })
+    )
+    ok(
+      await confirmer.post(`${S}/fiscal/tax-rates/${ret.rates[0].id}/confirm`, {
+        expectedVersion: ret.rates[0].version,
+      }),
+      200
+    )
+
+    const url = `${S}/product-taxes/${o.sv.id}`
+    const empty = ok(await A.get(url), 200)
+    assert.deepEqual([empty.version, empty.taxCodeIds], [0, []])
+    const saved = ok(await A.put(url, { taxCodeIds: [o.t10.id, ret.id], expectedVersion: 0 }), 200)
+    assert.equal(saved.version, 1)
+    assert.equal(code(await A.put(url, { taxCodeIds: [], expectedVersion: 0 })), 'VERSION_CONFLICT')
+    assert.include(
+      paths(await A.put(url, { taxCodeIds: [o.sv.id], expectedVersion: 1 })),
+      'taxCodeIds'
+    )
+    // Quem só gere facturas não altera a configuração fiscal do artigo.
+    assert.equal((await o.manager.put(url, { taxCodeIds: [], expectedVersion: 1 })).status(), 403)
+
+    const suggest = async () =>
+      ok(
+        await o.manager.get(
+          `${S}/tax-suggestions?legalEntityId=${o.le.id}&customerId=${o.c1.id}&productIds=${o.sv.id},${o.p.id}`
+        ),
+        200
+      )
+    assert.deepEqual(await suggest(), [
+      { productId: o.sv.id, taxCodeIds: [o.t10.id] },
+      { productId: o.p.id, taxCodeIds: [] },
+    ])
+    const c = ok(
+      await A.patch(`${S}/customers/${o.c1.id}`, {
+        expectedVersion: o.c1.version,
+        withholdsTax: true,
+      }),
+      200
+    )
+    assert.isTrue(c.withholdsTax)
+    assert.sameMembers((await suggest())[0].taxCodeIds, [o.t10.id, ret.id])
+
+    // 500 + 10 % = 550; retenção de 5 % sobre 500 = 25; a pagar 525.
+    const inv = ok(
+      await o.manager.post(I, {
+        legalEntityId: o.le.id,
+        customerId: o.c1.id,
+        invoiceDate: today(),
+        lines: [{ productId: o.sv.id, quantity: '1', taxCodeIds: (await suggest())[0].taxCodeIds }],
+      })
+    )
+    assert.deepEqual(
+      [inv.grossTotal, inv.withholdingTotal, inv.payableTotal],
+      ['550.00', '25.00', '525.00']
+    )
+
+    // Na factura da encomenda o imposto segue a taxa acordada e a retenção vem do artigo.
+    let so = ok(
+      await A.post(`${S}/orders`, {
+        legalEntityId: o.le.id,
+        customerId: o.c1.id,
+        warehouseId: o.wh.id,
+        orderDate: today(),
+        lines: [{ productId: o.sv.id, quantity: '1', taxRate: '10' }],
+      })
+    )
+    so = ok(await A.post(`${S}/orders/${so.id}/submit`, { expectedVersion: so.version }), 200)
+    so = ok(
+      await A.post(`${S}/orders/${so.id}/deliver`, {
+        expectedVersion: so.version,
+        requestKey: 'entrega-ret-1',
+        deliveryDate: today(),
+        lines: [{ lineId: so.lines[0].id, quantity: '1' }],
+      }),
+      200
+    )
+    const draft = ok(await o.manager.get(`${I}/order-draft/${so.id}`), 200)
+    assert.sameMembers(draft.lines[0].suggestedTaxCodeIds, [o.t10.id, ret.id])
   })
 })

@@ -1035,6 +1035,75 @@ export async function resolveTaxes(scope: TenantScope, req: TaxRequest) {
   }
 }
 
+/** Códigos de retenção activos do país da entidade (para quem regista documentos de compra). */
+export async function withholdingCodes(scope: TenantScope, legalEntityId: string) {
+  return (
+    (
+      await scope.trx.rawQuery(
+        `select c.id, c.code, c.name from tax_codes c join legal_entities le on le.tenant_id = c.tenant_id and le.id = ?
+          where c.tenant_id = ? and c.kind = 'WITHHOLDING' and c.status = 'ACTIVE' and c.country_code = le.country_code
+          order by c.code`,
+        [legalEntityId, scope.context.tenantId]
+      )
+    ).rows as { id: string; code: string; name: string }[]
+  ).map((c) => ({ id: c.id, code: c.code, name: c.name }))
+}
+
+/**
+ * Só as retenções de um documento (compras): as linhas sem retenção ficam de fora; a base mínima e o arredondamento são
+ * os do motor. Os erros apontam para `lines.N.withholdingCodeIds`.
+ */
+export async function resolveWithholdings(
+  scope: TenantScope,
+  req: { legalEntityId: string; date: string; lines: { netAmount: string; codeIds: string[] }[] }
+) {
+  const used = req.lines.map((l, i) => ({ ...l, i })).filter((l) => l.codeIds.length)
+  if (!used.length) return { total: '0.00', summary: [] }
+  const ids = [...new Set(used.flatMap((l) => l.codeIds))].filter((x) => isUuid(x))
+  const valid = new Set(
+    (
+      (
+        await scope.trx.rawQuery(
+          `select id from tax_codes where tenant_id = ? and kind = 'WITHHOLDING' and id = any(?::uuid[])`,
+          [scope.context.tenantId, ids]
+        )
+      ).rows as { id: string }[]
+    ).map((r) => r.id)
+  )
+  const path = (i: number) => `lines.${i}.withholdingCodeIds`
+  fail(
+    used
+      .filter((l) => l.codeIds.some((c) => !valid.has(c)))
+      .map((l) => ({ path: path(l.i), code: 'NOT_FOUND', message: 'Retenção inexistente.' }))
+  )
+  try {
+    const r = await resolveTaxes(scope, {
+      legalEntityId: req.legalEntityId,
+      date: req.date,
+      lines: used.map((l) => ({ key: String(l.i), netAmount: l.netAmount, taxCodeIds: l.codeIds })),
+    })
+    return {
+      total: r.totals.withholding,
+      summary: r.summary.map((s) => ({
+        codeId: s.codeId,
+        code: s.code,
+        rate: s.rate,
+        base: s.base,
+        amount: s.amount,
+        applied: s.applied,
+      })),
+    }
+  } catch (e) {
+    if (!(e instanceof ApiError) || !e.details) throw e
+    throw ApiError.validation(
+      e.details.map((d) => {
+        const m = /^lines\.(\d+)\./.exec(d.path ?? '')
+        return m ? { ...d, path: path(used[Number(m[1])].i) } : d
+      })
+    )
+  }
+}
+
 /**
  * Atribui o número seguinte de uma série fiscal activa, na transacção do documento: bloqueia a série (concorrência),
  * exige a data não anterior à do último documento e dentro do ano fiscal, regista o número (único por série e por

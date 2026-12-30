@@ -2421,3 +2421,35 @@ quando o saldo previsto fica abaixo de um mínimo da entidade e exportar em CSV.
 
 - Um movimento estornado depois da publicação aparece como o movimento e o estorno (ambos reais), que se anulam.
 - Os totais do previsto vs real somam só os períodos fechados e em curso.
+
+## D-092 Retenções na fonte: sugestão nas vendas e reconhecimento na factura do fornecedor (aceite)
+
+**Decisões do utilizador.** Vendas: a retenção é sugerida pela ficha do cliente **e** do artigo. Compras: a retenção é
+reconhecida **na validação da factura** do fornecedor.
+
+**Vendas.**
+
+- `customers.withholds_tax` diz que o cliente retém na fonte; `sales_product_taxes` guarda os códigos de imposto e de
+  retenção a que o artigo está sujeito (no máximo 5, versionado, auditado, gerido com `sales.fiscal.manage`).
+- Só **pré-preenche** linhas: o imposto do artigo sempre, a retenção só quando o cliente retém. A linha é sempre
+  editável antes de emitir; o motor fiscal (D-066) continua a calcular e a exigir valores confirmados.
+- Ao facturar uma encomenda, a taxa de IVA da encomenda manda; o artigo só desempata quando há vários códigos com a
+  mesma taxa.
+
+**Compras.**
+
+- Cada linha da factura escolhe até 3 códigos de retenção; taxa, mínimo e arredondamento vêm do motor fiscal de vendas
+  (`resolveWithholdings`), sem valores próprios das compras. A retenção é recalculada na validação e fica gravada na
+  factura (`withholding_total`, `withholdings`), imutável depois de submetida ou validada (gatilho).
+- A obrigação ao fornecedor nasce **líquida** (total − retenção). O evento contabilístico leva `withholding` (moeda
+  funcional) e `payable` líquido; `total` continua a ser o bruto. A regra de contabilização tem de ter a linha
+  `withholding`: sem ela o lançamento não fecha e o evento fica FALHADO e repetível.
+- A nota de crédito reverte a retenção na proporção, pelas taxas gravadas na factura; a que fecha as linhas sujeitas
+  leva o resto exacto. A obrigação abate o total da nota menos a retenção revertida.
+
+**Consequências.**
+
+- A retenção fica em dívida ao Estado só na contabilidade: ainda não há título nem pagamento ao Estado nas Finanças.
+- Nas compras não há pré-preenchimento por fornecedor ou artigo, e a facturação recorrente de vendas também não
+  pré-preenche.
+- Os códigos e taxas de retenção configuram-se no motor fiscal, que exige o módulo de vendas.

@@ -88,6 +88,7 @@ export interface Customer {
   creditLimit: string | null;
   segment: { id: string; code: string; name: string } | null;
   notes: string | null;
+  withholdsTax: boolean;
   alsoSupplier: boolean;
   addresses: CustomerAddress[];
   versions: {
@@ -167,6 +168,7 @@ export interface CustomerForm {
   paymentTermsDays: string;
   segmentId: string;
   notes: string;
+  withholdsTax: boolean;
 }
 
 export const emptyCustomerForm = (): CustomerForm => ({
@@ -185,6 +187,7 @@ export const emptyCustomerForm = (): CustomerForm => ({
   paymentTermsDays: '0',
   segmentId: '',
   notes: '',
+  withholdsTax: false,
 });
 
 export function formFromCustomer(c: Customer): CustomerForm {
@@ -205,6 +208,7 @@ export function formFromCustomer(c: Customer): CustomerForm {
     paymentTermsDays: String(c.paymentTermsDays),
     segmentId: c.segment?.id ?? '',
     notes: c.notes ?? '',
+    withholdsTax: c.withholdsTax,
   };
 }
 
@@ -218,6 +222,7 @@ export function customerPayload(f: CustomerForm) {
     paymentTermsDays: Number(f.paymentTermsDays || 0),
     segmentId: f.segmentId || null,
     notes: opt(f.notes),
+    withholdsTax: f.withholdsTax,
     partner: {
       code: t(f.code),
       name: t(f.name),

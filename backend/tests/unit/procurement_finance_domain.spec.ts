@@ -98,6 +98,7 @@ test.group('Compras | orçamento, obrigação e contabilidade — regras (9.10)'
       priceVarianceDown: '0.00',
       services: '500.00',
       tax: '966.00',
+      withholding: '0.00',
       payable: '8366.00',
     })
     assert.equal(a.total, C(8366))
@@ -113,6 +114,7 @@ test.group('Compras | orçamento, obrigação e contabilidade — regras (9.10)'
       priceVarianceDown: '1300.00',
       services: '0.00',
       tax: '0.00',
+      withholding: '0.00',
       payable: '9500.00',
     })
     assert.equal(orderValueFor(C(1000), N(3), N(1)), C(333.33))

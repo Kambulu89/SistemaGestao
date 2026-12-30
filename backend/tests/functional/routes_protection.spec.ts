@@ -774,6 +774,12 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
   'POST /api/v1/sales/fiscal/exemptions/:id/retire':
     'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
+  'GET /api/v1/sales/product-taxes/:id':
+    'impostos por omissão do artigo: sales.fiscal.read verificada no serviço',
+  'PUT /api/v1/sales/product-taxes/:id':
+    'impostos por omissão do artigo: sales.fiscal.manage verificada no serviço',
+  'GET /api/v1/sales/tax-suggestions':
+    'sugestão de impostos para as linhas: sales.invoices.manage na entidade, verificada no serviço',
   'GET /api/v1/sales/fiscal/settings':
     'configuração fiscal da empresa: sales.fiscal.read/manage/confirm verificados no serviço (confirmar exige outra pessoa)',
   'PUT /api/v1/sales/fiscal/settings/:legalEntityId':

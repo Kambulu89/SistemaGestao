@@ -1336,7 +1336,7 @@ export class CustomerVersionSchema extends BaseModel {
 }
 
 export class CustomerSchema extends BaseModel {
-  static $columns = ['createdAt', 'createdBy', 'creditLimit', 'currency', 'id', 'notes', 'partnerId', 'paymentTermsDays', 'segmentId', 'status', 'statusReason', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
+  static $columns = ['createdAt', 'createdBy', 'creditLimit', 'currency', 'id', 'notes', 'partnerId', 'paymentTermsDays', 'segmentId', 'status', 'statusReason', 'tenantId', 'updatedAt', 'updatedBy', 'version', 'withholdsTax'] as const
   $columns = CustomerSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -1368,6 +1368,8 @@ export class CustomerSchema extends BaseModel {
   declare updatedBy: string | null
   @column()
   declare version: number
+  @column()
+  declare withholdsTax: boolean
 }
 
 export class DepartmentSchema extends BaseModel {
@@ -6358,7 +6360,7 @@ export class PurchaseCreditNoteLineSchema extends BaseModel {
 }
 
 export class PurchaseCreditNoteSchema extends BaseModel {
-  static $columns = ['cancelReason', 'createdAt', 'createdBy', 'creditNoteDate', 'creditNoteNumber', 'creditNoteNumberKey', 'currency', 'declaredTotal', 'exchangeRate', 'id', 'invoiceId', 'legalEntityId', 'number', 'orderId', 'reason', 'returnId', 'seriesId', 'status', 'supplierId', 'tenantId', 'totalAmount', 'totalFunctional', 'totalNet', 'totalTax', 'updatedAt', 'updatedBy', 'validatedAt', 'validatedBy', 'version'] as const
+  static $columns = ['cancelReason', 'createdAt', 'createdBy', 'creditNoteDate', 'creditNoteNumber', 'creditNoteNumberKey', 'currency', 'declaredTotal', 'exchangeRate', 'id', 'invoiceId', 'legalEntityId', 'number', 'orderId', 'reason', 'returnId', 'seriesId', 'status', 'supplierId', 'tenantId', 'totalAmount', 'totalFunctional', 'totalNet', 'totalTax', 'updatedAt', 'updatedBy', 'validatedAt', 'validatedBy', 'version', 'withholdingTotal'] as const
   $columns = PurchaseCreditNoteSchema.$columns
   @column()
   declare cancelReason: string | null
@@ -6418,6 +6420,8 @@ export class PurchaseCreditNoteSchema extends BaseModel {
   declare validatedBy: string | null
   @column()
   declare version: number
+  @column()
+  declare withholdingTotal: string
 }
 
 export class PurchaseInvoiceEventSchema extends BaseModel {
@@ -6479,7 +6483,7 @@ export class PurchaseInvoiceExceptionSchema extends BaseModel {
 }
 
 export class PurchaseInvoiceLineSchema extends BaseModel {
-  static $columns = ['createdAt', 'createdBy', 'description', 'discountAmount', 'discountRate', 'grossAmount', 'id', 'invoiceId', 'lineNo', 'match', 'netAmount', 'orderLineId', 'quantity', 'taxAmount', 'taxRate', 'tenantId', 'totalAmount', 'unitPrice', 'updatedAt', 'updatedBy', 'version'] as const
+  static $columns = ['createdAt', 'createdBy', 'description', 'discountAmount', 'discountRate', 'grossAmount', 'id', 'invoiceId', 'lineNo', 'match', 'netAmount', 'orderLineId', 'quantity', 'taxAmount', 'taxRate', 'tenantId', 'totalAmount', 'unitPrice', 'updatedAt', 'updatedBy', 'version', 'withholdingCodeIds'] as const
   $columns = PurchaseInvoiceLineSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -6523,10 +6527,12 @@ export class PurchaseInvoiceLineSchema extends BaseModel {
   declare updatedBy: string | null
   @column()
   declare version: number
+  @column()
+  declare withholdingCodeIds: any
 }
 
 export class PurchaseInvoiceSchema extends BaseModel {
-  static $columns = ['cancelReason', 'createdAt', 'createdBy', 'currency', 'declaredTotal', 'divergences', 'dueDate', 'exchangeRate', 'id', 'invoiceDate', 'invoiceNumber', 'invoiceNumberKey', 'legalEntityId', 'notes', 'number', 'orderId', 'rejectReason', 'seriesId', 'status', 'submittedAt', 'submittedBy', 'supplierId', 'tenantId', 'totalAmount', 'totalFunctional', 'totalNet', 'totalTax', 'updatedAt', 'updatedBy', 'validatedAt', 'validatedBy', 'version'] as const
+  static $columns = ['cancelReason', 'createdAt', 'createdBy', 'currency', 'declaredTotal', 'divergences', 'dueDate', 'exchangeRate', 'id', 'invoiceDate', 'invoiceNumber', 'invoiceNumberKey', 'legalEntityId', 'notes', 'number', 'orderId', 'rejectReason', 'seriesId', 'status', 'submittedAt', 'submittedBy', 'supplierId', 'tenantId', 'totalAmount', 'totalFunctional', 'totalNet', 'totalTax', 'updatedAt', 'updatedBy', 'validatedAt', 'validatedBy', 'version', 'withholdingTotal', 'withholdings'] as const
   $columns = PurchaseInvoiceSchema.$columns
   @column()
   declare cancelReason: string | null
@@ -6592,6 +6598,10 @@ export class PurchaseInvoiceSchema extends BaseModel {
   declare validatedBy: string | null
   @column()
   declare version: number
+  @column()
+  declare withholdingTotal: string
+  @column()
+  declare withholdings: any | null
 }
 
 export class PurchaseOrderApprovalSchema extends BaseModel {
@@ -8439,6 +8449,29 @@ export class SalesOrderSchema extends BaseModel {
   declare version: number
   @column()
   declare warehouseId: string | null
+}
+
+export class SalesProductTaxSchema extends BaseModel {
+  static $columns = ['createdAt', 'createdBy', 'id', 'productId', 'taxCodeIds', 'tenantId', 'updatedAt', 'updatedBy', 'version'] as const
+  $columns = SalesProductTaxSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare productId: string
+  @column()
+  declare taxCodeIds: any
+  @column()
+  declare tenantId: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare updatedBy: string | null
+  @column()
+  declare version: number
 }
 
 export class SalesQuoteEventSchema extends BaseModel {

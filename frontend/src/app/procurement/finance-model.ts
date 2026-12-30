@@ -125,6 +125,7 @@ export const AMOUNT_LABEL: Record<string, string> = {
   priceVarianceDown: 'Diferença de preço (a menos)',
   services: 'Serviços e encargos',
   tax: 'Imposto',
+  withholding: 'Retenção na fonte (Estado)',
   payable: 'Fornecedor',
   bank: 'Banco',
   fxLoss: 'Perda cambial',

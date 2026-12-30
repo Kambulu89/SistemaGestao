@@ -10,6 +10,7 @@ import {
 } from './invoice-model';
 
 const order: InvoiceableOrder = {
+  withholdingCodes: [],
   id: 'o',
   number: 'OC-1',
   invoiceable: true,
@@ -71,6 +72,7 @@ describe('facturas de fornecedor (9.8)', () => {
         unitPrice: '1000',
         discountRate: '10',
         taxRate: '14',
+        withholdingCodeIds: [],
       },
       {
         orderLineId: null,
@@ -79,6 +81,7 @@ describe('facturas de fornecedor (9.8)', () => {
         unitPrice: '2000',
         discountRate: '0',
         taxRate: '0',
+        withholdingCodeIds: [],
       },
     ]);
     expect(invoiceTotal(f)).toBe('8156.00');

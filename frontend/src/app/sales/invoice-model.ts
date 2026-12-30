@@ -190,6 +190,8 @@ export interface InvoiceLineForm {
   taxCodes: Record<string, boolean>;
   exemptionCode: string;
   orderLineId?: string | null;
+  /** Códigos da última sugestão: enquanto a linha não for alterada à mão, a sugestão nova substitui-a. */
+  suggested?: string[];
 }
 
 let seq = 0;
@@ -213,6 +215,15 @@ export const selectedCodes = (m: Record<string, boolean>) =>
   Object.entries(m)
     .filter(([, on]) => on)
     .map(([id]) => id);
+
+/** Aplica os impostos sugeridos à linha, sem tocar no que o utilizador escolheu à mão. */
+export function applySuggestion(line: InvoiceLineForm, ids: string[]) {
+  const key = (x: string[]) => [...x].sort().join();
+  if (key(selectedCodes(line.taxCodes)) !== key(line.suggested ?? [])) return false;
+  line.taxCodes = Object.fromEntries(ids.map((id) => [id, true]));
+  line.suggested = ids;
+  return true;
+}
 
 export function invoiceLinesPayload(lines: InvoiceLineForm[]) {
   return lines.map((l) => ({
