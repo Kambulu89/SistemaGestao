@@ -120,6 +120,13 @@ export const SALES_ROUTES: Routes = [
         loadComponent: () => import('./customer-detail').then((m) => m.CustomerDetail),
       },
       {
+        path: ':id/conta',
+        title: 'Conta corrente',
+        canActivate: [accessGuard],
+        data: { party: 'customer', anyOf: ['sales.collections.read', 'sales.collections.manage'] },
+        loadComponent: () => import('../ui/account-statement').then((m) => m.AccountStatementPage),
+      },
+      {
         path: ':id/editar',
         title: 'Editar cliente',
         canActivate: [accessGuard],

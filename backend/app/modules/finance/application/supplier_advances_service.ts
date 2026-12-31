@@ -56,6 +56,34 @@ const SELECT = `select v.*, bp.code as sup_code, bp.name as sup_name, le.code as
   join finance_payments p on p.tenant_id = v.tenant_id and p.id = v.payment_id
   join financial_accounts a on a.tenant_id = p.tenant_id and a.id = p.financial_account_id`
 
+/** Leitor do extracto de conta corrente das Compras (porta `#shared/supplier_advance_ledger`). */
+export async function supplierAdvanceLedger(scope: TenantScope, supplierId: string) {
+  const rows = (
+    await scope.trx.rawQuery(
+      `select v.payment_id, v.legal_entity_id, le.code as le_code, v.currency, v.amount::text as amount,
+          p.reference, p.value_date::text as date, p.confirmed_at::text as at,
+          r.decided_at::date::text as rdate, r.decided_at::text as rat
+         from finance_supplier_advances v
+         join finance_payments p on p.tenant_id = v.tenant_id and p.id = v.payment_id
+         join legal_entities le on le.tenant_id = v.tenant_id and le.id = v.legal_entity_id
+         left join finance_payment_reversals r on r.tenant_id = v.tenant_id and r.payment_id = v.payment_id
+              and r.status = 'EXECUTED'
+        where v.tenant_id = ? and v.supplier_id = ?`,
+      [scope.context.tenantId, supplierId]
+    )
+  ).rows as any[]
+  return rows.map((r) => ({
+    paymentId: r.payment_id as string,
+    reference: (r.reference as string | null) ?? 'Sem referência',
+    date: r.date as string,
+    at: r.at as string,
+    legalEntity: { id: r.legal_entity_id as string, code: r.le_code as string },
+    currency: String(r.currency).trim(),
+    amount: r.amount as string,
+    reversal: r.rdate ? { date: r.rdate as string, at: r.rat as string } : null,
+  }))
+}
+
 function view(v: any, s?: Scopes) {
   const balance = dbCents(v.amount) - dbCents(v.applied)
   return {

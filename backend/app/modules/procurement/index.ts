@@ -57,3 +57,4 @@ export {
   settleProcurementPayableByAdvance,
   supplierForAdvance,
 } from '#modules/procurement/application/finance_service'
+export { SupplierStatementService } from '#modules/procurement/application/account_statement_service'

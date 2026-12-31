@@ -71,6 +71,9 @@ const SalesInvoicesController = () => import('#modules/sales/http/sales_invoices
 const SalesReceiptsController = () => import('#modules/sales/http/sales_receipts_controller')
 const SalesNotesController = () => import('#modules/sales/http/sales_notes_controller')
 const CollectionsController = () => import('#modules/sales/http/collections_controller')
+const CustomerStatementController = () => import('#modules/sales/http/account_statement_controller')
+const SupplierStatementController = () =>
+  import('#modules/procurement/http/account_statement_controller')
 const RecurringController = () => import('#modules/sales/http/recurring_controller')
 const SalesIntegrationController = () => import('#modules/sales/http/sales_integration_controller')
 const SalesReportsController = () => import('#modules/sales/http/sales_reports_controller')
@@ -997,6 +1000,7 @@ router
                 router.get('suppliers/lookup', [SuppliersController, 'lookup'])
                 router.post('suppliers', [SuppliersController, 'store'])
                 router.get('suppliers/:id', [SuppliersController, 'show'])
+                router.get('suppliers/:id/statement', [SupplierStatementController, 'show'])
                 router.patch('suppliers/:id', [SuppliersController, 'update'])
                 router.post('suppliers/:id/contacts', [SuppliersController, 'addContact'])
                 router.patch('suppliers/:id/contacts/:contactId', [
@@ -1157,6 +1161,7 @@ router
                 router.get('customers/lookup', [CustomersController, 'lookup'])
                 router.post('customers', [CustomersController, 'store'])
                 router.get('customers/:id', [CustomersController, 'show'])
+                router.get('customers/:id/statement', [CustomerStatementController, 'show'])
                 router.patch('customers/:id', [CustomersController, 'update'])
                 router.post('customers/:id/credit', [CustomersController, 'credit'])
                 router.post('customers/:id/status', [CustomersController, 'status'])

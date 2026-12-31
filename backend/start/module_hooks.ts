@@ -3,13 +3,19 @@
 | - efeito da conclusão de aprovações de contas bancárias (configurações) e de vagas e propostas (RH);
 | - filtro de notificações pelas configurações da empresa;
 | - quem regista liquidações (origens ou Finanças, por entidade);
-| - o orçamento das Finanças no controlo dos compromissos das Compras.
+| - o orçamento das Finanças no controlo dos compromissos das Compras;
+| - os adiantamentos a fornecedores no extracto de conta corrente das Compras.
 */
 import { registerSubjectHandler } from '#modules/approvals/index'
 import { registerNotificationFilter } from '#modules/notifications/index'
 import { onBankAccountDecided, tenantSettings } from '#modules/settings/index'
 import { onCompensationDecided, onOfferDecided, onRequisitionDecided } from '#modules/hr/index'
-import { financeBudgetGate, settlementInFinance } from '#modules/finance/index'
+import {
+  financeBudgetGate,
+  settlementInFinance,
+  supplierAdvanceLedger,
+} from '#modules/finance/index'
+import { registerSupplierAdvanceLedger } from '#shared/supplier_advance_ledger'
 import { registerSettlementGuard } from '#shared/settlement_guard'
 import { registerBudgetGate } from '#shared/budget_gate'
 import type { TenantScope } from '#modules/tenancy/index'
@@ -26,6 +32,11 @@ registerSettlementGuard((scope, legalEntityId) =>
 
 // Orçamento das Finanças no controlo das Compras (11.9c): as Compras consultam a porta, sem importar as Finanças.
 registerBudgetGate(financeBudgetGate)
+
+// Adiantamentos a fornecedores no extracto de conta corrente, pela mesma via.
+registerSupplierAdvanceLedger((scope, supplierId) =>
+  supplierAdvanceLedger(scope as TenantScope, supplierId)
+)
 
 registerNotificationFilter(async (scope, type) => {
   const settings = await tenantSettings(scope)

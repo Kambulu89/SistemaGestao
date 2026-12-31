@@ -90,3 +90,4 @@ export {
   type SalesForecastPromise,
 } from '#modules/sales/application/forecast_reads'
 export { TaxDefaultsService } from '#modules/sales/application/tax_defaults_service'
+export { CustomerStatementService } from '#modules/sales/application/account_statement_service'

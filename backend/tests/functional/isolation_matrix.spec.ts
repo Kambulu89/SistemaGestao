@@ -2782,6 +2782,11 @@ test.group('isolamento | matriz entre empresas', (group) => {
         }),
       ],
       ['cobrança de cliente alheio', B.get(`/api/v1/sales/collections/${a.customer.id}`)],
+      ['extracto de cliente alheio', B.get(`/api/v1/sales/customers/${a.customer.id}/statement`)],
+      [
+        'exportar extracto de cliente alheio',
+        B.get(`/api/v1/sales/customers/${a.customer.id}/statement?format=csv`),
+      ],
       [
         'promessa para cliente alheio',
         B.post(`/api/v1/sales/collections/${a.customer.id}/promises`, {
@@ -3081,6 +3086,14 @@ test.group('isolamento | matriz entre empresas', (group) => {
         }),
       ],
       ['GET fornecedor', B.get(`/api/v1/procurement/suppliers/${a.supplier.id}`)],
+      [
+        'extracto de fornecedor alheio',
+        B.get(`/api/v1/procurement/suppliers/${a.supplier.id}/statement`),
+      ],
+      [
+        'exportar extracto de fornecedor alheio',
+        B.get(`/api/v1/procurement/suppliers/${a.supplier.id}/statement?format=xlsx`),
+      ],
       [
         'alterar fornecedor alheio',
         B.patch(`/api/v1/procurement/suppliers/${a.supplier.id}`, { ...v, paymentTermsDays: 1 }),
