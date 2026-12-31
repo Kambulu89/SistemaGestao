@@ -896,6 +896,10 @@ const SELF_AUTHORIZED: Record<string, string> = {
     'âmbito RBAC de sales.fiscal.read/manage por entidade legal, verificado no serviço (integração fiscal só em simulação; o adaptador oficial está bloqueado)',
   'GET /api/v1/sales/collections':
     'âmbito RBAC de sales.collections.read/manage por entidade legal, verificado no serviço (contas a receber calculadas dos documentos; promessa não é pagamento)',
+  'GET /api/v1/sales/customers/:id/statement':
+    'âmbito RBAC de sales.collections.read/manage por entidade legal, verificado no serviço',
+  'GET /api/v1/procurement/suppliers/:id/statement':
+    'âmbito RBAC de procurement.payables.read/pay por entidade legal, verificado no serviço',
   'GET /api/v1/sales/collections/:customerId':
     'âmbito RBAC de sales.collections.read/manage por entidade legal, verificado no serviço (contas a receber calculadas dos documentos; promessa não é pagamento)',
   'POST /api/v1/sales/collections/:customerId/promises':

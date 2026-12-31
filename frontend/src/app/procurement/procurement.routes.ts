@@ -77,6 +77,16 @@ export const PROCUREMENT_ROUTES: Routes = [
         loadComponent: () => import('./supplier-detail').then((m) => m.SupplierDetailPage),
       },
       {
+        path: ':id/conta',
+        title: 'Conta corrente',
+        canActivate: [accessGuard],
+        data: {
+          party: 'supplier',
+          anyOf: ['procurement.payables.read', 'procurement.payables.pay'],
+        },
+        loadComponent: () => import('../ui/account-statement').then((m) => m.AccountStatementPage),
+      },
+      {
         path: ':id/editar',
         title: 'Editar fornecedor',
         canActivate: [accessGuard],

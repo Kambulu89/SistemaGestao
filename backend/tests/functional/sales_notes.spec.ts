@@ -453,6 +453,29 @@ test.group('Vendas | notas de crédito e débito, devoluções e reembolsos (10.
       ['120.00', 'CONFIRMED', '0.00']
     )
 
+    // Conta corrente: notas a crédito e a débito, recibo e reembolso; o saldo bate com os documentos.
+    const customerId = (
+      await owner().rawQuery(`select customer_id from sales_invoices where id = ?`, [a.id])
+    ).rows[0].customer_id
+    const account = ok(await o.api.get(`${S}/customers/${customerId}/statement`), 200).groups[0]
+    for (const kind of ['INVOICE', 'CREDIT_NOTE', 'DEBIT_NOTE', 'RECEIPT', 'REFUND'])
+      assert.include(
+        account.movements.map((m: any) => m.kind),
+        kind
+      )
+    const documents = (
+      await owner().rawQuery(
+        `select (select coalesce(sum(payable_total + debited_total - credited_total - paid_total), 0)
+                   from sales_invoices where customer_id = ? and status in ('ISSUED','CORRECTED'))
+              - (select coalesce(sum(advance_total - advance_used - advance_refunded), 0)
+                   from sales_receipts where customer_id = ? and status = 'CONFIRMED')
+              - (select coalesce(sum(payable_total - applied_total - refunded_total), 0)
+                   from sales_notes where customer_id = ? and kind = 'CREDIT' and status = 'ISSUED') as balance`,
+        [customerId, customerId, customerId]
+      )
+    ).rows[0].balance
+    assert.equal(Number(account.closing), Number(documents))
+
     // Imutabilidade na base: nota emitida, linhas, aplicações, totais da factura que nunca descem.
     for (const sql of [
       `update sales_notes set net_total = 1 where id = '${nc.id}'`,

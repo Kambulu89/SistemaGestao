@@ -249,6 +249,8 @@ export class AuditHistory {
       'sales_integration.retried': 'Evento contabilístico repetido',
       'sales_integration.retried_failed': 'Eventos falhados repetidos',
       'sales.report.exported': 'Relatório de vendas exportado',
+      'sales.account_statement.exported': 'Conta corrente exportada',
+      'procurement.account_statement.exported': 'Conta corrente exportada',
       'financial_account.created': 'Conta financeira criada',
       'financial_account.updated': 'Conta financeira alterada',
       'treasury_category.created': 'Categoria de tesouraria criada',

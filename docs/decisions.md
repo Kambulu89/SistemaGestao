@@ -2453,3 +2453,27 @@ reconhecida **na validação da factura** do fornecedor.
 - Nas compras não há pré-preenchimento por fornecedor ou artigo, e a facturação recorrente de vendas também não
   pré-preenche.
 - Os códigos e taxas de retenção configuram-se no motor fiscal, que exige o módulo de vendas.
+
+## D-093 Conta corrente de clientes e fornecedores: calculada dos documentos, sem compensação nem conversão (aceite)
+
+**Contexto.** Havia contas a receber e a pagar em aberto, mas nenhum extracto com o histórico e o saldo corrido.
+
+**Decisão.**
+
+- Só leitura, calculada na hora a partir dos documentos finalizados; não há tabelas, lançamentos manuais nem saldos
+  iniciais próprios.
+- **Cliente** (Vendas, `sales.collections.read`/`.manage`): facturas emitidas e notas de débito a débito; notas de
+  crédito e recebimentos confirmados a crédito; reembolsos confirmados e estornos de recebimentos a débito.
+- **Fornecedor** (Compras, `procurement.payables.read`/`.pay`): facturas validadas a crédito, líquidas da retenção;
+  notas de crédito, pagamentos e adiantamentos a débito; estornos a crédito. Os adiantamentos chegam das Finanças pela
+  porta `#shared/supplier_advance_ledger` (as Compras não importam as Finanças).
+- Aplicar um adiantamento a uma factura não é um movimento: o dinheiro já entrou ou saiu com o adiantamento.
+- Um extracto por entidade legal e moeda, **sem converter** moedas e **sem compensar** o terceiro que é ao mesmo tempo
+  cliente e fornecedor (a compensação é uma decisão de negócio que não foi tomada).
+- A data é a do documento; o estorno entra na data em que foi feito. O período filtra os movimentos e o que ficou antes
+  vai para o saldo anterior.
+- Exportação CSV/Excel no servidor, auditada; impressão pelo browser.
+
+**Consequências.** O saldo final sem filtros é igual ao em aberto dos documentos menos os adiantamentos e o crédito por
+usar; os testes comparam os dois. Não há um PDF próprio nem envio ao cliente ou fornecedor.
+

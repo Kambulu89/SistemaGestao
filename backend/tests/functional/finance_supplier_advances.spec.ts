@@ -489,6 +489,32 @@ test.group('Finanças | adiantamentos a fornecedores (11.7c)', (group) => {
       ['200.00']
     )
 
+    // Conta corrente do fornecedor: os adiantamentos (e o estorno) movimentam; aplicá-los às facturas não.
+    const account = ok(
+      await o.api.get(`/api/v1/procurement/suppliers/${supplierId}/statement`),
+      200
+    ).groups[0]
+    assert.deepEqual(
+      account.movements
+        .filter((m: any) => m.kind !== 'INVOICE')
+        .map((m: any) => [m.kind, m.debit, m.credit]),
+      [
+        ['ADVANCE', '2000.00', '0.00'],
+        ['ADVANCE', '400.00', '0.00'],
+        ['ADVANCE_REVERSAL', '0.00', '400.00'],
+      ]
+    )
+    const documents = (
+      await owner().rawQuery(
+        `select (select coalesce(sum(amount - credited_amount - paid_amount), 0) from procurement_payables
+                  where supplier_id = ? and legal_entity_id = ?)
+              - (select coalesce(sum(amount - applied), 0) from finance_supplier_advances
+                  where supplier_id = ? and legal_entity_id = ? and status = 'OPEN') as balance`,
+        [supplierId, account.legalEntity.id, supplierId, account.legalEntity.id]
+      )
+    ).rows[0].balance
+    assert.equal(Number(account.closing), Number(documents))
+
     // Fixo na base.
     await assert.rejects(
       () =>

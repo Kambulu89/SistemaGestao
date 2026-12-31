@@ -460,6 +460,24 @@ test.group('Finanças | estorno de pagamentos executados (11.7a)', (group) => {
     )
     assert.equal(code(await request(o.preparer, p2.id)), 'ADVANCE_USED')
 
+    // Conta corrente: o recibo estornado aparece e é anulado pelo estorno; o saldo bate com os documentos.
+    const customerId = (
+      await owner().rawQuery(`select customer_id from sales_invoices where id = ?`, [a.id])
+    ).rows[0].customer_id
+    const account = ok(await o.api.get(`${S}/customers/${customerId}/statement`), 200).groups[0]
+    const kinds = account.movements.map((m: any) => m.kind)
+    assert.equal(kinds.filter((k: string) => k === 'RECEIPT_REVERSAL').length, 1)
+    const documents = (
+      await owner().rawQuery(
+        `select (select coalesce(sum(payable_total + debited_total - credited_total - paid_total), 0)
+                   from sales_invoices where customer_id = ? and status in ('ISSUED','CORRECTED'))
+              - (select coalesce(sum(advance_total - advance_used - advance_refunded), 0)
+                   from sales_receipts where customer_id = ? and status = 'CONFIRMED') as balance`,
+        [customerId, customerId]
+      )
+    ).rows[0].balance
+    assert.equal(Number(account.closing), Number(documents))
+
     // Auditoria.
     const actions = (
       await owner().rawQuery(
@@ -592,6 +610,24 @@ test.group('Finanças | estorno de pagamentos executados (11.7a)', (group) => {
         ),
       /procurement_payments_reversal_unique/
     )
+
+    const supplierId = (
+      await owner().rawQuery(`select supplier_id from procurement_payables where id = ?`, [o.pA.id])
+    ).rows[0].supplier_id
+    const account = ok(
+      await o.api.get(`/api/v1/procurement/suppliers/${supplierId}/statement`),
+      200
+    ).groups[0]
+    assert.deepEqual(
+      account.movements
+        .filter((m: any) => m.kind !== 'INVOICE')
+        .map((m: any) => [m.kind, m.debit, m.credit]),
+      [
+        ['PAYMENT', '3000.00', '0.00'],
+        ['PAYMENT_REVERSAL', '0.00', '3000.00'],
+      ]
+    )
+    assert.equal(account.closing, account.movements.find((m: any) => m.kind === 'INVOICE').credit)
 
     // Estorno do IRT: linha negativa no RH, obrigação por pagar outra vez.
     rv = ok(await request(o.preparer, pi.id))

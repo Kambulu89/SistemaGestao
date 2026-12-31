@@ -240,6 +240,29 @@ test.group('Vendas | cobranças (10.10)', (group) => {
       ]
     )
     assert.equal(st.receivables.invoices[0].daysOverdue, 10)
+    // Conta corrente: três facturas a débito, o recebimento a crédito; o saldo final é o em dívida menos o adiantamento.
+    const conta = `${S}/customers/${o.c1.id}/statement`
+    assert.equal((await o.outsider.get(conta)).status(), 403)
+    const full = ok(await o.reader.get(conta))
+    assert.lengthOf(full.groups, 1)
+    const g = full.groups[0]
+    assert.deepEqual(
+      [g.opening, g.totalDebit, g.totalCredit, g.closing],
+      ['0.00', '1650.00', '700.00', '950.00']
+    )
+    assert.deepEqual(
+      g.movements.map((m: any) => m.kind),
+      ['INVOICE', 'INVOICE', 'INVOICE', 'RECEIPT']
+    )
+    assert.equal(g.movements.at(-1).balance, '950.00')
+    // A partir de amanhã só há saldo anterior; datas trocadas são recusadas.
+    const later = ok(await o.reader.get(`${conta}?from=${day(1)}`)).groups[0]
+    assert.deepEqual([later.opening, later.closing, later.movements], ['950.00', '950.00', []])
+    assert.equal((await o.reader.get(`${conta}?from=${day(1)}&to=${day(0)}`)).status(), 422)
+    const csv = await o.reader.get(`${conta}?format=csv`)
+    assert.equal(csv.status(), 200)
+    assert.include(csv.header('content-disposition'), 'conta-corrente-')
+    assert.include(csv.text(), 'Saldo final;;1650,00;700,00;950,00')
     assert.deepEqual(
       [
         st.credit.limit,

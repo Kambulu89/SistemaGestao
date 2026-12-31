@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Api, ApiError } from '../core/api';
 import { Breadcrumbs } from '../core/breadcrumbs';
+import { Workspace } from '../core/workspace';
 import { Attachments } from '../ui/attachments';
 import { AuditHistory } from '../ui/audit-history';
 import { ConfirmService } from '../ui/confirm';
@@ -93,6 +94,14 @@ type FormKind = 'contact' | 'bank' | 'document' | 'submit';
             {{ qualification(x) }}
           </p>
           <div class="flex flex-wrap gap-2">
+            @if (canStatement()) {
+              <a
+                class="btn-secondary"
+                data-testid="sd-statement"
+                [routerLink]="['/compras/fornecedores', x.id, 'conta']"
+                >Conta corrente</a
+              >
+            }
             @if (x.can.manage) {
               <a
                 class="btn-secondary"
@@ -706,6 +715,12 @@ export class SupplierDetailPage {
   readonly id = input<string | null>(null);
   private readonly api = inject(Api);
   private readonly router = inject(Router);
+  private readonly workspace = inject(Workspace);
+  protected canStatement() {
+    return ['procurement.payables.read', 'procurement.payables.pay'].some((p) =>
+      this.workspace.canAny(p),
+    );
+  }
   private readonly toasts = inject(ToastService);
   private readonly confirmSvc = inject(ConfirmService);
   private readonly breadcrumbs = inject(Breadcrumbs);

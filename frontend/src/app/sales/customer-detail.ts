@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Api, ApiError } from '../core/api';
 import { Breadcrumbs } from '../core/breadcrumbs';
+import { Workspace } from '../core/workspace';
 import { Attachments } from '../ui/attachments';
 import { AuditHistory } from '../ui/audit-history';
 import { formatDateTime } from '../ui/dates';
@@ -104,6 +105,14 @@ type Dialog = 'status' | 'credit' | 'address' | 'contact' | null;
             <app-error-alert [error]="err" [showDetails]="true" />
           }
           <div class="flex flex-wrap gap-2">
+            @if (canStatement()) {
+              <a
+                class="btn-secondary"
+                data-testid="cd-statement"
+                [routerLink]="['/vendas/clientes', c.id, 'conta']"
+                >Conta corrente</a
+              >
+            }
             @if (c.can.manage) {
               <a
                 class="btn-secondary"
@@ -440,6 +449,12 @@ export class CustomerDetail {
   readonly id = input<string | null>(null);
   private readonly api = inject(Api);
   private readonly router = inject(Router);
+  private readonly workspace = inject(Workspace);
+  protected canStatement() {
+    return ['sales.collections.read', 'sales.collections.manage'].some((p) =>
+      this.workspace.canAny(p),
+    );
+  }
   private readonly toasts = inject(ToastService);
   private readonly breadcrumbs = inject(Breadcrumbs);
   protected readonly x = signal<Customer | null>(null);
